@@ -198,6 +198,7 @@ helm upgrade heimdall deploy/helm/heimdall --reset-then-reuse-values \
 - Requires `otel.collector.enabled=true` with `traces=true` in daemonset mode (the chart fails otherwise). Beyla sends OTLP/protobuf to the node-local collector Service, which forwards JSON to the hub.
 - Needs kernel 5.8+ with BTF (`ls /sys/kernel/btf/vmlinux`). The DaemonSet is `privileged` with `hostPID`, so it must be allowed by your pod-security policy.
 - `otel.beyla.namespaces` (default `["*"]`) and `excludeNamespaces` select what is traced. The hub and k8s system namespaces are always skipped.
+- Memory limit defaults to `1Gi` (`otel.beyla.resources.limits.memory`; request `128Mi`). `512Mi` OOMKilled the DaemonSet on a node running many short-lived processes, such as CI runners. `scripts/test-helm-otel.sh` checks the rendered limit. The collector's own limit stays `256Mi` (`otel.collector.resources.limits.memory`).
 - You get request-level spans (route, status, latency, outbound calls), not in-process function spans. Syncthing's sync protocol is not HTTP, so only its web/API traffic appears.
 - Verify: **Dashboard → Services** lists the pods' deployments with a `traces` tag. `kubectl logs ds/heimdall-beyla` shows which processes were instrumented.
 - Span volume from busy media servers is high. Lower `tracesRetentionDays` or narrow `namespaces` if the table grows too fast.

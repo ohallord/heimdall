@@ -56,11 +56,17 @@ samples = derive(host, containers, k8s)
 for each (sample, enabled matching rule):
     fingerprint → breaching   if band ∈ {yellow, red} or binary rule true
                 → healthy     otherwise
-resolve open events whose fingerprint ∈ healthy and ∉ breaching   (status=resolved, resolved_at)
+    breaching: markBreach (sustain clock) ; healthy: clearBreach
+resolve open events that are not breaching (status=resolved, resolved_at):
+    cpu / mem / disk only when this ingest has a healthy sample
+    event-style metrics (mount, container, k8s, …) also when the metric is absent
 queue "Recovered" for resolved events that had notified (not yellow, not muted), one per fingerprint
 
 # 2. New breaches (skipped entirely while paused)
 for each (sample, rule) breaching:
+    skip unless the breach has lasted the sustain window
+        (org default 120s; a rule's own window wins; 0 = first sample)
+        agent_offline_minutes does not use this window
     cooldown key = org:rule:agent:metric:{warn|alarm}; skip if fired < 15 min ago
     skip if fingerprint muted (muted_until > now)
     insert alert_event (severity critical for red band, warning otherwise)
@@ -69,10 +75,27 @@ for each (sample, rule) breaching:
 
 Design notes:
 
+- **Sustain is in-process**, same as cooldown (`apps/hub/src/lib/alerts/sustain.ts`). A healthy sample deletes the clock. A sample missing for longer than 5 minutes (`SUSTAIN_STALE_MS`) starts a new one; a shorter gap continues the old clock. A hub restart restarts the clock. The alert is delayed, not duplicated. The org default is 120 seconds (`DEFAULT_ALERT_SUSTAIN_SECONDS`). Settings → Alert sustain window changes it for the org. CPU, memory and disk rules can override it under Host thresholds.
 - **Suffixed metrics give one alarm per instance.** A host with two full disks gets two alarms, and each recovers on its own. The rule still matches by prefix, so one "High disk" rule covers all mounts.
 - **Container exits** are decided by the hub, never trusted from the agent (`markContainerExitAlerts`). A stopped container is flagged only if the exit was abnormal (non-zero code, or state `dead`) **and** it happened while monitored: it was running in the previous snapshot, it finished after that snapshot, or it was already flagged. Containers that were stopped before monitoring began, or that exited 0, do not alarm. `container_exited` recovers when the container runs again or is removed.
 - **Cooldown** is held in memory per process. It limits both notifications and new event rows for the same identity to one per 15 minutes. It resets when the hub restarts.
 - **Warn band** events are recorded so history and the console show trends, but they never notify, and recovering from yellow never sends a recovery notice.
+
+## Kubernetes samples
+
+Source: `samplesFromKubernetes` in `apps/hub/src/lib/metrics/ingest.ts`. The five cluster rules above fire at `gte` 1. A missing or negative count is stored as 0. Nodes not Ready is `max(0, nodesTotal - nodesReady)`.
+
+| Collector | Samples emitted |
+| --- | --- |
+| Kubernetes collection off (`enabled: false`) | None. A disabled collector is not an "API unreachable" alarm. |
+| API server reachable | All five metrics, on every ingest. A healthy count is **0**, not left out. |
+| API server unreachable | `k8s_apiserver_unreachable` = 1. Each other metric only when its count is **greater than 0**. |
+
+The zeros are what reset the sustain clock. `clearBreach` runs only when that fingerprint's sample is present and under the threshold. If the zero is omitted, a gap shorter than 5 minutes keeps the previous breach, so short repeats add up into one window. CI runner pods that sit Pending for a few seconds every couple of minutes did that, and the pending rule alarmed. Reporting `k8s_pod_pending: 0` between blips restarts the clock, so they stay inside the default 120 seconds. `ingest.test.ts` ("reports healthy kubernetes metrics as 0") and `ingest.sustain.test.ts` (pending, then zero, every two minutes for ten minutes, no alarm) pin this.
+
+While the API server is unreachable, a zero count is omitted: that number is not a real reading, so it is not sent as a healthy sample. Recovery still follows the event-style rule in `resolveRecoveredAlerts` (`isEventMetric` in `apps/hub/src/lib/db/store.ts`). An open alarm for a k8s count this ingest does not report is resolved, the same way a mount or container alarm resolves when it stops being reported. A reported 0 resolves it too, because it is a healthy sample. The unreachable alarm stays open, because that sample is 1.
+
+CPU, memory and disk are the other case. A missing sample does not resolve those alarms. They need an explicit healthy value, so a partial payload cannot clear them.
 
 ## Delivery
 

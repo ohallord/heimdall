@@ -150,3 +150,4 @@ Main keys of `deploy/helm/heimdall/values.yaml`:
 | `otel.collector.logs`, `.traces` | `true`, `true` | DaemonSet pipelines |
 | `otel.beyla.enabled` | `false` | eBPF auto-instrumentation (privileged, kernel 5.8+ with BTF) |
 | `otel.beyla.namespaces` / `excludeNamespaces` | `["*"]` / `[]` | What to instrument |
+| `otel.beyla.resources.limits.memory` | `1Gi` | Beyla DaemonSet limit. `512Mi` OOMKilled on nodes with many short-lived processes. Collector limit stays `256Mi`. |

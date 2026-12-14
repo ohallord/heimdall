@@ -35,7 +35,7 @@ Deployment deep dive: [deploy.md](deploy.md) (every install path, request protec
 | --- | --- |
 | [System design](design/system-design.md) | Components, data flows, deployment topologies |
 | [Agent design](design/agent.md) | The run loop, collectors, identity and state |
-| [Alerting design](design/alerting.md) | Rules, bands, fingerprints, cooldown, mute, quiet hours, recovery |
+| [Alerting design](design/alerting.md) | Rules, bands, fingerprints, sustain, Kubernetes zero samples, cooldown, mute, quiet hours, recovery |
 | [Security model](design/security-model.md) | Trust boundaries, credentials, sessions, encryption, SSRF |
 | [Data model](design/data-model.md) | Tables, ownership and retention |
 | [Architecture decisions](design/decisions.md) | Key decisions and why they were made |
