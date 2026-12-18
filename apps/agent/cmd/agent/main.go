@@ -249,7 +249,7 @@ func runCollectOnce(args []string) {
 		fmt.Fprintf(os.Stderr, "collect failed: %v\n", err)
 		os.Exit(1)
 	}
-	ctrSample, err := containers.Collect(containers.DetectRuntime())
+	ctrSample, err := containers.Collect(containers.SharedRuntime())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "container collect warning: %v\n", err)
 		ctrSample.Runtime = "error"
@@ -489,7 +489,7 @@ func pushSample(client *handshake.Client, agentID string, cfg config.Config) err
 		})
 	}
 
-	ctrSample, err := containers.Collect(containers.DetectRuntime())
+	ctrSample, err := containers.Collect(containers.SharedRuntime())
 	if msg, ok := containerWarn.Check(err); ok {
 		fmt.Fprintln(os.Stderr, msg)
 	}

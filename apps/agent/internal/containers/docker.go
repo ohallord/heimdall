@@ -40,6 +40,9 @@ func NewDockerRuntime(name, socketPath string) *DockerRuntime {
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
 		},
+		MaxIdleConns:        2,
+		MaxIdleConnsPerHost: 2,
+		IdleConnTimeout:     30 * time.Second,
 	}
 	return &DockerRuntime{
 		name: name,
