@@ -69,6 +69,10 @@ spec:
               value: {{ .Values.postgres.auth.database | quote }}
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
+          {{- with .Values.postgres.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           readinessProbe:
             exec:
               command: ["pg_isready", "-U", {{ .Values.postgres.auth.username | quote }}, "-d", {{ .Values.postgres.auth.database | quote }}]

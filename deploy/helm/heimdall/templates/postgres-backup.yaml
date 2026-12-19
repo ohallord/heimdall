@@ -1,0 +1,93 @@
+{{- if and .Values.postgres.enabled (dig "backup" "enabled" false .Values.postgres) }}
+{{- $b := .Values.postgres.backup }}
+{{- $uid := .Values.postgres.runAsUser | default 70 }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "heimdall.name" . }}-postgres-backup
+  labels:
+    {{- include "heimdall.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres-backup
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- if (dig "persistence" "storageClass" "" $b) }}
+  storageClassName: {{ $b.persistence.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ dig "persistence" "size" "5Gi" $b }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "heimdall.name" . }}-postgres-backup
+  labels:
+    {{- include "heimdall.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres-backup
+spec:
+  schedule: {{ $b.schedule | default "17 3 * * *" | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: {{ include "heimdall.name" . }}
+            app.kubernetes.io/component: postgres-backup
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: {{ $uid }}
+            runAsGroup: {{ $uid }}
+            fsGroup: {{ $uid }}
+          containers:
+            - name: pg-dump
+              # Same image as the database so pg_dump matches the server major version.
+              image: {{ .Values.postgres.image }}
+              {{- with $b.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              env:
+                - name: PGHOST
+                  value: {{ include "heimdall.name" . }}-postgres
+                - name: PGUSER
+                  value: {{ .Values.postgres.auth.username | quote }}
+                - name: PGDATABASE
+                  value: {{ .Values.postgres.auth.database | quote }}
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      {{- include "heimdall.postgresPasswordRef" . | nindent 22 }}
+                - name: KEEP
+                  value: {{ $b.keep | default 7 | quote }}
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  set -o pipefail
+                  out="/backup/heimdall-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+                  trap 'rm -f "$out.tmp"' EXIT
+                  pg_dump --no-owner | gzip > "$out.tmp"
+                  mv "$out.tmp" "$out"
+                  echo "wrote $out ($(wc -c < "$out") bytes)"
+                  # Keep the newest $KEEP dumps (names sort by timestamp).
+                  ls -1 /backup/heimdall-*.sql.gz | sort -r | tail -n +$((KEEP + 1)) | while read -r f; do
+                    echo "pruning $f"
+                    rm -f "$f"
+                  done
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ include "heimdall.name" . }}-postgres-backup
+{{- end }}

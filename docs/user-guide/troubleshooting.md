@@ -122,6 +122,9 @@ The URL resolves to a private, loopback or link-local address. Allow the narrowe
 ### Too many sudo alerts
 Successful sudo commands are audit-only and do not alert. Alerts come only from failures or "not in sudoers" denials. If routine automation fails sudo regularly, fix that automation.
 
+### Kubernetes pending or crash-loop alarms from short blips
+A pod that is Pending for a few seconds every couple of minutes should not alarm under the default 120 second sustain window. While the API server is reachable, the hub records `k8s_pod_pending: 0` (and the other cluster counts) from each agent report between blips, and that healthy sample restarts the clock. A sustain window of 0 alerts on the first sample. While the API server is unreachable, zero counts are omitted and `k8s_apiserver_unreachable` is 1; an open count alarm still resolves on that ingest because Kubernetes metrics recover when they are not reported. See [Kubernetes samples](../design/alerting.md#kubernetes-samples).
+
 ---
 
 ## OpenTelemetry
@@ -133,5 +136,6 @@ Successful sudo commands are audit-only and do not alert. Alerts come only from 
 | `413` | Batches are too large. Keep at most 500 points or log records, or 1,000 spans, per request |
 | Logs appear but not linked to the host | Set `heimdall.agent_id` (resource attribute) or `AGENT_ID` when installing |
 | Service shows as `unknown_service` | Set `OTEL_SERVICE_NAME` in the app |
+| Beyla pod `OOMKilled` | The chart default is `1Gi` (`otel.beyla.resources.limits.memory`). `512Mi` was killed on a node with many short-lived processes (CI runners). Raise that limit, or narrow `otel.beyla.namespaces`. This is Beyla's limit, not the collector's (`256Mi`). |
 
 More in [otel.md](../otel.md).

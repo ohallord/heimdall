@@ -302,7 +302,7 @@ if [[ "$RUN_TESTS" -eq 1 ]]; then
       cd "$SNAPSHOT_DIR/apps/hub"
       npm ci
       npm run lint
-      npm test
+      npm test -- --maxWorkers="${PUBLISH_TEST_MAX_WORKERS:-2}"
       npm run build
     )
   else
@@ -311,9 +311,20 @@ if [[ "$RUN_TESTS" -eq 1 ]]; then
     # apparmor=unconfined: on Ubuntu 26.04 the docker-default profile denies node's
     # TERM/KILL to its own vitest fork workers ("kill EACCES"), failing every run.
     node_image="${PUBLISH_NODE_IMAGE:-node:26-bookworm}"
-    log "npm not on PATH; running hub checks in ${node_image}"
+    # Bounded: an unbounded gate (vitest forks ~cores-1 workers, each loading
+    # pglite) exhausted host RAM and froze the machine. memory-swap == memory
+    # means no swap; the kernel OOM-kills inside the container instead.
+    # Each pglite vitest worker can reach ~2 GB, so 2 workers (not 4) plus npm
+    # fit in 8g; 4 workers got a worker OOM-killed.
+    test_mem="${PUBLISH_TEST_MEMORY:-8g}"
+    test_cpus="${PUBLISH_TEST_CPUS:-4}"
+    log "npm not on PATH; running hub checks in ${node_image} (mem=${test_mem} cpus=${test_cpus})"
     docker run --rm \
+      --memory "$test_mem" \
+      --memory-swap "$test_mem" \
+      --cpus "$test_cpus" \
       --security-opt apparmor=unconfined \
+      -e PUBLISH_TEST_MAX_WORKERS="${PUBLISH_TEST_MAX_WORKERS:-2}" \
       --user "$(id -u):$(id -g)" \
       -e HOME=/tmp \
       -e npm_config_cache=/tmp/npm-cache \
@@ -321,7 +332,7 @@ if [[ "$RUN_TESTS" -eq 1 ]]; then
       -v "$SNAPSHOT_DIR:/snap" \
       -w /snap/apps/hub \
       "$node_image" \
-      sh -c 'npm ci && npm run lint && npm test && npm run build'
+      sh -c 'npm ci && npm run lint && npm test -- --maxWorkers="$PUBLISH_TEST_MAX_WORKERS" && npm run build'
   fi
   # Same toolchain as .github/workflows/publish.yml. The homelab has
   # Docker (gitleaks already required it) and often no host Go.

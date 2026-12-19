@@ -15,3 +15,7 @@ agent:
       - /host/mnt/TvShows12tb
     hostRoot: "/"
     mountPath: "/host"
+# Lab single node: keep daily database dumps (7 newest) on a local PVC.
+postgres:
+  backup:
+    enabled: true

@@ -36,6 +36,28 @@ hub:
   service:
     type: ClusterIP
     port: 43123
+  # Requests/limits. Without them the pod is BestEffort and the first one the kernel kills
+  # when the node runs out of memory. Set to {} to remove (not recommended).
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  # Probes against GET /api/v1/health. The startup probe holds liveness/readiness off while
+  # migrations run (up to failureThreshold x periodSeconds). Set a probe to {} to disable it.
+  startupProbe:
+    httpGet: {path: /api/v1/health, port: http}
+    periodSeconds: 5
+    failureThreshold: 30
+    timeoutSeconds: 5
+  readinessProbe:
+    httpGet: {path: /api/v1/health, port: http}
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 5
+  livenessProbe:
+    httpGet: {path: /api/v1/health, port: http}
+    periodSeconds: 30
+    failureThreshold: 3
+    timeoutSeconds: 5
   env:
     # REQUIRED: set with --set-string hub.env.HEIMDALL_BOOTSTRAP_TOKEN=$(openssl rand -hex 32)
     # or reference a Secret via hub.existingSecret below. No default is shipped.
@@ -64,6 +86,11 @@ agent:
   rbac:
     create: true
   containerSecurityContext: {}
+  # Requests/limits (BestEffort pods are the first OOM victims). No probes: the agent is a
+  # push-only client with no HTTP listener.
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {memory: 256Mi}
   # Per-agent secret persistence. Without a persistent volume every restart loses the
   # secret and the hub answers 409 hostname_in_use until the agent is re-enrolled.
   state:
@@ -112,6 +139,22 @@ postgres:
     # Pre-created Secret holding the password (wins over password).
     existingSecret: ""
     secretKey: password
+  # Requests/limits for the bundled Postgres.
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {memory: 2Gi}
+  # Scheduled pg_dump of the bundled database (gzip, written to its own PVC). Off by default.
+  # Restore: gunzip -c <file> | psql -h <release>-postgres -U <user> -d <database>
+  backup:
+    enabled: false
+    schedule: "17 3 * * *"
+    keep: 7              # newest N dumps are kept, older ones deleted
+    persistence:
+      size: 5Gi
+      storageClass: ""
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {memory: 256Mi}
 
 # OpenTelemetry Collector shipping node metrics (+ container logs) to the hub's /v1/metrics, /v1/logs.
 # Mint the ingest token in Settings → Integrations → OTLP, then either set existingSecret or token.
