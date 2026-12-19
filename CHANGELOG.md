@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 ### Fixed
 
-- Container restart-loop alarms only fire for recent restarts.
+- Container restart-loop alarms only fire for recent restarts, not lifetime restart counts.
+- Healthy Kubernetes counts are reported as 0, so short Pending blips no longer add up into an alarm.
+- The agent reuses one Docker client, so it no longer leaks socket connections.
+- The Beyla DaemonSet memory limit defaults to 1Gi; 512Mi was OOMKilled on nodes with many short-lived processes.
 - GitHub and GitLab security sync resolves findings that were closed upstream, syncs code scanning alerts (linked to the source line), and sends a `User-Agent` on GitHub requests.
 - The MCP sign-in page is styled and accepts a username.
 - The hub bundles IBM Plex so image builds no longer fetch Google Fonts.
@@ -28,5 +31,6 @@
 
 ### Security
 
+- Dependencies updated to clear the open `golang.org/x/net`, `semver` and hub lockfile advisories.
 - Publish push runs only with `PUBLISH_ALLOW_PUSH=1` and `PUBLIC_REPO_TOKEN`. A dry-run never pushes.
 - Installers generate secrets into mode-0600 files and redact secrets from dry-run output.

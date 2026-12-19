@@ -2,5 +2,5 @@ apiVersion: v2
 name: heimdall
 description: Heimdall self-hosted monitoring hub and agents (Phase 4 — single-cluster K8s health)
 type: application
-version: 0.0.1
-appVersion: "0.0.1"
+version: 0.1.0
+appVersion: "0.1.0"
