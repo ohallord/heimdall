@@ -49,6 +49,13 @@ export async function register() {
     setTimeout(rollup, 45_000).unref?.();
   }
 
+  // Predictive alarms: disk-fill forecast, hourly anomalies, HTTPS cert expiry (Phase 44).
+  if (process.env.HEIMDALL_DISABLE_PREDICTIVE_JOB !== "1") {
+    import("@/lib/alerts/predictive")
+      .then(({ startPredictiveAlarmScheduler }) => startPredictiveAlarmScheduler())
+      .catch((err) => console.error("[predictive] scheduler failed to start", err));
+  }
+
   if (process.env.HEIMDALL_DISABLE_PURGE_JOB === "1") return;
   const { purgeAllOrgs } = await import("@/lib/metrics/retention");
   const run = () =>
