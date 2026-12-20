@@ -56,7 +56,7 @@ describe("ack, maintenance windows and escalation", () => {
       "fetch",
       vi.fn(async (url: string) => {
         // Primary is ntfy (topic in the body, url is the server); escalation is a webhook whose url names it.
-        sent.push(String(url).includes("hooks.example.com") ? "escalate" : "primary");
+        sent.push(new URL(String(url)).hostname === "hooks.example.com" ? "escalate" : "primary");
         return new Response("{}", { status: 200 });
       }),
     );

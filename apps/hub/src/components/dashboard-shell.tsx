@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { DashboardNav } from "@/components/dashboard-nav";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function DashboardShell({
   children,
@@ -32,16 +33,19 @@ export function DashboardShell({
                 </p>
               </div>
             </div>
-            {logoutAction ? (
-              <form action={logoutAction}>
-                <button
-                  type="submit"
-                  className="border border-border px-3 py-1.5 text-sm text-muted hover:border-signal hover:text-signal"
-                >
-                  Sign out
-                </button>
-              </form>
-            ) : null}
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              {logoutAction ? (
+                <form action={logoutAction}>
+                  <button
+                    type="submit"
+                    className="border border-border px-3 py-1.5 text-sm text-muted hover:border-signal hover:text-signal"
+                  >
+                    Sign out
+                  </button>
+                </form>
+              ) : null}
+            </div>
           </div>
           <DashboardNav openAlarmsCount={openAlarmsCount ?? 0} />
         </div>

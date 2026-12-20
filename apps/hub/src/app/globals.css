@@ -37,6 +37,7 @@
 }
 
 :root {
+  color-scheme: light;
   --background: #f4f6f8;
   --foreground: #161616;
   --surface: #ffffff;
@@ -48,12 +49,50 @@
   --warn: #b28600;
   --danger: #da1e28;
   --grid: rgba(22, 22, 22, 0.04);
+  --bg-grad-top: #eef2f5;
+  --bg-grad-bottom: #ebeff3;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0d1117;
+  --foreground: #e6edf3;
+  --surface: #161b22;
+  --border: #30363d;
+  --muted: #8b949e;
+  --signal: #2dd4bf;
+  --signal-soft: #134e4a;
+  --ok: #3fb950;
+  --warn: #d29922;
+  --danger: #f85149;
+  --grid: rgba(230, 237, 243, 0.04);
+  --bg-grad-top: #0b0f14;
+  --bg-grad-bottom: #0f141b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #0d1117;
+    --foreground: #e6edf3;
+    --surface: #161b22;
+    --border: #30363d;
+    --muted: #8b949e;
+    --signal: #2dd4bf;
+    --signal-soft: #134e4a;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --danger: #f85149;
+    --grid: rgba(230, 237, 243, 0.04);
+    --bg-grad-top: #0b0f14;
+    --bg-grad-bottom: #0f141b;
+  }
 }
 
 body {
   color: var(--foreground);
   background:
-    linear-gradient(180deg, #eef2f5 0%, var(--background) 40%, #ebeff3 100%),
+    linear-gradient(180deg, var(--bg-grad-top) 0%, var(--background) 40%, var(--bg-grad-bottom) 100%),
     repeating-linear-gradient(
       0deg,
       transparent,

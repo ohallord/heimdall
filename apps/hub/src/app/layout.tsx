@@ -46,7 +46,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem("heimdall-theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(_){}`,
+          }}
+        />
+      </head>
       <body className={`${plexSans.variable} ${plexMono.variable} antialiased`}>
         {children}
       </body>

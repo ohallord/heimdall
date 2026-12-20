@@ -251,7 +251,7 @@ export function WizardForm({ initialStep }: { initialStep: Step }) {
       </ol>
 
       {error ? (
-        <p className="border border-danger/40 bg-white px-3 py-2 text-sm text-danger">
+        <p className="border border-danger/40 bg-surface px-3 py-2 text-sm text-danger">
           {error}
         </p>
       ) : null}
@@ -578,7 +578,7 @@ function Field({
         {label}
       </span>
       <input
-        className="w-full border border-border bg-white px-3 py-2 text-sm outline-hidden focus:border-signal"
+        className="w-full border border-border bg-surface px-3 py-2 text-sm outline-hidden focus:border-signal"
         type={type}
         value={value}
         required={required}
