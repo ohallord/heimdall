@@ -1,0 +1,16 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": {"version": [7, 5], "exit_status": 0},
+  "device": {"name": "/dev/sda", "info_name": "/dev/sda", "type": "sat", "protocol": "ATA"},
+  "model_name": "WDC WD40EFRX-68N32N0",
+  "serial_number": "FAKESN001",
+  "smart_status": {"passed": true},
+  "temperature": {"current": 36},
+  "power_on_time": {"hours": 24501},
+  "ata_smart_attributes": {
+    "table": [
+      {"id": 5,  "name": "Reallocated_Sector_Ct", "value": 200, "worst": 200, "thresh": 140, "raw": {"value": 0, "string": "0"}},
+      {"id": 231, "name": "SSD_Life_Left",         "value":  95, "worst":  95, "thresh":   0, "raw": {"value": 95, "string": "95"}}
+    ]
+  }
+}

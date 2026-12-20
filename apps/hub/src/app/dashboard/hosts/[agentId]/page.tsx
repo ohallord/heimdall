@@ -20,6 +20,7 @@ import {
   getLatestContainers,
   getLatestK8s,
   getLatestMetrics,
+  getLatestSmart,
   isAgentOnline,
   listMetricHistory,
 } from "@/lib/metrics/ingest";
@@ -31,6 +32,7 @@ import { listFindings } from "@/lib/security/store";
 import type {
   ContainerMetric,
   K8sClusterMetric,
+  SmartDevice,
 } from "@/lib/db/types";
 
 export const dynamic = "force-dynamic";
@@ -75,6 +77,10 @@ export default async function HostDetailPage({
   const k8s = k8sRow
     ? (JSON.parse(k8sRow.summary_json) as K8sClusterMetric)
     : null;
+  const smartRow = await getLatestSmart(agent.id);
+  const smartDevices = smartRow
+    ? (JSON.parse(smartRow.data_json) as SmartDevice[])
+    : [];
 
   const rules = session.orgId ? await listAlertRules(session.orgId) : [];
   const cpuRule = findHostRule(rules, "cpu_percent");
@@ -334,6 +340,56 @@ export default async function HostDetailPage({
             </span>
           </div>
           <ContainersTable containers={containers} />
+        </section>
+      ) : null}
+
+      {smartDevices.length > 0 ? (
+        <section className="border border-border bg-surface">
+          <div className="border-b border-border px-4 py-3">
+            <h2 className="text-sm font-semibold uppercase tracking-wide">Disk health</h2>
+            <p className="mt-1 text-xs text-muted">
+              S.M.A.R.T. data reported by the agent.{" "}
+              {smartRow ? `Collected ${new Date(smartRow.collected_at).toISOString()}` : ""}
+            </p>
+          </div>
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+              <tr>
+                <th className="px-4 py-2">Device</th>
+                <th className="px-4 py-2">Model</th>
+                <th className="px-4 py-2">Status</th>
+                <th className="px-4 py-2">Temp °C</th>
+                <th className="px-4 py-2">Power-on h</th>
+                <th className="px-4 py-2">Wear %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {smartDevices.map((d) => (
+                <tr key={d.device} className="border-b border-border last:border-0">
+                  <td className="px-4 py-3 font-mono text-xs">{d.device}</td>
+                  <td className="px-4 py-3 text-xs text-muted">{d.model ?? "—"}</td>
+                  <td className="px-4 py-3">
+                    {d.passed === true ? (
+                      <span className="font-mono text-xs text-ok">✓ passed</span>
+                    ) : d.passed === false ? (
+                      <span className="font-mono text-xs font-semibold text-danger">✗ FAILED</span>
+                    ) : (
+                      <span className="font-mono text-xs text-muted">unknown</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {d.tempC != null ? d.tempC.toFixed(0) : "—"}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {d.powerOnHours != null ? d.powerOnHours.toLocaleString() : "—"}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {d.wearPct != null ? `${d.wearPct.toFixed(0)}%` : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </section>
       ) : null}
 

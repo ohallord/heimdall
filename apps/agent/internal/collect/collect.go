@@ -110,6 +110,7 @@ func Collect(opts Options) (HostSample, error) {
 	sample.Containers = readContainers(sock)
 	if opts.Reader == nil {
 		sample.GPUs = readGPUs(nil)
+		sample.Smart = readSmart(nil)
 	}
 	return sample, nil
 }

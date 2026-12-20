@@ -479,6 +479,15 @@ func applyHostSignals(payload *handshake.MetricsPayload, sample collect.HostSamp
 			TemperatureC: g.TemperatureC, PowerW: g.PowerW,
 		})
 	}
+	for _, s := range sample.Smart {
+		payload.Smart = append(payload.Smart, handshake.SmartDeviceMetric{
+			Device: s.Device, Model: s.Model, Serial: s.Serial,
+			Passed: s.Passed, TempC: s.TempC, PowerOnHours: s.PowerOnHours,
+			WearPct: s.WearPct, ReallocatedSectors: s.ReallocatedSectors,
+			NVMeCriticalWarning: s.NVMeCriticalWarning,
+			NVMeMediaErrors: s.NVMeMediaErrors, NVMeErrLogEntries: s.NVMeErrLogEntries,
+		})
+	}
 	byName := make(map[string]collect.ContainerSample, len(sample.Containers))
 	for _, c := range sample.Containers {
 		byName[c.Name] = c

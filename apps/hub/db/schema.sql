@@ -749,3 +749,17 @@ CREATE TABLE IF NOT EXISTS agent_series_hourly (
 
 CREATE INDEX IF NOT EXISTS agent_series_hourly_org_hour_idx
   ON agent_series_hourly (org_id, hour);
+
+-- Phase 43: S.M.A.R.T. disk health latest snapshot per agent.
+CREATE TABLE IF NOT EXISTS agent_smart_latest (
+  agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  collected_at TIMESTAMPTZ NOT NULL,
+  data_json TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Phase 43: extend vuln_findings source to include 'smart'.
+ALTER TABLE vuln_findings DROP CONSTRAINT IF EXISTS vuln_findings_source_check;
+ALTER TABLE vuln_findings ADD CONSTRAINT vuln_findings_source_check
+  CHECK (source IN ('trivy', 'osv', 'github', 'gitlab', 'host_posture', 'runtime', 'smart'));

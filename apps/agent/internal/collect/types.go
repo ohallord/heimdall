@@ -26,6 +26,25 @@ type HostSample struct {
 	Temperatures   []TempSample      `json:"temperatures,omitempty"`
 	Containers     []ContainerSample `json:"containers,omitempty"`
 	GPUs           []GPUSample       `json:"gpus,omitempty"`
+	Smart          []SmartDevice     `json:"smart,omitempty"`
+}
+
+// SmartDevice is one block device's S.M.A.R.T. health reading.
+type SmartDevice struct {
+	Device  string `json:"device"`
+	Model   string `json:"model,omitempty"`
+	Serial  string `json:"serial,omitempty"`
+	// Passed is nil when SMART status was not available.
+	Passed       *bool    `json:"passed,omitempty"`
+	TempC        *float64 `json:"tempC,omitempty"`
+	PowerOnHours *int64   `json:"powerOnHours,omitempty"`
+	// WearPct is set for NVMe (percentage_used) or ATA attribute id 231.
+	WearPct            *float64 `json:"wearPct,omitempty"`
+	ReallocatedSectors *int64   `json:"reallocatedSectors,omitempty"`
+	// NVMe-specific fields from the SMART health information log.
+	NVMeCriticalWarning *int   `json:"nvmeCriticalWarning,omitempty"`
+	NVMeMediaErrors     *int64 `json:"nvmeMediaErrors,omitempty"`
+	NVMeErrLogEntries   *int64 `json:"nvmeErrLogEntries,omitempty"`
 }
 
 // GPUSample is one NVIDIA GPU reading from nvidia-smi.

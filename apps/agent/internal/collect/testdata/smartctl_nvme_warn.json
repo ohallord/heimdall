@@ -1,0 +1,17 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": {"version": [7, 5], "exit_status": 8},
+  "device": {"name": "/dev/nvme1n1", "info_name": "/dev/nvme1n1", "type": "nvme", "protocol": "NVMe"},
+  "model_name": "WD Black SN850X 1TB",
+  "serial_number": "FAKENVME002",
+  "smart_status": {"passed": false},
+  "temperature": {"current": 328},
+  "power_on_time": {"hours": 1800},
+  "nvme_smart_health_information_log": {
+    "critical_warning": 1,
+    "temperature": 328,
+    "percentage_used": 12,
+    "media_errors": 5,
+    "num_err_log_entries": 10
+  }
+}

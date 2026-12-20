@@ -430,6 +430,29 @@ export type K8sLatestRow = {
   updated_at: string;
 };
 
+export type SmartLatestRow = {
+  agent_id: string;
+  org_id: string;
+  collected_at: string;
+  data_json: string;
+  updated_at: string;
+};
+
+/** Wire representation of one S.M.A.R.T. device from the agent. */
+export type SmartDevice = {
+  device: string;
+  model?: string;
+  serial?: string;
+  passed?: boolean | null;
+  tempC?: number | null;
+  powerOnHours?: number | null;
+  wearPct?: number | null;
+  reallocatedSectors?: number | null;
+  nvmeCriticalWarning?: number | null;
+  nvmeMediaErrors?: number | null;
+  nvmeErrLogEntries?: number | null;
+};
+
 export type SecurityConnectionKind = "github" | "gitlab";
 
 export type SecurityConnectionRow = {
@@ -450,7 +473,8 @@ export type VulnSource =
   | "github"
   | "gitlab"
   | "host_posture"
-  | "runtime";
+  | "runtime"
+  | "smart";
 
 export type VulnFindingRow = {
   id: string;

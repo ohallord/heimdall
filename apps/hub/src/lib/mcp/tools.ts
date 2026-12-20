@@ -15,6 +15,8 @@ import type {
   K8sLatestRow,
   MetricLatestRow,
   Organization,
+  SmartDevice,
+  SmartLatestRow,
   VulnFindingRow,
 } from "@/lib/db/types";
 import {
@@ -22,6 +24,7 @@ import {
   getLatestContainers,
   getLatestK8s,
   getLatestMetrics,
+  getLatestSmart,
   isAgentOnline,
 } from "@/lib/metrics/ingest";
 import { redactSecrets } from "@/lib/logs/redact";
@@ -171,10 +174,11 @@ export async function heimdallAgent(args: {
   const row = await getAgentById(match.id);
   if (!row || row.org_id !== org.id) return toolError("agent not found");
 
-  const [metrics, containers, k8s] = await Promise.all([
+  const [metrics, containers, k8s, smart] = await Promise.all([
     getLatestMetrics(row.id),
     getLatestContainers(row.id),
     getLatestK8s(row.id),
+    getLatestSmart(row.id),
   ]);
 
   return toolOk(
@@ -191,6 +195,7 @@ export async function heimdallAgent(args: {
       metrics: shapeMetrics(metrics),
       containers: shapeContainers(containers),
       kubernetes: shapeK8s(k8s),
+      smart: shapeSmart(smart),
     }),
   );
 }
@@ -223,6 +228,23 @@ function shapeK8s(row: K8sLatestRow | null): unknown {
     clusterId: row.cluster_id,
     collectedAt: new Date(row.collected_at).toISOString(),
     summary: parseJson(row.summary_json),
+  };
+}
+
+function shapeSmart(row: SmartLatestRow | null): unknown {
+  if (!row) return null;
+  const devices = parseJson(row.data_json) as SmartDevice[] | null;
+  if (!Array.isArray(devices)) return null;
+  return {
+    collectedAt: new Date(row.collected_at).toISOString(),
+    devices: devices.slice(0, MCP_LIST_CAP).map((d) => ({
+      device: d.device,
+      model: d.model ?? null,
+      passed: d.passed ?? null,
+      tempC: d.tempC ?? null,
+      powerOnHours: d.powerOnHours ?? null,
+      wearPct: d.wearPct ?? null,
+    })),
   };
 }
 

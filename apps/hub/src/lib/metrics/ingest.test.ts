@@ -17,6 +17,7 @@ import {
   getActiveClusterK8s,
   getLatestContainers,
   getLatestK8s,
+  getLatestSmart,
   ensureHostMetricRules,
   ingestAgentMetrics,
   isAgentOnline,
@@ -913,5 +914,134 @@ describe("metrics ingest contract", () => {
     expect(active?.summary.enabled).toBe(true);
     expect(active?.summary.apiServerReachable).toBe(true);
     expect(active?.summary.nodesReady).toBe(1);
+  });
+});
+
+describe("smart disk health ingest", () => {
+  beforeEach(() => {
+    process.env.HEIMDALL_DB_DRIVER = "pglite";
+    process.env.HEIMDALL_BOOTSTRAP_TOKEN = "test-token";
+    delete process.env.DATABASE_URL;
+    resetDbForTests();
+    resetAlertCooldowns();
+  });
+
+  async function setup() {
+    const { org } = await createOrgAndAdmin({
+      orgName: "smart-org",
+      adminName: "Smart Admin",
+      email: "smart-admin@test.test",
+      password: "CorrectHorse1",
+    });
+    const registered = await registerAgentPersistent({
+      token: "test-token",
+      hostname: "smart-host",
+      version: "0.1.0",
+    });
+    return { org, registered };
+  }
+
+  it("stores latest smart snapshot on ingest", async () => {
+    const { registered: registered } = await setup();
+    const result = await ingestAgentMetrics({
+      agentId: registered.agent.id,
+      cpuPercent: 10,
+      memPercent: 20,
+      smart: [
+        {
+          device: "/dev/sda",
+          model: "WDC WD40EFRX",
+          serial: "FAKESN001",
+          passed: true,
+          tempC: 36,
+          powerOnHours: 24501,
+        },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    const stored = await getLatestSmart(registered.agent.id);
+    expect(stored).not.toBeNull();
+    const devices = JSON.parse(stored!.data_json);
+    expect(devices[0].device).toBe("/dev/sda");
+    expect(devices[0].model).toBe("WDC WD40EFRX");
+  });
+
+  it("creates a critical finding when passed=false", async () => {
+    const { org, registered } = await setup();
+    const result = await ingestAgentMetrics({
+      agentId: registered.agent.id,
+      cpuPercent: 5,
+      memPercent: 5,
+      smart: [
+        {
+          device: "/dev/sdb",
+          model: "ST4000DM004",
+          serial: "FAKESN002",
+          passed: false,
+          tempC: 44,
+          powerOnHours: 31200,
+        },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    const { listFindings } = await import("@/lib/security/store");
+    const findings = await listFindings(org.id, { source: "smart", agentId: registered.agent.id });
+    expect(findings.length).toBeGreaterThanOrEqual(1);
+    const f = findings.find((x) => x.external_id === "FAKESN002");
+    expect(f?.severity).toBe("critical");
+    expect(f?.title).toContain("FAILED");
+  });
+
+  it("creates a critical finding for NVMe critical_warning", async () => {
+    const { org, registered } = await setup();
+    await ingestAgentMetrics({
+      agentId: registered.agent.id,
+      cpuPercent: 5,
+      memPercent: 5,
+      smart: [
+        {
+          device: "/dev/nvme0n1",
+          model: "Samsung 990 PRO",
+          serial: "FAKENVME001",
+          passed: true,
+          nvmeCriticalWarning: 2,
+        },
+      ],
+    });
+    const { listFindings } = await import("@/lib/security/store");
+    const findings = await listFindings(org.id, { source: "smart", agentId: registered.agent.id });
+    const f = findings.find((x) => x.external_id === "FAKENVME001-critical-warning");
+    expect(f?.severity).toBe("critical");
+  });
+
+  it("does not create findings for healthy devices", async () => {
+    const { org, registered } = await setup();
+    await ingestAgentMetrics({
+      agentId: registered.agent.id,
+      cpuPercent: 5,
+      memPercent: 5,
+      smart: [
+        {
+          device: "/dev/sda",
+          passed: true,
+          tempC: 30,
+          powerOnHours: 1000,
+        },
+      ],
+    });
+    const { listFindings } = await import("@/lib/security/store");
+    const findings = await listFindings(org.id, { source: "smart", agentId: registered.agent.id });
+    expect(findings.length).toBe(0);
+  });
+
+  it("omits section when no smart data reported", async () => {
+    const { registered } = await setup();
+    await ingestAgentMetrics({
+      agentId: registered.agent.id,
+      cpuPercent: 5,
+      memPercent: 5,
+    });
+    const stored = await getLatestSmart(registered.agent.id);
+    expect(stored).toBeNull();
   });
 });

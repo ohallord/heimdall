@@ -38,7 +38,11 @@ import type {
   MetricLatestRow,
   MetricSampleRow,
   MountMetric,
+  SmartDevice,
+  SmartLatestRow,
 } from "@/lib/db/types";
+import { upsertFindingsDetailed } from "@/lib/security/store";
+import type { NormalizedFinding } from "@/lib/security/types";
 import {
   ensureCluster,
   ensureDefaultThresholdRule,
@@ -70,6 +74,7 @@ export type MetricsIngestInput = {
   containerRuntime?: string;
   containers?: ContainerMetric[];
   kubernetes?: K8sClusterMetric | null;
+  smart?: SmartDevice[];
 } & Omit<SeriesInput, "containers">;
 
 export type MetricsIngestResult =
@@ -531,6 +536,27 @@ export async function ingestAgentMetrics(
     );
   }
 
+  // Phase 43: S.M.A.R.T. disk health latest + findings.
+  if (input.smart && input.smart.length > 0) {
+    await db.query(
+      `INSERT INTO agent_smart_latest (
+        agent_id, org_id, collected_at, data_json, updated_at
+      ) VALUES ($1, $2, $3, $4, NOW())
+      ON CONFLICT (agent_id) DO UPDATE SET
+        org_id = EXCLUDED.org_id,
+        collected_at = EXCLUDED.collected_at,
+        data_json = EXCLUDED.data_json,
+        updated_at = NOW()`,
+      [agentId, agent.org_id, collectedAt, JSON.stringify(input.smart)],
+    );
+    try {
+      await upsertSmartFindings(agent.org_id, agentId, input.smart);
+    } catch (err) {
+      // SMART findings must never break metric ingest for the agent.
+      console.error(`[smart] findings upsert failed agent=${agentId}`, err);
+    }
+  }
+
   await ensureHostMetricRules(agent.org_id);
   // Phase 11: throttle-delete samples older than org retention.
   void maybePurgeOrgMetrics(agent.org_id).catch(() => undefined);
@@ -970,4 +996,67 @@ export async function getAgentById(agentId: string): Promise<AgentRow | null> {
     agentId,
   ]);
   return result.rows[0] ?? null;
+}
+
+export async function getLatestSmart(agentId: string): Promise<SmartLatestRow | null> {
+  const db = await getDb();
+  const result = await db.query<SmartLatestRow>(
+    `SELECT * FROM agent_smart_latest WHERE agent_id = $1`,
+    [agentId],
+  );
+  return result.rows[0] ?? null;
+}
+
+/** Build and upsert vuln_findings from smart devices. Only alarms on:
+ *  - passed==false → critical
+ *  - nvmeCriticalWarning != 0 → critical (suffix "-critical-warning")
+ *  - nvmeMediaErrors > 0 → high
+ *  Healthy devices produce no findings (upsertFindingsDetailed reopens them on change).
+ */
+async function upsertSmartFindings(
+  orgId: string,
+  agentId: string,
+  devices: SmartDevice[],
+): Promise<void> {
+  const findings: NormalizedFinding[] = [];
+  for (const d of devices) {
+    const id = d.serial || d.device;
+    const label = d.model ? `${d.device} (${d.model})` : d.device;
+    if (d.passed === false) {
+      findings.push({
+        source: "smart",
+        externalId: id,
+        title: `SMART health FAILED on ${label}`,
+        severity: "critical",
+        resource: d.device,
+        agentId,
+        raw: d,
+      });
+    }
+    if (d.nvmeCriticalWarning != null && d.nvmeCriticalWarning !== 0) {
+      findings.push({
+        source: "smart",
+        externalId: `${id}-critical-warning`,
+        title: `NVMe critical_warning on ${label} (flags=0x${d.nvmeCriticalWarning.toString(16)})`,
+        severity: "critical",
+        resource: d.device,
+        agentId,
+        raw: d,
+      });
+    }
+    if (d.nvmeMediaErrors != null && d.nvmeMediaErrors > 0) {
+      findings.push({
+        source: "smart",
+        externalId: `${id}-media-errors`,
+        title: `NVMe media errors on ${label} (count=${d.nvmeMediaErrors})`,
+        severity: "high",
+        resource: d.device,
+        agentId,
+        raw: d,
+      });
+    }
+  }
+  if (findings.length > 0) {
+    await upsertFindingsDetailed(orgId, findings);
+  }
 }

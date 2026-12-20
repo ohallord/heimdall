@@ -19,6 +19,10 @@ ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/var/lib/heimdall
 PrivateTmp=true
+# CAP_SYS_ADMIN is required solely so smartctl can open raw disk devices to
+# read S.M.A.R.T. data. The collector omits disk health data without it.
+# Existing installs must reinstall the unit and run daemon-reload + restart.
+AmbientCapabilities=CAP_SYS_ADMIN
 
 [Install]
 WantedBy=multi-user.target

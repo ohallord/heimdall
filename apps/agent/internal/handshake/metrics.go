@@ -242,7 +242,23 @@ type MetricsPayload struct {
 	TCPConnections *TcpMetric     `json:"tcpConnections,omitempty"`
 	Temperatures   []TempMetric   `json:"temperatures,omitempty"`
 	GPUs           []GPUMetric    `json:"gpus,omitempty"`
+	Smart          []SmartDeviceMetric `json:"smart,omitempty"`
 	Kubernetes       *K8sClusterMetric `json:"kubernetes,omitempty"`
+}
+
+// SmartDeviceMetric mirrors collect.SmartDevice for the wire payload.
+type SmartDeviceMetric struct {
+	Device  string `json:"device"`
+	Model   string `json:"model,omitempty"`
+	Serial  string `json:"serial,omitempty"`
+	Passed       *bool    `json:"passed,omitempty"`
+	TempC        *float64 `json:"tempC,omitempty"`
+	PowerOnHours *int64   `json:"powerOnHours,omitempty"`
+	WearPct            *float64 `json:"wearPct,omitempty"`
+	ReallocatedSectors *int64   `json:"reallocatedSectors,omitempty"`
+	NVMeCriticalWarning *int   `json:"nvmeCriticalWarning,omitempty"`
+	NVMeMediaErrors     *int64 `json:"nvmeMediaErrors,omitempty"`
+	NVMeErrLogEntries   *int64 `json:"nvmeErrLogEntries,omitempty"`
 }
 
 type MetricsResponse struct {
