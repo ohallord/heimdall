@@ -24,6 +24,14 @@ export type ProbeCheck = {
 
 export type ProbeResult = { ok: boolean; latencyMs: number; error?: string };
 
+/** execFile subset used by icmpPing; injectable for tests. */
+export type ExecPingFn = (
+  bin: string,
+  args: string[],
+  opts: { timeout: number },
+  cb: (err: NodeJS.ErrnoException | null, stdout: string, stderr: string) => void,
+) => void;
+
 export type ProbeDeps = {
   /** Replaces guardedFetch (tests). */
   fetchImpl?: typeof fetch;
@@ -35,6 +43,8 @@ export type ProbeDeps = {
   dnsLookup?: (a: { name: string; type: DnsRecordType; timeoutMs: number }) => Promise<string[]>;
   /** Replaces the ICMP echo (tests). Receives the validated IP. */
   pingImpl?: (a: { host: string; timeoutMs: number }) => Promise<void>;
+  /** Replaces execFile inside icmpPing (tests). Use when testing error codes from exec itself. */
+  execPing?: ExecPingFn;
   resolve?: Resolver;
   allow?: string;
   now?: () => number;
@@ -120,16 +130,21 @@ async function dnsQuery(a: { name: string; type: DnsRecordType; timeoutMs: numbe
 
 /**
  * One ICMP echo through the system `ping` binary (execFile, no shell; the host is a validated IP).
- * Unprivileged: needs iputils-ping with cap_net_raw or net.ipv4.ping_group_range covering the hub gid.
+ * Unprivileged: relies on net.ipv4.ping_group_range covering the hub gid. File capabilities are
+ * stripped from the ping binary in the runner image because exec of a file-capability binary fails
+ * with EPERM under no_new_privs / all-caps-dropped (see uptime runbook).
  */
-function icmpPing(a: { host: string; timeoutMs: number }): Promise<void> {
+function icmpPing(a: { host: string; timeoutMs: number }, execFn: ExecPingFn = execFile as unknown as ExecPingFn): Promise<void> {
   const secs = Math.max(1, Math.ceil(a.timeoutMs / 1000));
   const bin = a.host.includes(":") ? "ping6" : "ping";
   return new Promise((resolve, reject) => {
-    execFile(bin, ["-c", "1", "-n", "-W", String(secs), a.host], { timeout: a.timeoutMs + 1000 }, (err, stdout, stderr) => {
+    execFn(bin, ["-c", "1", "-n", "-W", String(secs), a.host], { timeout: a.timeoutMs + 1000 }, (err, stdout, stderr) => {
       if (!err) return resolve();
       const e = err as NodeJS.ErrnoException;
       if (e.code === "ENOENT") return reject(new Error("ping binary not installed in this container"));
+      if (e.code === "EPERM" || e.code === "EACCES") {
+        return reject(new Error("ping not permitted (container lacks CAP_NET_RAW / ping_group_range)"));
+      }
       const out = `${stdout}${stderr}`;
       if (/operation not permitted|permission denied|socket/i.test(out)) {
         return reject(new Error("ping not permitted (container lacks CAP_NET_RAW / ping_group_range)"));
@@ -230,7 +245,7 @@ export async function runProbe(check: ProbeCheck, deps: ProbeDeps = {}): Promise
     if (check.kind === "ping") {
       const host = check.target.trim();
       const { addresses } = await assertPublicUrl(probeUrl(host, 80), guardOpts);
-      await (deps.pingImpl ?? icmpPing)({ host: addresses[0], timeoutMs: check.timeout_ms });
+      await (deps.pingImpl ?? ((a) => icmpPing(a, deps.execPing)))({ host: addresses[0], timeoutMs: check.timeout_ms });
       return ok();
     }
 

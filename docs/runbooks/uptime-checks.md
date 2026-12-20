@@ -40,7 +40,7 @@ CSRF applies to the push route (the token is the credential). Unknown tokens get
 The runner image installs `iputils-ping`. Unprivileged ICMP needs either `CAP_NET_RAW` on the container or
 `net.ipv4.ping_group_range` including the hub's gid (set via `securityContext.sysctls` or on the node). Where the
 hub runs with `drop: [ALL]` capabilities and no sysctl (the Helm chart sets the sysctl by default; `hub.pingSysctl: false` turns it off), ping checks go down with `ping not permitted ...`; use a
-tcp check instead. A missing binary reports `ping binary not installed`.
+tcp check instead. A missing binary reports `ping binary not installed`. The image strips ping's file capability (`cap_net_raw=ep`) because executing a binary that carries file capabilities fails with `EPERM` under `allowPrivilegeEscalation: false` and an empty bounding set; ping falls back to an unprivileged ICMP datagram socket permitted by `ping_group_range`.
 
 ## Public status page
 

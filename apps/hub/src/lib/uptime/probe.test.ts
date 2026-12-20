@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseHostPort, runProbe, type ProbeCheck } from "./probe";
+import { parseHostPort, runProbe, type ExecPingFn, type ProbeCheck } from "./probe";
 
 const base: ProbeCheck = {
   kind: "http",
@@ -264,5 +264,24 @@ describe("ping probe", () => {
     const r = await runProbe({ ...ping, target: "10.0.0.5" }, { pingImpl, allow: "" });
     expect(r.error).toMatch(/blocked_host/);
     expect(pingImpl).not.toHaveBeenCalled();
+  });
+
+  it("maps exec EPERM (file-cap stripped, no_new_privs) to 'not permitted'", async () => {
+    // Red-first: before the fix, EPERM fell through to "no echo reply (100% packet loss)".
+    const execPing = vi.fn<ExecPingFn>((_bin, _args, _opts, cb) => {
+      cb(Object.assign(new Error("spawn ping EPERM"), { code: "EPERM" }), "", "");
+    });
+    const r = await runProbe(ping, { execPing, resolve: publicResolve });
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/not permitted/);
+  });
+
+  it("maps exec EACCES to 'not permitted'", async () => {
+    const execPing = vi.fn<ExecPingFn>((_bin, _args, _opts, cb) => {
+      cb(Object.assign(new Error("spawn ping EACCES"), { code: "EACCES" }), "", "");
+    });
+    const r = await runProbe(ping, { execPing, resolve: publicResolve });
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/not permitted/);
   });
 });

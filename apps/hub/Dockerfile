@@ -35,8 +35,13 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=43123
 ENV HOSTNAME=0.0.0.0
-# iputils-ping for ICMP uptime checks; the container needs CAP_NET_RAW or net.ipv4.ping_group_range (see uptime runbook).
-RUN apt-get update && apt-get install -y --no-install-recommends iputils-ping && rm -rf /var/lib/apt/lists/*
+# iputils-ping for ICMP uptime checks. File capabilities are stripped from ping because the hub runs
+# with no_new_privs and all caps dropped; ping works through net.ipv4.ping_group_range (see uptime runbook).
+# libcap2-bin stays installed: iputils-ping depends on it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends iputils-ping libcap2-bin \
+    && setcap -r /usr/bin/ping \
+    && rm -rf /var/lib/apt/lists/*
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/db ./db
