@@ -129,5 +129,14 @@ func Collect(opts Options) (Sample, error) {
 	if np, nerr := opts.Reader.NetworkPolicySummary(ctx); nerr == nil {
 		sample.NetworkPolicy = np
 	}
+	// Soft-fail resource usage: metrics.k8s.io may be absent or forbidden.
+	if rr, ok := opts.Reader.(ResourceReader); ok {
+		if nodes, nerr := rr.ListNodeResources(ctx); nerr == nil {
+			sample.Nodes = nodes
+		}
+		if pu, perr := rr.ListPodUsage(ctx); perr == nil {
+			sample.PodUsage = pu
+		}
+	}
 	return sample, nil
 }

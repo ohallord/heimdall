@@ -39,6 +39,31 @@ type ContainerMetric struct {
 	FinishedAt    string   `json:"finishedAt,omitempty"`
 }
 
+type NetMetric struct {
+	Iface   string `json:"iface"`
+	RxBytes int64  `json:"rxBytes"`
+	TxBytes int64  `json:"txBytes"`
+}
+
+type DiskIOMetric struct {
+	Device     string `json:"device"`
+	ReadBytes  int64  `json:"readBytes"`
+	WriteBytes int64  `json:"writeBytes"`
+	ReadOps    int64  `json:"readOps"`
+	WriteOps   int64  `json:"writeOps"`
+}
+
+type TempMetric struct {
+	Sensor  string  `json:"sensor"`
+	Celsius float64 `json:"celsius"`
+}
+
+type TcpMetric struct {
+	Established int `json:"established"`
+	Listen      int `json:"listen"`
+	TimeWait    int `json:"timeWait"`
+}
+
 type K8sNodeMetric struct {
 	Name    string `json:"name"`
 	Ready   bool   `json:"ready"`
@@ -128,6 +153,34 @@ type K8sNetworkPolicySummary struct {
 	WithoutPolicy           []string `json:"withoutPolicy,omitempty"`
 }
 
+type K8sNodeConditionsMetric struct {
+	Ready          bool `json:"ready"`
+	MemoryPressure bool `json:"memoryPressure"`
+	DiskPressure   bool `json:"diskPressure"`
+	PIDPressure    bool `json:"pidPressure"`
+}
+
+// K8sNodeResourceMetric: usage fields are pointers and omitted when metrics.k8s.io is unavailable.
+type K8sNodeResourceMetric struct {
+	Name                     string                  `json:"name"`
+	CPUMillicores            *int64                  `json:"cpuMillicores,omitempty"`
+	MemBytes                 *int64                  `json:"memBytes,omitempty"`
+	CPUAllocatableMillicores int64                   `json:"cpuAllocatableMillicores"`
+	MemAllocatableBytes      int64                   `json:"memAllocatableBytes"`
+	PodCount                 int                     `json:"podCount"`
+	PodCapacity              int64                   `json:"podCapacity"`
+	Conditions               K8sNodeConditionsMetric `json:"conditions"`
+}
+
+type K8sPodUsageMetric struct {
+	Namespace     string `json:"namespace"`
+	Name          string `json:"name"`
+	Node          string `json:"node,omitempty"`
+	CPUMillicores *int64 `json:"cpuMillicores,omitempty"`
+	MemBytes      *int64 `json:"memBytes,omitempty"`
+	Restarts      int32  `json:"restarts"`
+}
+
 type K8sClusterMetric struct {
 	Enabled              bool                      `json:"enabled"`
 	ClusterID            string                    `json:"clusterId"`
@@ -147,6 +200,8 @@ type K8sClusterMetric struct {
 	Deployments          []K8sDeploymentMetric     `json:"deployments"`
 	ExposedServices      []K8sServiceExposureMetric `json:"exposedServices,omitempty"`
 	NetworkPolicy        *K8sNetworkPolicySummary  `json:"networkPolicy,omitempty"`
+	Nodes                []K8sNodeResourceMetric   `json:"nodes,omitempty"`
+	PodUsage             []K8sPodUsageMetric       `json:"podUsage,omitempty"`
 }
 
 type MetricsPayload struct {
@@ -165,6 +220,16 @@ type MetricsPayload struct {
 	ContainerRuntime string            `json:"containerRuntime,omitempty"`
 	Containers       []ContainerMetric `json:"containers,omitempty"`
 	K8sEnabled       bool              `json:"k8sEnabled"`
+
+	// Phase 38 tier 2 host signals; all omitted when the host does not expose them.
+	Net            []NetMetric    `json:"net,omitempty"`
+	DiskIO         []DiskIOMetric `json:"diskIO,omitempty"`
+	SwapUsedBytes  *int64         `json:"swapUsedBytes,omitempty"`
+	SwapTotalBytes *int64         `json:"swapTotalBytes,omitempty"`
+	UptimeSeconds  *float64       `json:"uptimeSeconds,omitempty"`
+	ProcessCount   *int           `json:"processCount,omitempty"`
+	TCPConnections *TcpMetric     `json:"tcpConnections,omitempty"`
+	Temperatures   []TempMetric   `json:"temperatures,omitempty"`
 	Kubernetes       *K8sClusterMetric `json:"kubernetes,omitempty"`
 }
 

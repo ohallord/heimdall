@@ -148,7 +148,7 @@ describe("otel logs ingest", () => {
     expect(result.accepted).toBe(2);
     expect(result.matches).toBeGreaterThanOrEqual(1);
 
-    const events = await searchLogEvents({ orgId: org.id });
+    const events = await searchLogEvents({ orgId: org.id, since: null });
     expect(events.length).toBeGreaterThanOrEqual(2);
     expect(events.some((e) => e.agent_id === registered.agent.id)).toBe(true);
     expect(events.some((e) => e.source === "sshd.service")).toBe(true);

@@ -1,4 +1,4 @@
-/** Server start hooks: retention purge (Phase 25), the insecure bootstrap token warning (Phase 32), the security sync schedule and the uptime check scheduler. */
+/** Server start hooks: retention purge (Phase 25), the rollup job (Phase 26B), the insecure bootstrap token warning (Phase 32), the security sync schedule and the uptime check scheduler. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
@@ -24,11 +24,29 @@ export async function register() {
       .catch((err) => console.error("[security-sync] scheduler failed to start", err));
   }
 
+  // Durable notification outbox: retries failed sends and delivers what a restart left queued (Phase 33).
+  if (process.env.HEIMDALL_DISABLE_OUTBOX_JOB !== "1") {
+    import("@/lib/alerts/outbox")
+      .then(({ startOutboxDispatcher }) => startOutboxDispatcher())
+      .catch((err) => console.error("[outbox] dispatcher failed to start", err));
+  }
+
   // Synthetic uptime checks (http/tcp/tls), Dashboard → Uptime.
   if (process.env.HEIMDALL_DISABLE_UPTIME_JOB !== "1") {
     import("@/lib/uptime/monitor")
       .then(({ startUptimeScheduler }) => startUptimeScheduler())
       .catch((err) => console.error("[uptime] scheduler failed to start", err));
+  }
+
+  // Hourly/daily rollups (Phase 26B): bounded chunks, so a backlog converges over several runs.
+  // purgeAllOrgs also rolls up first, so raw rows are never purged before they are rolled up.
+  if (process.env.HEIMDALL_DISABLE_ROLLUP_JOB !== "1") {
+    const rollup = () =>
+      import("@/lib/rollups")
+        .then(({ runAllRollups }) => runAllRollups())
+        .catch((err) => console.error("rollup job failed", err));
+    setInterval(rollup, 60 * 60 * 1000).unref?.();
+    setTimeout(rollup, 45_000).unref?.();
   }
 
   if (process.env.HEIMDALL_DISABLE_PURGE_JOB === "1") return;

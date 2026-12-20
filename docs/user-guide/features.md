@@ -28,6 +28,15 @@ The home page. It shows:
 
 Built from the in-cluster agent. Pod detail pages (`/dashboard/k8s/pods/<ns>/<name>`) show phase, restarts and reason. Clusters are managed under **Admin → Clusters** (`/dashboard/clusters`). There you register cluster IDs and choose which one the fleet summary shows.
 
+On the host page of the agent that watches the cluster, the Kubernetes section also shows:
+
+- **Nodes**: Ready, MemoryPressure, DiskPressure and PIDPressure badges, and pods against capacity, from the latest sample.
+- **Per-node charts**: CPU and memory with the node's allocatable as a dashed reference line, and pod count against capacity.
+- **CPU and memory by namespace**: stacked area charts.
+- **Pod usage**: pick a pod to see its CPU and memory. Pod restart counts are in the Pods table.
+
+Usage comes from metrics-server (`kubectl top`). Without it the usage charts are hidden (nothing is plotted as zero), but node badges and restarts still show. Node and namespace series keep the metrics retention window (60 days by default). Per-pod series keep 14 days.
+
 ## Containers (`/dashboard/containers`)
 
 A fleet-wide table of Docker and Podman containers: state, restart count, OOM kills, exit code, CPU %, and memory as a percentage of the container's limit. Alarms fire for containers that **exit abnormally while being monitored**, OOM kills, restart loops (three or more restarts within the last 10 minutes, not the lifetime restart count), and memory at or above 90% of the limit.
@@ -69,15 +78,21 @@ Synthetic checks run from the hub itself (no agent needed):
 | --- | --- | --- |
 | HTTP(S) | a URL | the status is not the expected one (default: any 2xx/3xx), or it times out |
 | TCP | `host:port` | the port does not accept a connection in time |
+| Keyword | a URL | the page returns an error status or its body does not contain the keyword |
+| DNS | a host name (A, AAAA, CNAME, MX, TXT, NS) | the name does not resolve, or the answer lacks the expected value |
+| Ping | host or IP | no ICMP echo reply (needs `CAP_NET_RAW` or `ping_group_range` on the hub container) |
+| Heartbeat | none: Heimdall gives you a push URL | your job has not called the URL within the interval |
 | TLS | `host` or `host:port` (default 443) | the handshake fails (expired, self-signed, wrong name) or the certificate has fewer than N days left (default 14) |
 
 Each check has an interval (30 s to 24 h, default 60 s) and a timeout. The page lists the last status, latency and error. **Operator or admin** can add, pause and delete checks (`alerts:write`); everyone signed in can read them.
 
-A check is **down** once it has failed for the alert sustain window (Settings, default 120 s; `0` = first failure) and at least two probes in a row. That opens a critical alarm in **Alarms** and notifies your channels. When it passes again the alarm resolves and a recovery message is sent. Private, loopback and link-local targets are refused unless allowed with `HEIMDALL_ALLOW_PRIVATE_HOSTS`. API: `GET/POST/PATCH/DELETE /api/v1/uptime`. Details: [uptime runbook](../runbooks/uptime-checks.md).
+A check is **down** once it has failed for the alert sustain window (Settings, default 120 s; `0` = first failure) and at least two probes in a row. That opens a critical alarm in **Alarms** and notifies your channels. When it passes again the alarm resolves and a recovery message is sent. Private, loopback and link-local targets are refused unless allowed with `HEIMDALL_ALLOW_PRIVATE_HOSTS`. API: `GET/POST/PATCH/DELETE /api/v1/uptime`; heartbeat push `GET|POST /api/v1/uptime/heartbeat/<token>`.
+
+**Public status page:** tick *Show on the public status page* on a check (or use *Show on /status*) and it appears at `/status` with its name and up/down only, no sign-in needed. Targets, errors and unselected checks are never shown. Details: [uptime runbook](../runbooks/uptime-checks.md).
 
 ## Logs (`/dashboard/logs`)
 
-Search log lines from agent file tailing and OTel log pipelines. Filter by text, rule, host, or "matches only". Every line runs through the built-in threat rules:
+Search log lines from agent file tailing and OTel log pipelines. Filter by text, rule, host, or "matches only". Searches cover the **last 7 days** by default; pick **All time** in the Range selector (or add `range=all` to the page URL or to `GET /api/v1/logs/search`) to search older lines. `range` also accepts an ISO date as a lower bound. Every line runs through the built-in threat rules:
 
 | Rule | Severity | Alerts? |
 | --- | --- | --- |
@@ -100,8 +115,9 @@ The alarm console: open, muted, recovered and dismissed alerts from metric rules
 - **Mute** an alarm for 15 minutes, 30 minutes, 1 hour or 4 hours. The mute applies to that alert's identity (same rule, host and metric), so repeats stay quiet.
 - **Dismiss** one alarm, or many at once.
 - **Recovered** badge: the condition cleared on its own. If the original alarm notified someone, a "Recovered" notice is sent too.
-- **Pause all notifications**: a global kill switch for outbound email, Slack, Discord, SMS, ntfy, Pushover, Telegram and PagerDuty. While paused, metric and log rules also **stop opening new alarms**. Existing alarms still auto-recover.
+- **Pause all notifications**: a global kill switch for outbound email, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty and webhook. While paused, metric and log rules also **stop opening new alarms**. Existing alarms still auto-recover.
 - **Sustain window** (Settings → Alert sustain window): a threshold breach must last this many seconds (default 120, `0` = immediately) before an alert opens or notifies. A spike that clears sooner never alerts and never sends a "recovered" message. A healthy sample restarts the clock. Offline agents use their own minutes instead. Each host rule (CPU, memory, disk) can override the window in Settings → Host thresholds (**Sustain (s)**, 0–3600; blank = the org window). API: `PATCH /api/v1/alerts/rules/:id` with `sustainSeconds` (`null` clears the override). Kubernetes health counts are sent as 0 while the API server is up, so a pod that is Pending for a few seconds every couple of minutes restarts the clock instead of adding up. While the API server is unreachable, a zero count is left out. Detail: [Kubernetes samples](../design/alerting.md#kubernetes-samples).
+- **Custom alert rules** (Settings → Custom alert rules, operator or admin): add your own rules from a form, with no query language. A **metric threshold** rule picks a stored metric (`cpu_percent`, `mem_percent`, `disk_percent`, `container_mem_limit_pct`, `container_cpu_pct`, `container_restart_loop`, `container_oom`), an operator, a threshold, an optional sustain window (blank = the org window), a severity (warning or critical) and the channels to notify (none ticked = all). A **log text** rule fires on any ingested log line that contains your text (up to 120 characters, case-insensitive, matched as plain text, so `.` and `*` mean themselves). Custom rules go through the same sustain window, cooldown, mute, quiet hours, pause and auto-recovery as the built-in rules, and your built-in rules are not changed. Log rules are per-line events: they open an alarm per match, then follow the cooldown. API: `GET/POST /api/v1/alerts/rules`, `PATCH/DELETE /api/v1/alerts/rules/:id` (custom rules only for delete); each change is written to the audit log (`alert.rule.create`, `alert.rule.update`, `alert.rule.delete`).
 - **Alert history** with deep links. Notification messages link straight to the alarm.
 - The read-only MCP `heimdall_alerts` tool reports open alarms for the organization that has an admin (or `HEIMDALL_ORG_ID` when that is set). It includes a count per rule and can filter by rule name or host, so one long-running alarm does not hide the others.
 
@@ -127,10 +143,14 @@ The alarm console: open, muted, recovered and dismissed alerts from metric rules
 - **Audit log**: who changed what (settings, alert rules, enrollment and bootstrap tokens, OIDC, backup export/restore, security remotes, alert channels), filterable by action. Entries are kept for the logs retention window. API: `GET /api/v1/admin/audit?action=&limit=&cursor=` (admin only).
 - **Clusters** link.
 
+## Settings: users, channels and sign-in security
+
+- **Users** (admin): invite a local user with a role, change roles, disable or enable accounts. API: `/api/v1/org/users`.
+- **Alert channels** (admin edits, operators can test): add, edit, disable and delete Slack, Discord, ntfy, webhook, Pushover, Telegram, PagerDuty, email and SMS channels, and send a **Test alert** to one. API: `/api/v1/org/channels`.
+- **Your sign-in security** (admin): authenticator app, passkeys and recovery codes. Passkeys can complete the MFA step at sign-in. See [how-to](how-to.md#enroll-mfa).
+
 ## Not in the console (yet)
 
-- Inviting local users or changing a user's role
-- Editing alert channels after setup, including ntfy, Pushover, Telegram and PagerDuty (use the API; see [how-to](how-to.md#configure-alert-channels))
-- A "send test alert" button (use `POST /api/v1/alerts/test`)
-- Managing your own MFA factors after setup, including passkeys (API only; see [how-to](how-to.md#enroll-mfa))
+- Changing your own password, or emailing an invitation (an invited user gets a one-time password to hand over)
 - Custom log rules or custom metric rules (built-in rules can be tuned and disabled)
+- **Acknowledge, maintenance windows and escalation** (operator or admin): open an alert on the Alarms page and press **Acknowledge** to say you are on it; it stays open and shows who and when. In Settings, **Maintenance windows** take a name, a start, an end (up to 31 days) and a scope of one host or all hosts. An alert that opens inside a window is recorded as usual but no notification is sent, and recoveries are held back too. **Escalation** (Settings → Escalation) picks one channel and a delay in minutes (1 to 1440): if a notified alert is still not acknowledged, and has not recovered or been dismissed or muted, that channel gets one extra "ESCALATED" notice after the delay. The delayed send is stored in the outbox, so it survives a hub restart. Escalation applies to host metric and log alerts. API: `POST /api/v1/alerts/:id/ack`, `GET/POST /api/v1/alerts/maintenance`, `DELETE /api/v1/alerts/maintenance/:id`, and `alertEscalation` on `PATCH /api/v1/org/settings`; audit actions `alert.ack`, `alert.maintenance.create`, `alert.maintenance.delete`.

@@ -134,19 +134,32 @@ export type DispatchOptions = {
   now?: Date;
 };
 
-export async function dispatchAlert(
+export type PlannedDelivery = {
+  row: AlertChannelRow;
+  /** Config keys to layer over the stored channel config (e.g. a user's SMS phone). */
+  overrides: Record<string, unknown>;
+};
+
+export type DeliveryPlan = {
+  /** Set when the whole notification is held back (pause, quiet hours). */
+  early?: ChannelSendResult[];
+  deliveries: PlannedDelivery[];
+  /** Channels filtered out by user preferences, reported as ok results. */
+  skipped: ChannelSendResult[];
+};
+
+/** Decide which channels get this notification. Shared by direct dispatch and the outbox. */
+export function planDeliveries(
   channels: AlertChannelRow[],
   payload: AlertPayload,
   options: DispatchOptions = {},
-): Promise<ChannelSendResult[]> {
+): DeliveryPlan {
   if (areAlertsPaused()) {
-    return [
-      {
-        ok: true,
-        channel: "paused",
-        detail: "HEIMDALL_ALERTS_PAUSED or admin pause",
-      },
-    ];
+    return {
+      early: [{ ok: true, channel: "paused", detail: "HEIMDALL_ALERTS_PAUSED or admin pause" }],
+      deliveries: [],
+      skipped: [],
+    };
   }
 
   const prefs = options.prefs ?? [];
@@ -165,38 +178,46 @@ export async function dispatchAlert(
       now,
     )
   ) {
-    return [
-      {
-        ok: true,
-        channel: "quiet_hours",
-        detail: "suppressed during quiet hours",
-      },
-    ];
+    return {
+      early: [{ ok: true, channel: "quiet_hours", detail: "suppressed during quiet hours" }],
+      deliveries: [],
+      skipped: [],
+    };
   }
 
-  const results: ChannelSendResult[] = [];
+  const plan: DeliveryPlan = { deliveries: [], skipped: [] };
   for (const row of channels) {
     if (!row.enabled) continue;
     if (!channelWantedByUsers(row.kind, prefs)) {
-      results.push({
-        ok: true,
-        channel: row.kind,
-        detail: "skipped by user notification preferences",
-      });
+      plan.skipped.push({ ok: true, channel: row.kind, detail: "skipped by user notification preferences" });
       continue;
     }
-
-    const config = JSON.parse(row.config_json) as Record<string, unknown>;
-
+    const overrides: Record<string, unknown> = {};
     // Prefer a user-provided SMS phone when the org SMS "to" is empty.
     if (row.kind === "sms") {
+      const config = JSON.parse(row.config_json) as Record<string, unknown>;
       const to = typeof config.to === "string" ? config.to.trim() : "";
       if (!to) {
         const phone = prefs.find((p) => p.notify_sms && p.sms_phone)?.sms_phone;
-        if (phone) config.to = phone;
+        if (phone) overrides.to = phone;
       }
     }
+    plan.deliveries.push({ row, overrides });
+  }
+  return plan;
+}
 
+export async function dispatchAlert(
+  channels: AlertChannelRow[],
+  payload: AlertPayload,
+  options: DispatchOptions = {},
+): Promise<ChannelSendResult[]> {
+  const plan = planDeliveries(channels, payload, options);
+  if (plan.early) return plan.early;
+
+  const results: ChannelSendResult[] = [...plan.skipped];
+  for (const { row, overrides } of plan.deliveries) {
+    const config = { ...(JSON.parse(row.config_json) as Record<string, unknown>), ...overrides };
     const channel = createChannel(row.kind, config);
     try {
       results.push(await channel.send(payload));

@@ -4,14 +4,36 @@
   <img src="assets/brand/heimdall-wordmark-light.svg" alt="Heimdall — Bifrost Beacon" width="520">
 </picture>
 
-# Heimdall
+# Heimdall Monitoring
+
+> Not to be confused with the [linuxserver.io Heimdall](https://heimdall.site/) application dashboard.
 
 [![CI](https://github.com/ohallord/heimdall/actions/workflows/ci.yml/badge.svg)](https://github.com/ohallord/heimdall/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Self-hosted monitoring hub with outbound-only agents for host, container, and Kubernetes health. Agents register over HTTPS, push metrics and logs, and never open inbound ports on the fleet.
+Self-hosted, all-in-one monitoring for servers, Docker and Kubernetes: uptime checks, vulnerability scanning, log threat detection, OpenTelemetry APM and alerting — with outbound-only agents that work behind NAT and firewalls, no inbound ports required.
 
-I built this to watch my own lab from one place without poking holes in every host firewall.
+I built this because I needed a single place to monitor my homelab. It started as a handful of scripts for routine tasks, then grew as I kept adding debugging tools and wanted proper alerting. I had looked at multi-tool monitoring setups before but they always meant running and maintaining several servers, and the overhead was not worth it for a home setup. Working with AI — both in my day job and at home — made it practical to build something more complete. It now alerts me to problems on my servers, my Kubernetes cluster, and external sites I care about. This has been a fun project and I plan to keep adding to it. If you find it useful and have suggestions, please open a request — I'd be glad to hear from you.
+
+## Why Heimdall Monitoring
+
+- **One console instead of several tools.** Fleet health, security findings, uptime checks, log threats, APM and alerting in a single self-hosted service — no need to wire together Prometheus, Grafana, an uptime tool, a vulnerability scanner, and a SIEM.
+- **Outbound-only agents.** Agents dial out to the hub; your host firewalls stay closed. Hosts behind NAT work too.
+- **Security findings next to health.** Trivy and OSV findings, host posture, GitHub and GitLab security alerts, and optional Falco runtime events appear in the same console as CPU, memory and uptime.
+- **Homelab to small fleet.** Designed for one person or a small team managing tens of servers, not a cloud-scale platform.
+- **Docker Compose or Helm.** One guided installer covers both: the hub plus Postgres, with no message queue to operate.
+
+**Docs:** [ohallord.github.io/heimdall](https://ohallord.github.io/heimdall/) · [How it compares to Prometheus, Uptime Kuma, Beszel, Netdata and Datadog](https://ohallord.github.io/heimdall/user-guide/comparison/)
+
+## Why Heimdall Monitoring
+
+- **One console instead of several tools.** Fleet health, security findings, uptime checks, log threats, APM and alerting in a single self-hosted service — no need to wire together Prometheus, Grafana, an uptime tool, a vulnerability scanner, and a SIEM.
+- **Outbound-only agents.** Agents dial out to the hub; your host firewalls stay closed. Hosts behind NAT work too.
+- **Security findings next to health.** Trivy and OSV findings, host posture, GitHub and GitLab security alerts, and optional Falco runtime events appear in the same console as CPU, memory and uptime.
+- **Homelab to small fleet.** Designed for one person or a small team managing tens of servers, not a cloud-scale platform.
+- **Docker Compose or Helm.** One guided installer covers both: the hub plus Postgres, with no message queue to operate.
+
+**Docs:** [ohallord.github.io/heimdall](https://ohallord.github.io/heimdall/) · [How it compares to Prometheus, Uptime Kuma, Beszel, Netdata and Datadog](https://ohallord.github.io/heimdall/user-guide/comparison/)
 
 ## What it does
 

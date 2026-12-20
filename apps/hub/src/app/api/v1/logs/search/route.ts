@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiError } from "@/lib/http-guard/api-error";
 import { requireSession } from "@/lib/auth/session";
 import { searchLogEvents } from "@/lib/logs/ingest";
+import { parseLogRange } from "@/lib/logs/range";
 import { DEFAULT_LOG_RULES } from "@/lib/logs/rules";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export async function GET(request: Request) {
     const matchesOnly = url.searchParams.get("matchesOnly") === "1";
     const limit = Number(url.searchParams.get("limit") ?? 50);
 
+    const { since } = parseLogRange(url.searchParams.get("range"));
+
     const events = await searchLogEvents({
       orgId: session.orgId!,
       q,
@@ -23,6 +26,7 @@ export async function GET(request: Request) {
       agentId,
       matchesOnly,
       limit,
+      since,
     });
 
     return NextResponse.json({

@@ -2,7 +2,14 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { ContainersTable } from "@/components/containers-table";
 import { K8sPodsTable } from "@/components/k8s-pods-table";
-import { Sparkline } from "@/components/sparkline";
+import { AreaChart } from "@/components/area-chart";
+import { SeriesCard } from "@/components/series-card";
+import { K8sCharts, NodeBadges } from "@/components/k8s-charts";
+import { buildK8sView } from "@/lib/charts/k8s-cards";
+import { buildSeriesCards } from "@/lib/charts/series-cards";
+import { listRecentSeriesNames } from "@/lib/metrics/series";
+import { getMetricsRetentionDays } from "@/lib/metrics/retention";
+import type { HistoryPoint, ValueKind } from "@/lib/charts/chart-math";
 import { bandDotClass, bandTextClass } from "@/lib/alerts/bands";
 import { bandForHostMetric, findHostRule } from "@/lib/alerts/host-thresholds";
 import { getSession } from "@/lib/auth/session";
@@ -46,6 +53,18 @@ export default async function HostDetailPage({
 
   const latest = await getLatestMetrics(agent.id);
   const history = await listMetricHistory(agent.id, 48);
+  // listMetricHistory is newest-first; charts want oldest-first and skip samples without a value.
+  const series = (pick: (h: (typeof history)[number]) => number | null | undefined): HistoryPoint[] =>
+    [...history]
+      .reverse()
+      .flatMap((h) => {
+        const v = pick(h);
+        return v == null || !Number.isFinite(v) ? [] : [{ t: new Date(h.collected_at).toISOString(), v }];
+      });
+  // Tier 2 cards exist only for signals this host actually reported in the last 7 days.
+  const recentSeriesNames = await listRecentSeriesNames(agent.id, 7);
+  const seriesCards = buildSeriesCards(recentSeriesNames);
+  const retentionDays = session.orgId ? await getMetricsRetentionDays(session.orgId) : 60;
   const online = isAgentOnline(agent.last_seen_at);
   const filesystems = filesystemRowsFromJson(latest?.mounts_json, latest?.disks_json);
   const containerRow = await getLatestContainers(agent.id);
@@ -121,20 +140,43 @@ export default async function HostDetailPage({
         <ChartCard
           title="CPU"
           href={`/dashboard/hosts/${agent.id}/cpu`}
-          values={history.map((h) => Number(h.cpu_percent))}
+          points={series((h) => Number(h.cpu_percent))}
         />
         <ChartCard
           title="Memory"
           href={`/dashboard/hosts/${agent.id}/memory`}
-          values={history.map((h) => Number(h.mem_percent))}
+          points={series((h) => Number(h.mem_percent))}
         />
-        <ChartCard title="Load 1" values={history.map((h) => Number(h.load1))} />
+        <ChartCard
+          title="Load 1"
+          kind="load"
+          points={series((h) => Number(h.load1))}
+        />
         <ChartCard
           title="Root disk"
           href={`/dashboard/hosts/${agent.id}/disk?mount=${encodeURIComponent("/")}`}
-          values={history.map((h) => rootDiskPercent(h.disks_json) ?? 0)}
+          points={series((h) => rootDiskPercent(h.disks_json))}
         />
       </section>
+
+      {seriesCards.length > 0 ? (
+        <section className="grid gap-4 md:grid-cols-2" aria-label="Host signals">
+          {seriesCards.map((c) => (
+            <SeriesCard
+              key={c.id}
+              agentId={agent.id}
+              title={c.title}
+              kind={c.kind}
+              series={c.series}
+              retentionDays={
+                c.id === "disk-io" || c.id.startsWith("container-")
+                  ? Math.min(retentionDays, 14)
+                  : retentionDays
+              }
+            />
+          ))}
+        </section>
+      ) : null}
 
       <section className="border border-border bg-surface">
         <div className="border-b border-border px-4 py-3">
@@ -236,6 +278,31 @@ export default async function HostDetailPage({
                 value={String(k8s!.deploymentsUnhealthy)}
               />
             </div>
+            {(k8s!.nodes ?? []).length > 0 ? (
+              <div className="border-t border-border" data-testid="k8s-nodes">
+                <div className="border-b border-border px-4 py-2">
+                  <p className="font-mono text-xs uppercase tracking-wide text-muted">Nodes</p>
+                </div>
+                <ul className="divide-y divide-border">
+                  {k8s!.nodes!.map((n) => (
+                    <li key={n.name} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                      <span className="font-mono text-xs">
+                        {n.name}{" "}
+                        <span className="text-muted">
+                          · {n.podCount}/{n.podCapacity} pods
+                        </span>
+                      </span>
+                      <NodeBadges conditions={n.conditions} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <K8sCharts
+              agentId={agent.id}
+              view={buildK8sView(recentSeriesNames, k8s)}
+              retentionDays={retentionDays}
+            />
             <div className="border-t border-border">
               <div className="border-b border-border px-4 py-2">
                 <p className="font-mono text-xs uppercase tracking-wide text-muted">
@@ -422,12 +489,14 @@ function MetricCard({
 
 function ChartCard({
   title,
-  values,
+  points,
   href,
+  kind = "percent",
 }: {
   title: string;
-  values: number[];
+  points: HistoryPoint[];
   href?: string;
+  kind?: ValueKind;
 }) {
   const heading = href ? (
     <Link href={href} className="text-signal underline">
@@ -439,18 +508,10 @@ function ChartCard({
   return (
     <div className="border border-border bg-surface px-4 py-4">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-sm font-semibold uppercase tracking-wide">
-          {heading}
-        </h3>
-        <span className="font-mono text-xs text-muted">{values.length} pts</span>
+        <h3 className="text-sm font-semibold uppercase tracking-wide">{heading}</h3>
+        <span className="font-mono text-xs text-muted">{points.length} pts</span>
       </div>
-      {href ? (
-        <Link href={href} className="block">
-          <Sparkline values={values} />
-        </Link>
-      ) : (
-        <Sparkline values={values} />
-      )}
+      <AreaChart points={points} kind={kind} />
     </div>
   );
 }

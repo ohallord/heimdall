@@ -44,7 +44,8 @@ export async function resolveUptimeAlarmSilently(orgId: string, checkId: string)
 }
 
 function targetHost(check: Pick<UptimeCheckRow, "kind" | "target">): string {
-  if (check.kind === "http") {
+  if (check.kind === "heartbeat") return "heartbeat";
+  if (check.kind === "http" || check.kind === "keyword") {
     try {
       return new URL(check.target).host;
     } catch {

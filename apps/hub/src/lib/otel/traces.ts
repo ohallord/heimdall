@@ -1,7 +1,9 @@
 import { asRecord, attrMap } from "./attrs";
 import { getDb } from "@/lib/db/client";
 import { newId } from "@/lib/ids";
-import { getTracesRetentionDays } from "@/lib/metrics/retention";
+import { getOtelSpanSampling, getTracesRetentionDays } from "@/lib/metrics/retention";
+import { recordDrops } from "./ingest";
+import { decide } from "./sampling";
 
 /** Spans beyond this per request are dropped and reported as rejectedSpans. */
 export const MAX_SPANS_PER_REQUEST = 1000;
@@ -161,9 +163,25 @@ async function resolveAgents(
 export async function ingestOtlpTraces(input: {
   orgId: string;
   body: unknown;
-}): Promise<{ accepted: number; rejected: number }> {
-  const { spans, dropped } = parseOtlpTracesJson(input.body);
-  if (spans.length === 0) return { accepted: 0, rejected: dropped };
+}): Promise<{ accepted: number; rejected: number; sampledOut: number }> {
+  const parsed = parseOtlpTracesJson(input.body);
+  const dropped = parsed.dropped;
+  if (parsed.spans.length === 0) return { accepted: 0, rejected: dropped, sampledOut: 0 };
+
+  const cfg = await getOtelSpanSampling(input.orgId);
+  const spans: Array<OtelSpan & { weight: number }> = [];
+  const drops = new Map<string, number>();
+  for (const s of parsed.spans) {
+    const d = decide(s, cfg);
+    if (d.keep) spans.push({ ...s, weight: d.weight });
+    else drops.set(d.reason, (drops.get(d.reason) ?? 0) + 1);
+  }
+  let sampledOut = 0;
+  for (const [reason, n] of drops) {
+    await recordDrops(input.orgId, reason, n);
+    sampledOut += n;
+  }
+  if (spans.length === 0) return { accepted: 0, rejected: dropped, sampledOut };
 
   const known = await resolveAgents(
     input.orgId,
@@ -191,20 +209,21 @@ export async function ingestOtlpTraces(input: {
         s.resourceHost,
         s.agentId && known.has(s.agentId) ? s.agentId : null,
         JSON.stringify(s.attributes),
+        s.weight,
       );
-      return `(${Array.from({ length: 15 }, (_, j) => `$${base + j + 1}`).join(",")})`;
+      return `(${Array.from({ length: 16 }, (_, j) => `$${base + j + 1}`).join(",")})`;
     });
     await db.query(
       `INSERT INTO otel_spans (
          id, org_id, trace_id, span_id, parent_span_id, service_name, name,
          kind, status_code, status_message, start_at, duration_ms,
-         resource_host, agent_id, attributes_json
+         resource_host, agent_id, attributes_json, sample_weight
        ) VALUES ${rows.join(",")}
        ON CONFLICT (org_id, trace_id, span_id) DO NOTHING`,
       params,
     );
   }
-  return { accepted: spans.length, rejected: dropped };
+  return { accepted: spans.length, rejected: dropped, sampledOut };
 }
 
 export type SpanRow = {
@@ -348,7 +367,10 @@ export async function listRecentTraces(
 /** Delete spans older than the org's traces retention. Returns rows removed. */
 export async function purgeOtelSpans(orgId: string, now = Date.now()): Promise<number> {
   const days = await getTracesRetentionDays(orgId);
-  const cutoff = new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+  const { guardedPurgeCutoff } = await import("@/lib/rollups/state");
+  const cutoff = (
+    await guardedPurgeCutoff(orgId, "otel_span", new Date(now - days * 24 * 60 * 60 * 1000))
+  ).toISOString();
   const db = await getDb();
   const res = await db.query(
     `DELETE FROM otel_spans WHERE org_id = $1 AND start_at < $2 RETURNING id`,
@@ -365,7 +387,7 @@ export async function purgeOtelSpans(orgId: string, now = Date.now()): Promise<n
  * Entry spans: where a request enters a service. RED stats use only these,
  * so client/internal child spans do not double-count a request.
  */
-const ENTRY_SQL = `(kind IN ('server', 'consumer') OR parent_span_id IS NULL)`;
+export const ENTRY_SQL = `(kind IN ('server', 'consumer') OR parent_span_id IS NULL)`;
 
 export const TRACE_WINDOWS = {
   "15m": 15 * 60_000,
@@ -411,19 +433,39 @@ async function redBy(
   service?: string,
 ): Promise<Array<RedStats & { key: string }>> {
   const db = await getDb();
+  // Each stored span stands for sample_weight real spans, so counts and
+  // percentiles are weighted. Weighted percentile = smallest duration whose
+  // cumulative weight reaches p * total. When every weight is 1 (unsampled
+  // data) fall back to percentile_cont so results are exact and interpolated.
   const res = await db.query<Record<string, unknown>>(
-    `SELECT ${column} AS key,
-            COUNT(*)::int AS count,
-            SUM(CASE WHEN status_code = 'error' THEN 1 ELSE 0 END)::int AS errors,
-            percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS p50,
-            percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS p95,
+    `WITH w AS (
+       SELECT ${column} AS key, duration_ms, status_code, start_at,
+              sample_weight::float8 AS wt
+       FROM otel_spans
+       WHERE org_id = $1 AND start_at >= $2 AND start_at <= $3
+         AND ($4::text IS NULL OR service_name = $4::text)
+         AND ${ENTRY_SQL}
+     ), c AS (
+       SELECT key, duration_ms, status_code, start_at, wt,
+              SUM(wt) OVER (PARTITION BY key ORDER BY duration_ms
+                            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum,
+              SUM(wt) OVER (PARTITION BY key) AS total
+       FROM w
+     )
+     SELECT key,
+            ROUND(SUM(wt))::float8 AS count,
+            COALESCE(SUM(wt) FILTER (WHERE status_code = 'error'), 0)::float8 AS errors,
+            SUM(wt)::float8 AS wcount,
+            CASE WHEN MIN(wt) = 1 AND MAX(wt) = 1
+                 THEN percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)
+                 ELSE MIN(duration_ms) FILTER (WHERE cum >= 0.5 * total - 1e-9) END AS p50,
+            CASE WHEN MIN(wt) = 1 AND MAX(wt) = 1
+                 THEN percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms)
+                 ELSE MIN(duration_ms) FILTER (WHERE cum >= 0.95 * total - 1e-9) END AS p95,
             MAX(start_at) AS last_seen
-     FROM otel_spans
-     WHERE org_id = $1 AND start_at >= $2 AND start_at <= $3
-       AND ($4::text IS NULL OR service_name = $4::text)
-       AND ${ENTRY_SQL}
-     GROUP BY ${column}
-     ORDER BY count DESC, key ASC
+     FROM c
+     GROUP BY key
+     ORDER BY wcount DESC, key ASC
      LIMIT 200`,
     [orgId, since.toISOString(), now.toISOString(), service ?? null],
   );
@@ -434,7 +476,7 @@ async function redBy(
       key: String(r.key),
       count,
       ratePerMin: count / minutes,
-      errorPct: count ? (Number(r.errors) / count) * 100 : 0,
+      errorPct: Number(r.wcount) ? (Number(r.errors) / Number(r.wcount)) * 100 : 0,
       p50Ms: Number(r.p50),
       p95Ms: Number(r.p95),
       lastSeen: iso(r.last_seen),

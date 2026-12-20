@@ -9,7 +9,12 @@ import type {
   MountMetric,
 } from "@/lib/db/types";
 
+import type { DiskIOMetric, NetMetric, TcpMetric, TempMetric } from "@/lib/metrics/series";
+
 export const dynamic = "force-dynamic";
+
+const optNum = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
 export async function POST(request: Request) {
   const guarded = await guardIngest(request, { name: "INGEST", route: "agents/metrics", maxBytes: 1048576 });
@@ -47,6 +52,20 @@ export async function POST(request: Request) {
     containers: Array.isArray(record.containers)
       ? (record.containers as ContainerMetric[])
       : [],
+    // Phase 38 tier 2 optional signals; ingestSeries validates each entry.
+    net: Array.isArray(record.net) ? (record.net as NetMetric[]) : undefined,
+    diskIO: Array.isArray(record.diskIO) ? (record.diskIO as DiskIOMetric[]) : undefined,
+    swapUsedBytes: optNum(record.swapUsedBytes),
+    swapTotalBytes: optNum(record.swapTotalBytes),
+    uptimeSeconds: optNum(record.uptimeSeconds),
+    processCount: optNum(record.processCount),
+    tcpConnections:
+      record.tcpConnections && typeof record.tcpConnections === "object"
+        ? (record.tcpConnections as TcpMetric)
+        : undefined,
+    temperatures: Array.isArray(record.temperatures)
+      ? (record.temperatures as TempMetric[])
+      : undefined,
     kubernetes:
       record.kubernetes && typeof record.kubernetes === "object"
         ? (record.kubernetes as K8sClusterMetric)

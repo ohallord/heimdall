@@ -1,5 +1,7 @@
 import { getDb } from "@/lib/db/client";
 import { getOrgSettings } from "@/lib/clusters/store";
+import type { OtelMetricFilterConfig } from "@/lib/otel/filter";
+import type { OtelSpanSamplingConfig } from "@/lib/otel/sampling";
 import {
   DEFAULT_RETENTION_DAYS,
   DEFAULT_TRACES_RETENTION_DAYS,
@@ -28,6 +30,12 @@ export type OrgSettingsJson = {
   criticalFindingsToAlarms?: boolean;
   /** Seconds a breach must last before an alert opens (0 = immediately). Default 120. */
   alertSustainSeconds?: number;
+  /** Phase 37 one-step escalation: channel to re-notify and minutes to wait for an ack. */
+  alertEscalation?: { channelId: string | null; delayMinutes: number };
+  /** Ingest-time OTel host-metric noise filter (partial override of the defaults). */
+  otelMetricFilter?: Partial<OtelMetricFilterConfig>;
+  /** Ingest-time OTel span sampling (partial override of the defaults). */
+  otelSpanSampling?: Partial<OtelSpanSamplingConfig>;
 };
 
 export function clampRetentionDays(days: number): number {
@@ -109,10 +117,13 @@ export async function purgeOrgLogsAndAlerts(
 ): Promise<{ logs: number; alerts: number }> {
   const days = await getLogsRetentionDays(orgId);
   const cutoff = new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+  const { guardedPurgeCutoff } = await import("@/lib/rollups/state");
+  // Raw log lines wait for their daily rollup; alerts and audit follow the plain cutoff.
+  const logCutoff = (await guardedPurgeCutoff(orgId, "log", new Date(cutoff))).toISOString();
   const db = await getDb();
   const logs = await db.query(
     `DELETE FROM log_events WHERE org_id = $1 AND observed_at < $2 RETURNING id`,
-    [orgId, cutoff],
+    [orgId, logCutoff],
   );
   const alerts = await db.query(
     `DELETE FROM alert_events
@@ -132,11 +143,35 @@ export async function purgeAllOrgs(now = Date.now()): Promise<void> {
   const orgs = await db.query<{ id: string }>(`SELECT id FROM organizations`);
   const { purgeOtelMetrics } = await import("@/lib/otel/ingest");
   const { purgeOtelSpans } = await import("@/lib/otel/traces");
+  const { runOrgRollups, purgeOldRollups } = await import("@/lib/rollups");
+  const narrow = await import("@/lib/otel/narrow");
+  // Roll up first: the purges below only delete raw rows that are already rolled up.
+  for (const { id } of orgs.rows) {
+    try {
+      await runOrgRollups(id, { now });
+      await purgeOldRollups(id, now);
+    } catch (err) {
+      console.error(`[rollups] org ${id} failed`, err);
+    }
+  }
+  // Narrow OTel points (Phase 26C): keep the next days' partitions ready, drop whole expired
+  // day partitions (guarded by the rollup high-water mark), then purge the boundary below.
+  try {
+    await narrow.ensureOtelPartitions(now);
+    await narrow.dropExpiredOtelPartitions(now);
+  } catch (err) {
+    console.error("[otel] partition maintenance failed", err);
+  }
   for (const { id } of orgs.rows) {
     await maybePurgeOrgMetrics(id, now);
     await purgeOtelMetrics(id, now);
     await purgeOrgLogsAndAlerts(id, now);
     await purgeOtelSpans(id, now);
+  }
+  try {
+    await narrow.cleanupOrphanOtelSeries(now);
+  } catch (err) {
+    console.error("[otel] orphan series cleanup failed", err);
   }
 }
 
@@ -153,13 +188,26 @@ export async function maybePurgeOrgMetrics(
   lastPurgeByOrg.set(orgId, now);
 
   const days = await getMetricsRetentionDays(orgId);
-  const cutoff = new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+  const retentionCutoff = new Date(now - days * 24 * 60 * 60 * 1000);
+  const { guardedPurgeCutoff } = await import("@/lib/rollups/state");
+  const hourly = await guardedPurgeCutoff(orgId, "agent_metric", retentionCutoff);
+  const mounts = await guardedPurgeCutoff(orgId, "agent_mount", retentionCutoff);
+  const cutoff = new Date(Math.min(hourly.getTime(), mounts.getTime())).toISOString();
   const db = await getDb();
   const result = await db.query(
     `DELETE FROM agent_metric_samples
      WHERE org_id = $1 AND collected_at < $2`,
     [orgId, cutoff],
   );
+  // Per-mount points follow the sample rows: same cutoff, same rollup guard (agent_mount).
+  await db.query(
+    `DELETE FROM agent_mount_points m USING agents a
+     WHERE a.id = m.agent_id AND a.org_id = $1 AND m.collected_at < $2`,
+    [orgId, cutoff],
+  );
+  // Phase 38 tier 2 series: org window (60d default) for most, 14d for disk I/O and containers.
+  const { purgeSeries } = await import("./series");
+  await purgeSeries(orgId, days, now);
   return result.rowCount ?? 0;
 }
 
@@ -199,4 +247,56 @@ export async function setTracesRetentionDays(
     [orgId, JSON.stringify(settings)],
   );
   return clamped;
+}
+
+export async function getOtelMetricFilter(
+  orgId: string,
+): Promise<OtelMetricFilterConfig> {
+  const { resolveFilterConfig } = await import("@/lib/otel/filter");
+  const row = await getOrgSettings(orgId);
+  return resolveFilterConfig(parseSettingsJson(row.settings_json));
+}
+
+export async function setOtelMetricFilter(
+  orgId: string,
+  patch: Partial<OtelMetricFilterConfig>,
+): Promise<OtelMetricFilterConfig> {
+  const { resolveFilterConfig } = await import("@/lib/otel/filter");
+  const row = await getOrgSettings(orgId);
+  const settings = parseSettingsJson(row.settings_json);
+  settings.otelMetricFilter = { ...(settings.otelMetricFilter ?? {}), ...patch };
+  const db = await getDb();
+  await db.query(
+    `UPDATE org_settings
+     SET settings_json = $2, updated_at = NOW()
+     WHERE org_id = $1`,
+    [orgId, JSON.stringify(settings)],
+  );
+  return resolveFilterConfig(settings);
+}
+
+export async function getOtelSpanSampling(
+  orgId: string,
+): Promise<OtelSpanSamplingConfig> {
+  const { resolveSamplingConfig } = await import("@/lib/otel/sampling");
+  const row = await getOrgSettings(orgId);
+  return resolveSamplingConfig(parseSettingsJson(row.settings_json));
+}
+
+export async function setOtelSpanSampling(
+  orgId: string,
+  patch: Partial<OtelSpanSamplingConfig>,
+): Promise<OtelSpanSamplingConfig> {
+  const { resolveSamplingConfig } = await import("@/lib/otel/sampling");
+  const row = await getOrgSettings(orgId);
+  const settings = parseSettingsJson(row.settings_json);
+  settings.otelSpanSampling = { ...(settings.otelSpanSampling ?? {}), ...patch };
+  const db = await getDb();
+  await db.query(
+    `UPDATE org_settings
+     SET settings_json = $2, updated_at = NOW()
+     WHERE org_id = $1`,
+    [orgId, JSON.stringify(settings)],
+  );
+  return resolveSamplingConfig(settings);
 }

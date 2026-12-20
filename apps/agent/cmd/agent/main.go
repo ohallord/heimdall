@@ -450,6 +450,53 @@ func runScanHost(args []string) {
 	fmt.Printf("host posture scan ingested root=%s agent=%s\n", scanRoot, reg.AgentID)
 }
 
+// applyHostSignals copies the phase 38 tier 2 signals onto the payload using the
+// field names the hub reads, and fills container CPU/memory from the host-level
+// docker stats when the container snapshot lacks them (matched by name).
+func applyHostSignals(payload *handshake.MetricsPayload, sample collect.HostSample) {
+	for _, n := range sample.Net {
+		payload.Net = append(payload.Net, handshake.NetMetric{Iface: n.Iface, RxBytes: n.RxBytes, TxBytes: n.TxBytes})
+	}
+	for _, d := range sample.DiskIO {
+		payload.DiskIO = append(payload.DiskIO, handshake.DiskIOMetric{
+			Device: d.Device, ReadBytes: d.ReadBytes, WriteBytes: d.WriteBytes, ReadOps: d.ReadOps, WriteOps: d.WriteOps,
+		})
+	}
+	payload.SwapUsedBytes = sample.SwapUsedBytes
+	payload.SwapTotalBytes = sample.SwapTotalBytes
+	payload.UptimeSeconds = sample.UptimeSeconds
+	payload.ProcessCount = sample.ProcessCount
+	if t := sample.TCPConnections; t != nil {
+		payload.TCPConnections = &handshake.TcpMetric{Established: t.Established, Listen: t.Listen, TimeWait: t.TimeWait}
+	}
+	for _, t := range sample.Temperatures {
+		payload.Temperatures = append(payload.Temperatures, handshake.TempMetric{Sensor: t.Sensor, Celsius: t.Celsius})
+	}
+	byName := make(map[string]collect.ContainerSample, len(sample.Containers))
+	for _, c := range sample.Containers {
+		byName[c.Name] = c
+	}
+	for i := range payload.Containers {
+		c := &payload.Containers[i]
+		hs, ok := byName[c.Name]
+		if !ok {
+			continue
+		}
+		if c.CPUPercent == nil {
+			v := hs.CPUPercent
+			c.CPUPercent = &v
+		}
+		if c.MemUsageBytes == nil {
+			v := hs.MemUsedBytes
+			c.MemUsageBytes = &v
+		}
+		if c.MemLimitBytes == nil && hs.MemLimitBytes > 0 {
+			v := hs.MemLimitBytes
+			c.MemLimitBytes = &v
+		}
+	}
+}
+
 func pushSample(client *handshake.Client, agentID string, cfg config.Config) error {
 	sample, err := collect.Collect(collect.Options{WatchMounts: cfg.WatchMounts, HostRoot: vulns.ResolveHostRoot()})
 	if err != nil {
@@ -517,6 +564,8 @@ func pushSample(client *handshake.Client, agentID string, cfg config.Config) err
 			})
 		}
 	}
+
+	applyHostSignals(&payload, sample)
 
 	payload.K8sEnabled = cfg.EnableK8s
 	if !cfg.EnableK8s {
@@ -638,6 +687,24 @@ func toK8sMetric(ks k8s.Sample) *handshake.K8sClusterMetric {
 			NamespacesWithoutPolicy: ks.NetworkPolicy.NamespacesWithoutPolicy,
 			WithoutPolicy:           ks.NetworkPolicy.WithoutPolicy,
 		}
+	}
+	for _, n := range ks.Nodes {
+		out.Nodes = append(out.Nodes, handshake.K8sNodeResourceMetric{
+			Name: n.Name, CPUMillicores: n.CPUMillicores, MemBytes: n.MemBytes,
+			CPUAllocatableMillicores: n.CPUAllocatableMillicores,
+			MemAllocatableBytes:      n.MemAllocatableBytes,
+			PodCount:                 n.PodCount, PodCapacity: n.PodCapacity,
+			Conditions: handshake.K8sNodeConditionsMetric{
+				Ready: n.Conditions.Ready, MemoryPressure: n.Conditions.MemoryPressure,
+				DiskPressure: n.Conditions.DiskPressure, PIDPressure: n.Conditions.PIDPressure,
+			},
+		})
+	}
+	for _, p := range ks.PodUsage {
+		out.PodUsage = append(out.PodUsage, handshake.K8sPodUsageMetric{
+			Namespace: p.Namespace, Name: p.Name, Node: p.Node,
+			CPUMillicores: p.CPUMillicores, MemBytes: p.MemBytes, Restarts: p.Restarts,
+		})
 	}
 	return out
 }

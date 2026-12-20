@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDbForTests } from "@/lib/db/client";
 import { createOrgAndAdmin } from "@/lib/db/store";
+import { setOtelSpanSampling } from "@/lib/metrics/retention";
 import {
   buildWaterfall,
   formatMs,
@@ -176,6 +177,7 @@ describe("trace UI queries", () => {
       email: `ui${Math.random().toString(36).slice(2)}@example.com`,
       password: "CorrectHorse1",
     });
+    await setOtelSpanSampling(org.id, { enabled: false });
     await ingestOtlpTraces({ orgId: org.id, body: body(fixture()) });
     return org.id;
   }

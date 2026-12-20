@@ -1,0 +1,3 @@
+{"kind":"NodeMetricsList","apiVersion":"metrics.k8s.io/v1beta1","metadata":{},"items":[
+{"metadata":{"name":"media"},"timestamp":"2026-12-19T10:00:00Z","window":"20.1s","usage":{"cpu":"372m","memory":"11715Mi"}},
+{"metadata":{"name":"idle"},"timestamp":"2026-12-19T10:00:00Z","window":"20s","usage":{"cpu":"1500000n","memory":"2048Ki"}}]}

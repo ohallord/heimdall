@@ -6,4 +6,4 @@ In short: be respectful, assume good intent, welcome newcomers, and keep discuss
 
 ## Reporting
 
-If you experience or witness unacceptable behaviour, [report the account or content to GitHub](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam). Reports are handled confidentially. The maintainers will review each report and respond with the actions described in the Contributor Covenant's enforcement guidelines (correction, warning, temporary ban, or permanent ban).
+If you experience or witness unacceptable behaviour, email [conduct@drohalloran.dev](mailto:conduct@drohalloran.dev) or [report the account or content to GitHub](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam). Reports are handled confidentially. The maintainers will review each report and respond with the actions described in the Contributor Covenant's enforcement guidelines (correction, warning, temporary ban, or permanent ban).

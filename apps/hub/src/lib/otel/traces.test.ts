@@ -1,8 +1,10 @@
+import { runOrgRollups } from "@/lib/rollups";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb, resetDbForTests } from "@/lib/db/client";
 import { createOrgAndAdmin } from "@/lib/db/store";
 import { rotateIntegrationToken } from "@/lib/integrations/tokens";
 import {
+  setOtelSpanSampling,
   clampTracesRetentionDays,
   getTracesRetentionDays,
   setTracesRetentionDays,
@@ -101,6 +103,8 @@ async function makeOrg(email: string) {
     email,
     password: "CorrectHorse1",
   });
+  // These fixtures assert exact stored rows; sampling has its own tests.
+  await setOtelSpanSampling(org.id, { enabled: false });
   return org;
 }
 
@@ -229,6 +233,9 @@ describe("otel traces ingest", () => {
 
     expect(await purgeOtelSpans(org.id, start + 6 * 86_400_000)).toBe(0);
     expect(await setTracesRetentionDays(org.id, 1)).toBe(1);
+    // Raw spans are only purged once their day has been rolled up.
+    expect(await purgeOtelSpans(org.id, start + 2 * 86_400_000)).toBe(0);
+    await runOrgRollups(org.id, { now: start + 2 * 86_400_000, maxHours: 24 * 5 });
     expect(await purgeOtelSpans(org.id, start + 2 * 86_400_000)).toBe(2);
   });
 

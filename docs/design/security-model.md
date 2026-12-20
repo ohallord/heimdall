@@ -37,7 +37,7 @@ Every token comparison hashes both sides with SHA-256 and compares in constant t
 
 ## Authentication and authorization
 
-- **Users.** bcrypt passwords. Login runs a dummy bcrypt compare for unknown emails, so response timing does not reveal which accounts exist. MFA uses TOTP, WebAuthn passkeys, or single-use recovery codes. Changing MFA factors requires a session that has already passed MFA (fixes F11). Login and MFA attempts are counted before the check, so parallel bursts cannot exceed the limit; a TOTP code works once, and recovery codes are spent atomically.
+- **Users.** bcrypt passwords. Login runs a dummy bcrypt compare for unknown emails, so response timing does not reveal which accounts exist. MFA uses TOTP, WebAuthn passkeys (assertion at login via `auth/mfa/webauthn/authenticate/{options,verify}`), or single-use recovery codes. Disabled users cannot sign in and their sessions are revoked. Changing MFA factors requires a session that has already passed MFA (fixes F11). Login and MFA attempts are counted before the check, so parallel bursts cannot exceed the limit; a TOTP code works once, and recovery codes are spent atomically.
 - **SSO.** OIDC discovery with an issuer match, PKCE S256, nonce, and ID token signature verification against the IdP JWKS (alg allowlist, `iss`/`aud`/`exp` checks). New users get `viewer`. An existing account is linked only when the IdP asserts `email_verified=true`, and an account already linked to another subject is never re-pointed. Admins with MFA still verify TOTP after SSO.
 - **Sessions.** `httpOnly`, `SameSite=lax`. `Secure` is derived from `HEIMDALL_PUBLIC_URL` (override with `HEIMDALL_COOKIE_SECURE`). The hub refuses to start in production without a session secret of at least 32 characters, or with one that has appeared in a published file. Sessions last 12 hours and are re-checked against the database on every request: logout (`session_version`), deletion and demotion take effect at once.
 - **First-run setup.** Creating the first admin requires the bootstrap token and succeeds once. Wizard routes refuse once setup is complete.
@@ -105,4 +105,4 @@ URLs are also checked when they are saved, so mistakes show up in the form.
 | No per-form CSRF tokens (origin check only) | Relies on browsers sending `Origin` or `Sec-Fetch-Site` | Accepted |
 | Without `HEIMDALL_TRUST_PROXY` the hub cannot see client IPs | Per-IP buckets (login, setup, unauthenticated ingest) are shared by all clients | Run behind a proxy you control and set it |
 | Sealed secrets carry no AAD | A database writer could swap two `enc:v1:` values between rows | Deferred (needs `v2` format + re-seal) |
-| WebAuthn is registration-only | Security keys cannot be used to sign in yet; enrol TOTP too | Deferred |
+| Passkeys are a second factor only, not passwordless sign-in | A password is still required first | By design (phase 34 added the MFA assertion) |

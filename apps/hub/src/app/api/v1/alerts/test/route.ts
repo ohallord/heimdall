@@ -21,7 +21,7 @@ const schema = z.object({
   value: z.number().default(10),
   dryRun: z.boolean().optional().default(true),
   /** Only test this channel kind (e.g. "ntfy"); default is every enabled channel. */
-  channel: z.enum(["smtp", "slack", "discord", "sms", "ntfy", "pushover", "telegram", "pagerduty"]).optional(),
+  channel: z.enum(["smtp", "slack", "discord", "sms", "ntfy", "pushover", "telegram", "pagerduty", "webhook"]).optional(),
 });
 
 async function postHandler(request: Request) {
@@ -33,7 +33,7 @@ async function postHandler(request: Request) {
     }
 
     await ensureDefaultThresholdRule(session.orgId!);
-    const rules = await listAlertRules(session.orgId!);
+    const rules = (await listAlertRules(session.orgId!)).filter((r) => (r.kind ?? "builtin") === "builtin");
     const matched = rules.filter((rule) =>
       evaluateRule(rule, { metric: body.data.metric, value: body.data.value }),
     );

@@ -1,8 +1,12 @@
+import { execFile } from "node:child_process";
+import dnsPromises from "node:dns/promises";
 import net from "node:net";
 import tls from "node:tls";
 import { assertPublicUrl, BlockedHostError, guardedFetch, type Resolver } from "@/lib/http-guard/safe-fetch";
 
-export type UptimeKind = "http" | "tcp" | "tls";
+export type UptimeKind = "http" | "tcp" | "tls" | "keyword" | "dns" | "ping" | "heartbeat";
+export const DNS_RECORD_TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"] as const;
+export type DnsRecordType = (typeof DNS_RECORD_TYPES)[number];
 
 export type ProbeCheck = {
   kind: UptimeKind;
@@ -10,6 +14,12 @@ export type ProbeCheck = {
   timeout_ms: number;
   expected_status: number | null;
   tls_warn_days: number;
+  keyword: string | null;
+  dns_record_type: string | null;
+  dns_expected: string | null;
+  interval_seconds: number;
+  heartbeat_last_ping_at: string | Date | null;
+  created_at: string | Date | null;
 };
 
 export type ProbeResult = { ok: boolean; latencyMs: number; error?: string };
@@ -21,6 +31,10 @@ export type ProbeDeps = {
   dial?: (a: { host: string; port: number; timeoutMs: number }) => Promise<void>;
   /** Replaces the TLS handshake (tests). Receives the validated IP and the SNI name. */
   tlsPeer?: (a: { host: string; port: number; servername: string; timeoutMs: number }) => Promise<{ validTo: Date }>;
+  /** Replaces the DNS query (tests). */
+  dnsLookup?: (a: { name: string; type: DnsRecordType; timeoutMs: number }) => Promise<string[]>;
+  /** Replaces the ICMP echo (tests). Receives the validated IP. */
+  pingImpl?: (a: { host: string; timeoutMs: number }) => Promise<void>;
   resolve?: Resolver;
   allow?: string;
   now?: () => number;
@@ -84,6 +98,47 @@ function tlsHandshake(a: {
   });
 }
 
+/** Max response bytes read when searching for a keyword. */
+const KEYWORD_MAX_BYTES = 1_000_000;
+
+async function dnsQuery(a: { name: string; type: DnsRecordType; timeoutMs: number }): Promise<string[]> {
+  const resolver = new dnsPromises.Resolver({ timeout: a.timeoutMs, tries: 1 });
+  const flat = (v: unknown[]): string[] =>
+    v.map((x) => {
+      if (typeof x === "string") return x;
+      if (Array.isArray(x)) return x.join("");
+      const mx = x as { exchange?: string };
+      return mx.exchange ?? JSON.stringify(x);
+    });
+  if (a.type === "A") return resolver.resolve4(a.name);
+  if (a.type === "AAAA") return resolver.resolve6(a.name);
+  if (a.type === "CNAME") return resolver.resolveCname(a.name);
+  if (a.type === "MX") return flat(await resolver.resolveMx(a.name));
+  if (a.type === "NS") return resolver.resolveNs(a.name);
+  return flat(await resolver.resolveTxt(a.name));
+}
+
+/**
+ * One ICMP echo through the system `ping` binary (execFile, no shell; the host is a validated IP).
+ * Unprivileged: needs iputils-ping with cap_net_raw or net.ipv4.ping_group_range covering the hub gid.
+ */
+function icmpPing(a: { host: string; timeoutMs: number }): Promise<void> {
+  const secs = Math.max(1, Math.ceil(a.timeoutMs / 1000));
+  const bin = a.host.includes(":") ? "ping6" : "ping";
+  return new Promise((resolve, reject) => {
+    execFile(bin, ["-c", "1", "-n", "-W", String(secs), a.host], { timeout: a.timeoutMs + 1000 }, (err, stdout, stderr) => {
+      if (!err) return resolve();
+      const e = err as NodeJS.ErrnoException;
+      if (e.code === "ENOENT") return reject(new Error("ping binary not installed in this container"));
+      const out = `${stdout}${stderr}`;
+      if (/operation not permitted|permission denied|socket/i.test(out)) {
+        return reject(new Error("ping not permitted (container lacks CAP_NET_RAW / ping_group_range)"));
+      }
+      reject(new Error("no echo reply (100% packet loss)"));
+    });
+  });
+}
+
 function describeError(err: unknown): string {
   if (err instanceof BlockedHostError) return err.message;
   const e = err as { code?: string; message?: string; name?: string };
@@ -127,6 +182,58 @@ export async function runProbe(check: ProbeCheck, deps: ProbeDeps = {}): Promise
       }
     }
 
+    if (check.kind === "keyword") {
+      if (!check.keyword) return fail("keyword is required");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), check.timeout_ms);
+      try {
+        const fetchFn = deps.fetchImpl ?? guardedFetch;
+        const res = await fetchFn(check.target, {
+          method: "GET",
+          headers: { "user-agent": "heimdall-uptime" },
+          signal: controller.signal,
+        });
+        if (res.status < 200 || res.status >= 400) {
+          void res.body?.cancel().catch(() => undefined);
+          return fail(`unexpected status ${res.status}`);
+        }
+        const text = (await res.text()).slice(0, KEYWORD_MAX_BYTES);
+        return text.includes(check.keyword) ? ok() : fail("keyword not found in response");
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (check.kind === "heartbeat") {
+      const windowMs = check.interval_seconds * 1000;
+      const last = check.heartbeat_last_ping_at ?? check.created_at;
+      const lastMs = last ? new Date(last).getTime() : NaN;
+      if (Number.isNaN(lastMs)) return fail("no heartbeat received");
+      const age = now() - lastMs;
+      if (age > windowMs) {
+        return fail(`no heartbeat received in the last ${check.interval_seconds}s`);
+      }
+      return ok();
+    }
+
+    if (check.kind === "dns") {
+      const type = (check.dns_record_type ?? "A") as DnsRecordType;
+      const answers = await (deps.dnsLookup ?? dnsQuery)({ name: check.target, type, timeoutMs: check.timeout_ms });
+      if (answers.length === 0) return fail(`no ${type} records`);
+      const expected = check.dns_expected?.trim();
+      if (expected && !answers.some((a) => a.toLowerCase().replace(/\.$/, "") === expected.toLowerCase().replace(/\.$/, ""))) {
+        return fail(`expected ${expected}, got ${answers.join(", ").slice(0, 120)}`);
+      }
+      return ok();
+    }
+
+    if (check.kind === "ping") {
+      const host = check.target.trim();
+      const { addresses } = await assertPublicUrl(probeUrl(host, 80), guardOpts);
+      await (deps.pingImpl ?? icmpPing)({ host: addresses[0], timeoutMs: check.timeout_ms });
+      return ok();
+    }
+
     if (check.kind === "tcp") {
       const hp = parseHostPort(check.target);
       if (!hp) return fail("target must be host:port");
@@ -135,6 +242,7 @@ export async function runProbe(check: ProbeCheck, deps: ProbeDeps = {}): Promise
       return ok();
     }
 
+    if (check.kind !== "tls") return fail(`unsupported check type ${check.kind}`);
     const hp = parseHostPort(check.target, 443);
     if (!hp) return fail("target must be host or host:port");
     const { addresses } = await assertPublicUrl(probeUrl(hp.host, hp.port), guardOpts);

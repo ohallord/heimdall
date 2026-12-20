@@ -4,7 +4,7 @@ Heimdall accepts **OTLP/HTTP JSON**:
 
 | Signal | Path | Storage |
 | --- | --- | --- |
-| Metrics | `/v1/metrics` | `otel_metric_samples` (+ optional host CPU/mem mirror) |
+| Metrics | `/v1/metrics` | `otel_metric_series` + `otel_metric_points` (+ optional host CPU/mem mirror); legacy rows in `otel_metric_samples`, read through the `otel_metric_samples_all` view |
 | Logs | `/v1/logs` | `log_events` (same search / rule pack as agent file-tail) |
 | Traces | `/v1/traces` | `otel_spans` (Phase 29); shown on **Services** and the trace waterfall (Phase 30) |
 

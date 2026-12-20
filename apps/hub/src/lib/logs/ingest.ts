@@ -2,11 +2,12 @@ import {
   alertCooldownKey,
   shouldFireAlert,
 } from "@/lib/alerts/cooldown";
+import { channelsForRule, matchLogPattern } from "@/lib/alerts/custom-rules";
 import { evaluateRule } from "@/lib/alerts/engine";
 import { alertFingerprint } from "@/lib/alerts/fingerprint";
 import { alertDeepLink } from "@/lib/alerts/format";
 import { areAlertsPaused } from "@/lib/alerts/pause";
-import { enqueueAlert } from "@/lib/alerts/queue";
+import { notifyAlert } from "@/lib/alerts/escalation";
 import { getDb } from "@/lib/db/client";
 import type { AgentRow, LogEventRow } from "@/lib/db/types";
 import {
@@ -24,6 +25,7 @@ import {
   logMatchMetric,
   type LogMatch,
 } from "./engine";
+import { DEFAULT_LOG_WINDOW_MS } from "./range";
 import { redactSecrets } from "./redact";
 import { DEFAULT_LOG_RULES, logRuleAlerts } from "./rules";
 
@@ -49,7 +51,7 @@ async function ensureLogMatchRules(orgId: string) {
     if (rule.alert === false) continue;
     const metric = logMatchMetric(rule.id);
     const existing = await db.query(
-      `SELECT id FROM alert_rules WHERE org_id = $1 AND metric = $2 LIMIT 1`,
+      `SELECT id FROM alert_rules WHERE org_id = $1 AND metric = $2 AND kind = 'builtin' LIMIT 1`,
       [orgId, metric],
     );
     if (existing.rows[0]) continue;
@@ -86,6 +88,9 @@ export async function ingestLogLines(input: {
   const alertRules = await listAlertRules(orgId);
   const channels = await listAlertChannels(orgId);
   const prefs = await listNotificationPrefs(orgId);
+  const customLogRules = alertRules.filter(
+    (r) => r.kind === "custom_log" && r.enabled && r.log_pattern,
+  );
 
   let accepted = 0;
   let matchCount = 0;
@@ -121,6 +126,56 @@ export async function ingestLogLines(input: {
       ],
     );
     accepted += 1;
+
+    // Phase 36: user-defined literal patterns, same cooldown/mute/pause path as the built-in pack.
+    if (customLogRules.length > 0 && !areAlertsPaused()) {
+      for (const rule of customLogRules) {
+        if (!matchLogPattern(rule.log_pattern!, line)) continue;
+        const sampleMetric = `log_pattern:${rule.id}`;
+        const who = agentId ?? `otel:${hostname}`;
+        if (!shouldFireAlert(alertCooldownKey({ orgId, ruleId: rule.id, agentId: who, metric: sampleMetric }))) continue;
+        const fingerprint = alertFingerprint({
+          orgId,
+          ruleOrSource: rule.id,
+          agentOrAlarmId: who,
+          metricOrName: sampleMetric,
+        });
+        if (await isFingerprintMuted(orgId, fingerprint)) continue;
+        const eventId = newId("evt");
+        const severity = rule.severity === "critical" ? ("critical" as const) : ("warning" as const);
+        const payload = {
+          subject: `${rule.name} on ${hostname}`,
+          message: line.slice(0, 500),
+          severity,
+          hostname,
+          deepLink: alertDeepLink(eventId),
+          fields: [
+            { label: "Host", value: hostname },
+            { label: "Source", value: source },
+            { label: "Rule", value: rule.name },
+            { label: "Pattern", value: rule.log_pattern! },
+            { label: "Severity", value: severity },
+          ],
+        };
+        await notifyAlert({ orgId, eventId, hostname, channels: channelsForRule(rule, channels), payload, prefs });
+        await insertAlertEvent({
+          id: eventId,
+          orgId,
+          ruleId: rule.id,
+          severity,
+          message: payload.message,
+          fingerprint,
+          payload: {
+            agentId,
+            hostname,
+            source,
+            customPattern: rule.log_pattern,
+            logEventId: id,
+          },
+        });
+        alertsFired += 1;
+      }
+    }
 
     if (matches.length === 0) continue;
     matchCount += matches.length;
@@ -167,7 +222,7 @@ export async function ingestLogLines(input: {
             { label: "Severity", value: alertSeverity },
           ],
         };
-        enqueueAlert({ channels, payload, prefs });
+        await notifyAlert({ orgId, eventId, hostname, channels, payload, prefs });
         await insertAlertEvent({
           id: eventId,
           orgId,
@@ -230,12 +285,23 @@ export async function searchLogEvents(input: {
   agentId?: string;
   matchesOnly?: boolean;
   limit?: number;
+  /** Lower bound on observed_at. Omitted = last 7 days; null = all time. */
+  since?: Date | null;
 }): Promise<Array<LogEventRow & { matches: LogMatch[] }>> {
   const db = await getDb();
   const limit = Math.min(200, Math.max(1, input.limit ?? 50));
   const clauses = [`org_id = $1`];
   const params: unknown[] = [input.orgId];
   let idx = 2;
+
+  const since =
+    input.since === undefined
+      ? new Date(Date.now() - DEFAULT_LOG_WINDOW_MS)
+      : input.since;
+  if (since) {
+    clauses.push(`observed_at >= $${idx++}`);
+    params.push(since.toISOString());
+  }
 
   if (input.agentId) {
     clauses.push(`agent_id = $${idx++}`);

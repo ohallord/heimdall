@@ -131,6 +131,8 @@ type Sample struct {
 	Deployments          []DeploymentHealth    `json:"deployments"`
 	ExposedServices      []ServiceExposure     `json:"exposedServices,omitempty"`
 	NetworkPolicy        *NetworkPolicySummary `json:"networkPolicy,omitempty"`
+	Nodes                []NodeResource        `json:"-"`
+	PodUsage             []PodUsage            `json:"-"`
 }
 
 // Reader abstracts Kubernetes reads for fake client-go / tests.

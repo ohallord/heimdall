@@ -2,6 +2,7 @@ import { mutating } from "@/lib/http-guard/mutating";
 import { NextResponse } from "next/server";
 import { readJsonLimited } from "@/lib/http-guard/body";
 import type { RegistrationResponseJSON } from "@simplewebauthn/types";
+import { recordAudit } from "@/lib/audit/log";
 import { takeChallenge } from "@/lib/auth/challenge-store";
 import { getSession } from "@/lib/auth/session";
 import {
@@ -60,6 +61,7 @@ async function postHandler(request: Request) {
   const recoveryCodes = await replaceRecoveryCodes(session.userId);
   session.mfaVerified = true;
   await session.save();
+  await recordAudit({ session, request, action: "mfa.passkey.register", target: session.userId });
 
   return NextResponse.json({
     verified: true,

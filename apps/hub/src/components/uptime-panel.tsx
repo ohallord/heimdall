@@ -11,17 +11,28 @@ const PLACEHOLDER = {
   http: "https://example.com/health",
   tcp: "db.example.com:5432",
   tls: "example.com (port 443) or example.com:8443",
+  keyword: "https://example.com/health",
+  dns: "example.com",
+  ping: "host.example.com or 203.0.113.7",
+  heartbeat: "(none: a push URL is generated)",
 } as const;
+
+type Kind = keyof typeof PLACEHOLDER;
 
 export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[]; canWrite: boolean }) {
   const router = useRouter();
   const [checks, setChecks] = useState(initial);
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<"http" | "tcp" | "tls">("http");
+  const [kind, setKind] = useState<Kind>("http");
   const [target, setTarget] = useState("");
   const [interval, setIntervalSeconds] = useState("60");
   const [expected, setExpected] = useState("");
   const [warnDays, setWarnDays] = useState("14");
+  const [keyword, setKeyword] = useState("");
+  const [dnsType, setDnsType] = useState("A");
+  const [dnsExpected, setDnsExpected] = useState("");
+  const [statusPublic, setStatusPublic] = useState(false);
+  const [pushUrl, setPushUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +44,7 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(apiErrorMessage(data, "request failed"));
-    return data as { check?: UptimeCheckView };
+    return data as { check?: UptimeCheckView; heartbeatPath?: string };
   }
 
   async function add(e: React.FormEvent) {
@@ -42,11 +53,23 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
     setBusy(true);
     setError(null);
     try {
-      const payload: Record<string, unknown> = { name, kind, target, intervalSeconds: Number(interval) };
-      if (kind === "http" && expected) payload.expectedStatus = Number(expected);
+      const payload: Record<string, unknown> = {
+        name,
+        kind,
+        target: kind === "heartbeat" ? "" : target,
+        intervalSeconds: Number(interval),
+        statusPublic,
+      };
+      if (kind === "keyword") payload.keyword = keyword;
+      if (kind === "dns") {
+        payload.dnsRecordType = dnsType;
+        if (dnsExpected) payload.dnsExpected = dnsExpected;
+      }
+      if ((kind === "http") && expected) payload.expectedStatus = Number(expected);
       if (kind === "tls") payload.tlsWarnDays = Number(warnDays);
-      const { check } = await call("POST", "", payload);
+      const { check, heartbeatPath } = await call("POST", "", payload);
       if (check) setChecks((prev) => [...prev, check]);
+      setPushUrl(heartbeatPath ? `${window.location.origin}${heartbeatPath}` : null);
       setName("");
       setTarget("");
       router.refresh();
@@ -61,6 +84,16 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
     setError(null);
     try {
       const { check } = await call("PATCH", "", { id: c.id, enabled: !c.enabled });
+      if (check) setChecks((prev) => prev.map((x) => (x.id === c.id ? check : x)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "update failed");
+    }
+  }
+
+  async function togglePublic(c: UptimeCheckView) {
+    setError(null);
+    try {
+      const { check } = await call("PATCH", "", { id: c.id, statusPublic: !c.statusPublic });
       if (check) setChecks((prev) => prev.map((x) => (x.id === c.id ? check : x)));
     } catch (err) {
       setError(err instanceof Error ? err.message : "update failed");
@@ -103,7 +136,10 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
                 <td className="px-4 py-3">
                   <p className="font-medium">{c.name}</p>
                   <p className="font-mono text-xs text-muted">
-                    {c.kind} · {c.target}
+                    {c.kind}
+                    {c.target ? ` · ${c.target}` : ""}
+                    {c.kind === "heartbeat" ? ` · last push ${c.heartbeatLastPingAt ? new Date(c.heartbeatLastPingAt).toLocaleString() : "never"}` : ""}
+                    {c.statusPublic ? " · on /status" : ""}
                   </p>
                 </td>
                 <td className="px-4 py-3">
@@ -123,6 +159,9 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
                 <td className="px-4 py-3 font-mono text-xs">{c.lastRunAt ? new Date(c.lastRunAt).toLocaleString() : "—"}</td>
                 {canWrite ? (
                   <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <button type="button" onClick={() => void togglePublic(c)} className="mr-3 text-xs underline">
+                      {c.statusPublic ? "Hide from /status" : "Show on /status"}
+                    </button>
                     <button type="button" onClick={() => void toggle(c)} className="mr-3 text-xs underline">
                       {c.enabled ? "Pause" : "Resume"}
                     </button>
@@ -158,6 +197,10 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
                 <option value="http">HTTP(S)</option>
                 <option value="tcp">TCP port</option>
                 <option value="tls">TLS certificate</option>
+                <option value="keyword">Keyword in page</option>
+                <option value="dns">DNS record</option>
+                <option value="ping">Ping (ICMP)</option>
+                <option value="heartbeat">Heartbeat (push)</option>
               </select>
             </label>
             <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-xs text-muted">
@@ -167,11 +210,12 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
                 value={target}
                 onChange={(e) => setTarget(e.target.value)}
                 placeholder={PLACEHOLDER[kind]}
-                required
+                required={kind !== "heartbeat"}
+                disabled={kind === "heartbeat"}
               />
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted">
-              Every (s)
+              {kind === "heartbeat" ? "Alert if silent for (s)" : "Every (s)"}
               <input className={`${input} w-24`} type="number" min={30} max={86400} value={interval} onChange={(e) => setIntervalSeconds(e.target.value)} />
             </label>
             {kind === "http" ? (
@@ -180,6 +224,28 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
                 <input className={`${input} w-28`} type="number" min={100} max={599} placeholder="any 2xx/3xx" value={expected} onChange={(e) => setExpected(e.target.value)} />
               </label>
             ) : null}
+            {kind === "keyword" ? (
+              <label className="flex flex-col gap-1 text-xs text-muted">
+                Keyword that must appear
+                <input className={input} value={keyword} onChange={(e) => setKeyword(e.target.value)} required maxLength={200} />
+              </label>
+            ) : null}
+            {kind === "dns" ? (
+              <>
+                <label className="flex flex-col gap-1 text-xs text-muted">
+                  Record
+                  <select className={input} value={dnsType} onChange={(e) => setDnsType(e.target.value)}>
+                    {["A", "AAAA", "CNAME", "MX", "TXT", "NS"].map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-xs text-muted">
+                  Expected answer (optional)
+                  <input className={`${input} font-mono`} value={dnsExpected} onChange={(e) => setDnsExpected(e.target.value)} maxLength={255} />
+                </label>
+              </>
+            ) : null}
             {kind === "tls" ? (
               <label className="flex flex-col gap-1 text-xs text-muted">
                 Warn (days left)
@@ -187,6 +253,15 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
               </label>
             ) : null}
           </div>
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input type="checkbox" checked={statusPublic} onChange={(e) => setStatusPublic(e.target.checked)} />
+            Show on the public status page (/status, name and up/down only)
+          </label>
+          {pushUrl ? (
+            <p className="break-all border border-border bg-background p-2 font-mono text-xs">
+              Push URL (shown once, call it with GET or POST from your job): {pushUrl}
+            </p>
+          ) : null}
           <button
             type="submit"
             disabled={busy}

@@ -15,15 +15,17 @@ organizations ─┬─ users ─┬─ recovery_codes
                ├─ clusters
                ├─ alert_channels
                ├─ alert_rules ──< alert_events
-               ├─ agent_tokens ──< agents ─┬─ agent_metric_samples   (history)
-               │                           ├─ agent_metric_latest    (1 row/agent)
+               ├─ agent_tokens ──< agents ─┬─ agent_metric_samples   (history, numeric only)
+               │                           ├─ agent_mount_points     (per-mount used %)
+               │                           ├─ agent_metric_latest    (1 row/agent, full JSON)
                │                           ├─ agent_containers_latest
                │                           └─ agent_k8s_latest
                ├─ security_connections
                ├─ vuln_findings (→ agents, optional)
                ├─ log_events     (→ agents, optional)
                ├─ integration_tokens (1 per kind)
-               ├─ otel_metric_samples
+               ├─ otel_metric_samples    (legacy, drains)
+               ├─ otel_metric_series ──< otel_metric_points   (daily partitions)
                └─ otel_spans
 hub-wide:  setup_state (singleton) · hub_bootstrap (singleton)
 ```
@@ -60,13 +62,31 @@ hub-wide:  setup_state (singleton) · hub_bootstrap (singleton)
 | --- | --- | --- |
 | `agent_tokens` | `token_hash`, `token_hint`, `expires_at`, `max_uses`, `use_count`, `revoked_at` | Enrollment tokens |
 | `agents` | `(org_id, hostname)` unique, `version`, `cluster_id`, `secret_hash` (unique), `revoked_at`, `last_seen_at`, `token_id` | Online means `last_seen_at` within about 45 s |
-| `agent_metric_samples` | one row per ingest | History for charts. Indexed `(agent_id, collected_at)` |
+| `agent_metric_samples` | one row per ingest | History for charts. Indexed `(agent_id, collected_at)`. Numeric columns only for new rows: `disks_json` and `mounts_json` are `'[]'` (a row whose `disks_json` is not `'[]'` is a legacy row). `HEIMDALL_HOST_SAMPLE_JSON=1` keeps writing the JSON |
+| `agent_mount_points` | `(agent_id, mount, collected_at, used_pct REAL)` | Per-mount used percent of each new host sample, one index `(agent_id, mount, collected_at)`. Purged with the samples under the same retention and rollup guard |
 | `agent_metric_latest` | one row per agent | CPU, memory, load, `disks_json`, `mounts_json` |
 | `agent_containers_latest` | one row per agent | `runtime`, `containers_json` (with hub-computed `exitAlert`) |
 | `agent_k8s_latest` | one row per agent | `cluster_id`, `summary_json` |
-| `otel_metric_samples` | one row per point | Indexed by org/time, metric, service |
-| `otel_spans` | one row per span, unique `(org_id, trace_id, span_id)` | Collector retries are idempotent |
+| `otel_metric_samples` | one row per point | **Legacy wide table.** No longer written unless `HEIMDALL_OTEL_NARROW_WRITE=0`; it drains by itself through the normal purge and can then be dropped (see Reclaiming disk) |
+| `otel_metric_series` | one row per series, unique `(org_id, series_key)` | Host, service, agent, metric, unit and `attributes_json`. `series_key` is an md5 over those fields plus `md5(attributes_json)`, the same text the rollup `attrs_key` hashes, so series and rollups line up. Series with no points left are removed by the 6-hourly job (never one younger than a day) |
+| `otel_metric_points` | `(series_id, collected_at, value)` | Partitioned by UTC day (`otel_metric_points_pYYYYMMDD`), one index `(series_id, collected_at)` per partition, plus `otel_metric_points_default` so an insert can never fail. Estimated at about 70 B per point including the index, against about 330 B in the wide table (not measured on a live install) |
+| `otel_metric_samples_all` (view) | legacy column shape | `UNION ALL` of the legacy table and points joined to series. Every reader (services, network page, rollups, verify, reclaim report) reads this view. The `id` of a narrow row is synthetic (`p<series>_<ms>`) |
+| `otel_ingest_drops` | one row per `(org_id, day, reason)` | Count of OTel points dropped at ingest (`metric_virtual_iface`, `metric_pseudo_fs`, `span_self_sql`, `span_sampled`). Rows older than 400 days are purged |
+| `otel_spans` | one row per span, unique `(org_id, trace_id, span_id)` | Collector retries are idempotent. `sample_weight` (REAL, default 1) is how many real spans the row stands for after ingest sampling; RED aggregates sum it, trace views ignore it |
 | `log_events` | one row per line | `source`, redacted `line`, rule match, optional `agent_id` |
+
+### Rollups (Phase 26B)
+
+Derived from the raw tables by the rollup job, kept 13 months (purged at 400 days), and the source of long-range trends and the disk forecast. Rollups only cover complete hours or UTC days.
+
+| Table | Key | Notes |
+| --- | --- | --- |
+| `rollup_state` | `(org_id, kind)` | `high_water`: every raw row before it has been rolled up. `kind` ∈ `agent_metric`, `agent_mount`, `otel_metric`, `otel_span`, `log` |
+| `agent_metric_hourly` | `(agent_id, hour)` | `n`, and min, avg, max, p95 for CPU %, memory % and load1 |
+| `agent_mount_hourly` | `(agent_id, mount, hour)` | `n`, min, avg, max of used %, extracted from `disks_json` |
+| `otel_metric_hourly` | `(org_id, resource_host, resource_service, metric_name, attrs_key, hour)` | `attrs_key` is `md5(attributes_json)`; `''` stands for a missing host or service. `n`, min, avg, max, sum, p95 |
+| `otel_span_daily` | `(org_id, service, day)` | Entry spans only. `weighted_count`, `weighted_errors`, weighted `p50_ms`, `p95_ms` (uses `sample_weight`) |
+| `log_daily` | `(org_id, day, source, severity)` | `count`; `''` stands for no severity |
 
 ### Alarms and findings
 
@@ -79,13 +99,30 @@ hub-wide:  setup_state (singleton) · hub_bootstrap (singleton)
 
 | Data | Window | Job |
 | --- | --- | --- |
-| `agent_metric_samples`, `otel_metric_samples` | `metricsRetentionDays` (default 60, 30–365) | Every 6 h, plus a throttled purge on ingest |
+| `agent_metric_samples`, `agent_mount_points`, `otel_metric_samples`, `otel_metric_points` | `metricsRetentionDays` (default 60, 30–365) | Every 6 h, plus a throttled purge on ingest |
 | `log_events`, closed `alert_events` | `logsRetentionDays` (default 60, 30–365) | Every 6 h |
 | `otel_spans` | `tracesRetentionDays` (default 7, 1–60) | Every 6 h |
+| Hourly and daily rollups | 400 days (about 13 months) | Rolled up hourly, purged every 6 h |
 | `*_latest`, findings, config | Kept | — |
 | Open `alert_events` | Never purged | — |
 
 Set `HEIMDALL_DISABLE_PURGE_JOB=1` to turn off the background job (for example during an investigation).
+
+The raw purges are guarded by the rollup high-water mark: a raw row is deleted only once it is older than its retention window **and** its hour (or day) has been rolled up. On an install that has caught up this changes nothing. While a backlog exists (for example the first days after upgrading a large table) older raw rows simply wait. `HEIMDALL_DISABLE_ROLLUP_JOB=1` turns off both the job and the guard.
+
+Narrow OTel points are purged by dropping whole day partitions: a partition is detached and dropped once it lies fully before every org's guarded cutoff (the rollup rule above, taken as the minimum over all orgs that have series, so an org that has not been rolled up yet keeps every partition). Only the boundary partition and the default partition are cleaned with a `DELETE`. The job also creates today-1 to today+2 partitions every run, and ingest does so once per UTC day. A point whose day has no partition (very old, far future, or an existing default row for that day) sits in the default partition and is purged by the `DELETE`. A drop returns its disk immediately; no `VACUUM FULL` is needed.
+
+### Reclaiming disk
+
+Deleting rows does not shrink a Postgres table. The order for an install that already holds a lot of raw data:
+
+1. Upgrade. The rollup job backfills 24 hours of raw data per org per run, hourly, so 48 days of history converges in about two days.
+2. Check the rollups: the dry run of `ops/reclaim/reclaim-otel-metrics.sh` compares a sample of rollup hours with raw and checks the high-water mark.
+3. New OTel points now go to the narrow tables, so the legacy `otel_metric_samples` table drains by itself and **no maintenance window or copy is needed**. The script's report shows the legacy table's rows, size, oldest and newest row.
+4. When the legacy table is empty, or all of it is older than the retention window and covered by rollups, the report prints the command that drops it (`ops/reclaim/otel-metrics-drop-legacy.sql`). The script never runs it. A drop returns the space at once. The hub's next start recreates an empty legacy table, which is harmless.
+5. Only then lower the raw retention window.
+
+The old copy and swap (`--apply`, ending in `DROP TABLE otel_metric_samples_old`) is now a fallback for installs that keep writing the legacy table with `HEIMDALL_OTEL_NARROW_WRITE=0`. It refuses to run when narrow points exist unless `--force-legacy` is given.
 
 ## Sizing guide
 

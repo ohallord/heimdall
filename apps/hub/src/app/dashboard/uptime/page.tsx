@@ -21,7 +21,7 @@ export default async function UptimePage() {
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">Uptime</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">Synthetic checks</h1>
         <p className="mt-2 text-sm text-muted">
-          Probe a URL, a TCP port or a TLS certificate from the hub. A check that keeps failing for the alert sustain
+          Probe a URL, a keyword in a page, a TCP port, a TLS certificate, a DNS record or a ping from the hub, or let a job push a heartbeat. Opted-in checks appear on the public /status page. A check that keeps failing for the alert sustain
           window opens an alarm and notifies your channels; it resolves and sends a recovery when it passes again.
         </p>
       </header>

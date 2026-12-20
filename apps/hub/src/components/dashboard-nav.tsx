@@ -27,6 +27,7 @@ const ITEMS: DashboardNavItem[] = [
   { href: "/dashboard/network", label: "Network" },
   { href: "/dashboard/services", label: "Services" },
   { href: "/dashboard/uptime", label: "Uptime" },
+  { href: "/dashboard/forecast", label: "Forecast" },
   {
     href: "/dashboard/security",
     label: "Security",

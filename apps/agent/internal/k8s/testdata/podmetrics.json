@@ -1,0 +1,3 @@
+{"kind":"PodMetricsList","apiVersion":"metrics.k8s.io/v1beta1","metadata":{},"items":[
+{"metadata":{"name":"web-1","namespace":"apps"},"timestamp":"2026-12-19T10:00:00Z","window":"15s","containers":[{"name":"app","usage":{"cpu":"12m","memory":"100Mi"}},{"name":"side","usage":{"cpu":"3m","memory":"20Mi"}}]},
+{"metadata":{"name":"db-0","namespace":"data"},"timestamp":"2026-12-19T10:00:00Z","window":"15s","containers":[{"name":"pg","usage":{"cpu":"250000000n","memory":"1Gi"}}]}]}

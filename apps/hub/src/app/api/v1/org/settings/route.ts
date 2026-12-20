@@ -7,7 +7,11 @@ import { requireSession } from "@/lib/auth/session";
 import {
   getLogsRetentionDays,
   getMetricsRetentionDays,
+  getOtelMetricFilter,
+  getOtelSpanSampling,
+  setOtelSpanSampling,
   getTracesRetentionDays,
+  setOtelMetricFilter,
   setLogsRetentionDays,
   setMetricsRetentionDays,
   setTracesRetentionDays,
@@ -17,12 +21,54 @@ import {
   getAlertSustainSeconds,
   setAlertSustainSeconds,
 } from "@/lib/alerts/sustain-settings";
+import { getDropTotals30d } from "@/lib/otel/ingest";
+import { MAX_FILTER_ENTRIES, MAX_FILTER_ENTRY_LENGTH } from "@/lib/otel/filter";
+import {
+  MAX_OK_RATE,
+  MAX_SELF_SERVICES,
+  MAX_SELF_SERVICE_LENGTH,
+  MAX_SLOW_MS,
+  MIN_OK_RATE,
+  MIN_SLOW_MS,
+} from "@/lib/otel/sampling";
+import {
+  MAX_ESCALATION_DELAY_MINUTES,
+  getEscalationSetting,
+  setEscalationSetting,
+} from "@/lib/alerts/escalation";
 import {
   getCriticalFindingsToAlarms,
   setCriticalFindingsToAlarms,
 } from "@/lib/security/settings";
 
 export const dynamic = "force-dynamic";
+
+const filterList = z
+  .array(z.string().min(1).max(MAX_FILTER_ENTRY_LENGTH))
+  .max(MAX_FILTER_ENTRIES);
+
+const otelMetricFilterSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    denyInterfacePrefixes: filterList.optional(),
+    denyInterfaces: filterList.optional(),
+    denyFsTypes: filterList.optional(),
+    denyMountPrefixes: filterList.optional(),
+  })
+  .strict();
+
+const otelSpanSamplingSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    okRate: z.number().finite().min(MIN_OK_RATE).max(MAX_OK_RATE).optional(),
+    slowMs: z.number().finite().min(MIN_SLOW_MS).max(MAX_SLOW_MS).optional(),
+    dropSelfSql: z.boolean().optional(),
+    selfServices: z
+      .array(z.string().min(1).max(MAX_SELF_SERVICE_LENGTH))
+      .max(MAX_SELF_SERVICES)
+      .optional(),
+  })
+  .strict();
 
 const patchSchema = z
   .object({
@@ -31,6 +77,15 @@ const patchSchema = z
     tracesRetentionDays: z.number().finite().optional(),
     criticalFindingsToAlarms: z.boolean().optional(),
     alertSustainSeconds: z.number().int().min(0).max(MAX_ALERT_SUSTAIN_SECONDS).optional(),
+    alertEscalation: z
+      .object({
+        channelId: z.string().min(1).max(64).nullable(),
+        delayMinutes: z.number().int().min(1).max(MAX_ESCALATION_DELAY_MINUTES),
+      })
+      .strict()
+      .optional(),
+    otelMetricFilter: otelMetricFilterSchema.optional(),
+    otelSpanSampling: otelSpanSamplingSchema.optional(),
   })
   .refine(
     (v) =>
@@ -38,7 +93,10 @@ const patchSchema = z
       v.logsRetentionDays !== undefined ||
       v.tracesRetentionDays !== undefined ||
       v.criticalFindingsToAlarms !== undefined ||
-      v.alertSustainSeconds !== undefined,
+      v.alertSustainSeconds !== undefined ||
+      v.alertEscalation !== undefined ||
+      v.otelMetricFilter !== undefined ||
+      v.otelSpanSampling !== undefined,
     { message: "at least one setting required" },
   );
 
@@ -52,12 +110,20 @@ export async function GET() {
       tracesRetentionDays,
       criticalFindingsToAlarms,
       alertSustainSeconds,
+      alertEscalation,
+      otelMetricFilter,
+      otelSpanSampling,
+      otelDrops30d,
     ] = await Promise.all([
         getMetricsRetentionDays(orgId),
         getLogsRetentionDays(orgId),
         getTracesRetentionDays(orgId),
         getCriticalFindingsToAlarms(orgId),
         getAlertSustainSeconds(orgId),
+        getEscalationSetting(orgId),
+        getOtelMetricFilter(orgId),
+        getOtelSpanSampling(orgId),
+        getDropTotals30d(orgId),
       ]);
     return NextResponse.json({
       metricsRetentionDays,
@@ -65,6 +131,10 @@ export async function GET() {
       tracesRetentionDays,
       criticalFindingsToAlarms,
       alertSustainSeconds,
+      alertEscalation,
+      otelMetricFilter,
+      otelSpanSampling,
+      otelDrops30d,
     });
   } catch (err) {
     return apiError(err);
@@ -85,6 +155,9 @@ async function patchHandler(request: Request) {
     let tracesRetentionDays = await getTracesRetentionDays(orgId);
     let criticalFindingsToAlarms = await getCriticalFindingsToAlarms(orgId);
     let alertSustainSeconds = await getAlertSustainSeconds(orgId);
+    let alertEscalation = await getEscalationSetting(orgId);
+    let otelMetricFilter = await getOtelMetricFilter(orgId);
+    let otelSpanSampling = await getOtelSpanSampling(orgId);
 
     if (body.data.logsRetentionDays !== undefined) {
       logsRetentionDays = await setLogsRetentionDays(
@@ -117,6 +190,24 @@ async function patchHandler(request: Request) {
       );
     }
 
+    if (body.data.alertEscalation !== undefined) {
+      alertEscalation = await setEscalationSetting(orgId, body.data.alertEscalation);
+    }
+
+    if (body.data.otelMetricFilter !== undefined) {
+      otelMetricFilter = await setOtelMetricFilter(
+        orgId,
+        body.data.otelMetricFilter,
+      );
+    }
+
+    if (body.data.otelSpanSampling !== undefined) {
+      otelSpanSampling = await setOtelSpanSampling(
+        orgId,
+        body.data.otelSpanSampling,
+      );
+    }
+
     await recordAudit({
       session,
       request,
@@ -130,6 +221,9 @@ async function patchHandler(request: Request) {
       tracesRetentionDays,
       criticalFindingsToAlarms,
       alertSustainSeconds,
+      alertEscalation,
+      otelMetricFilter,
+      otelSpanSampling,
     });
   } catch (err) {
     return apiError(err);

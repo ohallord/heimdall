@@ -72,7 +72,9 @@ Install the Helm chart (see [Installation](installation.md#option-b-kubernetes-h
 ## Alerts
 
 ### Configure alert channels
-*Admin.* Channels are set in the setup wizard's **Alerts** step. There is no channel editor in Settings yet. To change channels later, send the same request the wizard sends. It updates channels in place:
+*Admin.* **Settings → Alert channels** lists every configured channel. Use **+ Add a channel** to add Slack, Discord, ntfy, a generic webhook, Pushover, Telegram, PagerDuty, email (SMTP) or SMS, and **Edit**, **Disable** or **Delete** on an existing one. Secrets are stored encrypted and never shown again: when you edit a channel, leave a field blank to keep its stored value. The first channels can also be set in the setup wizard's **Alerts** step.
+
+The same changes are available over the API. `PUT /api/v1/org/channels/<kind>` with `{"config": {…}, "enabled": true}` creates or edits one channel, `DELETE /api/v1/org/channels/<kind>` removes it, and `GET /api/v1/org/channels` lists them without secrets. The setup wizard's request still works and updates channels in place:
 
 ```bash
 curl -X POST https://<hub>/api/v1/setup/channels \
@@ -89,9 +91,9 @@ curl -X POST https://<hub>/api/v1/setup/channels \
 
 The `Origin` header must match `HEIMDALL_PUBLIC_URL`, or the CSRF check rejects the request. The SMS channel works with Twilio and any API that is compatible with Twilio's Messages API (set `sms.apiBaseUrl`). If a webhook URL points at a private address, allow it with [`HEIMDALL_ALLOW_PRIVATE_HOSTS`](#let-the-hub-reach-services-on-your-lan).
 
-#### Phone and on-call channels (API only)
+#### Phone and on-call channels
 
-ntfy, Pushover, Telegram and PagerDuty are configured with the same request (add only the ones you use; there is
+ntfy, Pushover, Telegram, PagerDuty and a generic webhook are added in **Settings → Alert channels**, or with the setup request below (add only the ones you use; there is
 no wizard field for them). Secrets are stored encrypted like the other channels and shown as `[redacted]` in backups.
 
 ```json
@@ -99,7 +101,8 @@ no wizard field for them). Secrets are stored encrypted like the other channels 
   "ntfy":      {"topic": "heimdall", "serverUrl": "https://ntfy.example.com", "token": "tk_…"},
   "pushover":  {"appToken": "…", "userKey": "…", "device": "phone"},
   "telegram":  {"botToken": "123456:ABC-DEF", "chatId": "-1001234567890"},
-  "pagerduty": {"routingKey": "…"}
+  "pagerduty": {"routingKey": "…"},
+  "webhook":   {"url": "https://hooks.example.com/heimdall", "secret": "long-random-string"}
 }
 ```
 
@@ -109,6 +112,9 @@ no wizard field for them). Secrets are stored encrypted like the other channels 
 | Pushover | Critical → high priority (1), warning → normal (0), recovery/info → quiet (-1). Emergency priority is not used. |
 | Telegram | Message the bot first, then use the chat id (a negative number for groups). Sent as plain text. |
 | PagerDuty | Events API v2 integration key. Alerts trigger an incident; the recovery message resolves it (same `dedup_key`). Severity maps to critical / warning / info. |
+| Webhook | Generic JSON `POST` of the alert (`version`, `kind`, `severity`, `subject`, `message`, `fields`, `deepLink`, `hostname`, `dedupKey`). With a `secret`, each request carries `X-Heimdall-Timestamp` and `X-Heimdall-Signature: sha256=<hex>` (HMAC-SHA256 of `<timestamp>.<body>`); `X-Heimdall-Delivery` is a stable id per notification you can dedupe on. 4xx replies (except 408/429) are not retried. Private addresses are refused unless allowed with `HEIMDALL_ALLOW_PRIVATE_HOSTS`. |
+
+Notifications are queued durably and retried with backoff if a channel is down, so a failed send or a hub restart does not lose an alert. See the [notification delivery runbook](../runbooks/notification-delivery.md).
 
 All of them go through the SSRF guard, so a private `serverUrl` / `apiBaseUrl` is refused unless allowlisted with
 `HEIMDALL_ALLOW_PRIVATE_HOSTS`. There are no per-user preference toggles for these kinds: they are used whenever the channel is enabled.
@@ -116,7 +122,7 @@ All of them go through the SSRF guard, so a private `serverUrl` / `apiBaseUrl` i
 Each user then picks which of Email, Slack, Discord and SMS they personally want under **Settings → Notification preferences**. A channel is used if at least one user wants it, or if nobody has set preferences.
 
 ### Send a test alert
-*Operator or admin.* There is no button for this yet. Call `POST /api/v1/alerts/test` from a signed-in session (with the same cookie and `Origin` header as in the channel example above). The response lists each channel's result. Add `"channel": "ntfy"` (or `pushover`, `telegram`, `pagerduty`, `slack`, `discord`, `smtp`, `sms`) to test only that channel, and `"dryRun": false` to actually send.
+*Operator or admin.* In **Settings → Alert channels**, press **Test alert** on an enabled channel; the result (sent, or the failure reason) appears above the table. It sends a real notification to that channel only. The button calls `POST /api/v1/alerts/test` (same cookie and `Origin` header as in the channel example above), whose response lists each channel's result. Add `"channel": "ntfy"` (or `pushover`, `telegram`, `pagerduty`, `slack`, `discord`, `smtp`, `sms`) to test only that channel, and `"dryRun": false` to actually send.
 
 ### Tune CPU, memory and disk thresholds
 *Operator or admin.* **Settings → Host thresholds.** Each metric has two levels:
@@ -229,14 +235,14 @@ On Kubernetes, use `http://heimdall-otelcol.<namespace>:4318`. For third-party a
 ### Enroll MFA
 The first admin enrolls a **TOTP** authenticator in the wizard's MFA step and receives recovery codes. Keep the recovery codes: they are the way back in if you lose your device.
 
-There is no account-settings screen for MFA yet. Factors are managed through the API:
+Admins manage their own factors in **Settings → Your sign-in security**: set up or replace the authenticator app, add or remove passkeys, and regenerate recovery codes (the new codes are shown once). Adding or replacing a factor requires a session that has already passed MFA, and you cannot remove your only second factor. At sign-in, after the password, an admin can press **Use a passkey**, enter an authenticator code, or switch to a recovery code.
 
-- TOTP: `POST /api/v1/auth/mfa/totp/enroll` with `{"action":"start"}`, then confirm with a code.
-- Passkeys (WebAuthn): `POST /api/v1/auth/mfa/webauthn/register/options`, then `…/register/verify`.
-
-Replacing or adding a factor requires a session that has already passed MFA.
+The API behind it: `POST /api/v1/auth/mfa/totp/enroll` (`start`, then `confirm` with a code), `POST /api/v1/auth/mfa/webauthn/register/{options,verify}`, `POST /api/v1/auth/mfa/webauthn/authenticate/{options,verify}` for sign-in, `DELETE /api/v1/auth/mfa/webauthn/<id>`, `POST /api/v1/auth/mfa/recovery` and `GET /api/v1/auth/mfa/status`.
 
 Passkeys require `HEIMDALL_RP_ID` (the hostname) and `HEIMDALL_ORIGIN` (the full origin) to match the URL in the browser. If you change the hub's hostname, users must enroll passkeys again.
+
+### Invite a user, change a role or disable an account
+*Admin.* **Settings → Users** lists everyone in the organization. **+ Invite a user** takes an email, a name and a role (admin, operator or viewer) and creates the account with a one-time password shown once; give it to the person over a private channel. Change a role from the drop-down, or **Disable** an account to block sign-in (**Enable** reverses it). Either change signs that user out immediately, and the organization always keeps at least one enabled admin. There is no password-change or password-reset screen yet.
 
 ### Add single sign-on (OIDC)
 *Admin.*

@@ -170,7 +170,7 @@ export async function listServices(
             MAX(collected_at) AS last_seen,
             COUNT(*)::text AS sample_count,
             COUNT(DISTINCT metric_name)::text AS metric_count
-     FROM otel_metric_samples
+     FROM otel_metric_samples_all
      WHERE org_id = $1
        AND resource_service IS NOT NULL
        AND resource_service <> ''
@@ -184,7 +184,7 @@ export async function listServices(
   for (const row of grouped.rows) {
     const samples = await db.query<SampleRow>(
       `SELECT id, metric_name, unit, value, attributes_json, resource_host, collected_at
-       FROM otel_metric_samples
+       FROM otel_metric_samples_all
        WHERE org_id = $1
          AND resource_service = $2
          AND collected_at >= $3
@@ -212,7 +212,7 @@ export async function getServiceDetail(
   const db = await getDb();
   const result = await db.query<SampleRow>(
     `SELECT id, metric_name, unit, value, attributes_json, resource_host, collected_at
-     FROM otel_metric_samples
+     FROM otel_metric_samples_all
      WHERE org_id = $1
        AND resource_service = $2
        AND collected_at >= $3

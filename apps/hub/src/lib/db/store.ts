@@ -1322,3 +1322,64 @@ export async function getAgentToken(id: string, orgId: string): Promise<AgentTok
   );
   return res.rows[0] ?? null;
 }
+
+/** Count of enabled admins in the org (guards against locking everyone out). */
+export async function countActiveAdmins(orgId: string): Promise<number> {
+  const db = await getDb();
+  const r = await db.query<{ n: string | number }>(
+    `SELECT COUNT(*) AS n FROM users WHERE org_id = $1 AND role = 'admin' AND disabled_at IS NULL`,
+    [orgId],
+  );
+  return Number(r.rows[0]?.n ?? 0);
+}
+
+/** Change role and/or disabled state; bumps session_version so old cookies stop working. */
+export async function updateUserAccess(input: {
+  orgId: string;
+  userId: string;
+  role?: Role;
+  disabled?: boolean;
+}): Promise<User | null> {
+  const db = await getDb();
+  const sets: string[] = ["session_version = session_version + 1"];
+  const params: unknown[] = [input.userId, input.orgId];
+  if (input.role) {
+    params.push(input.role);
+    sets.push(`role = $${params.length}`);
+  }
+  if (input.disabled !== undefined) {
+    sets.push(input.disabled ? `disabled_at = COALESCE(disabled_at, NOW())` : `disabled_at = NULL`);
+  }
+  const r = await db.query<{ id: string }>(
+    `UPDATE users SET ${sets.join(", ")} WHERE id = $1 AND org_id = $2 RETURNING id`,
+    params,
+  );
+  return r.rows[0] ? findUserById(input.userId) : null;
+}
+
+export async function removeAlertChannel(orgId: string, kind: AlertChannelKind): Promise<boolean> {
+  const db = await getDb();
+  const r = await db.query(
+    `DELETE FROM alert_channels WHERE org_id = $1 AND kind = $2 RETURNING id`,
+    [orgId, kind],
+  );
+  return r.rows.length > 0;
+}
+
+export async function countUnusedRecoveryCodes(userId: string): Promise<number> {
+  const db = await getDb();
+  const r = await db.query<{ n: string | number }>(
+    `SELECT COUNT(*) AS n FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL`,
+    [userId],
+  );
+  return Number(r.rows[0]?.n ?? 0);
+}
+
+export async function removeWebAuthnCredential(userId: string, id: string): Promise<boolean> {
+  const db = await getDb();
+  const r = await db.query(
+    `DELETE FROM webauthn_credentials WHERE user_id = $1 AND id = $2 RETURNING id`,
+    [userId, id],
+  );
+  return r.rows.length > 0;
+}

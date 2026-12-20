@@ -8,15 +8,19 @@ export function LogSearchForm({
   initialQ,
   initialRule,
   initialMatchesOnly,
+  initialRange = "7d",
 }: {
   initialQ: string;
   initialRule: string;
   initialMatchesOnly: boolean;
+  initialRange?: "7d" | "all";
 }) {
   const router = useRouter();
   const [q, setQ] = useState(initialQ);
   const [rule, setRule] = useState(initialRule);
   const [matchesOnly, setMatchesOnly] = useState(initialMatchesOnly);
+
+  const [range, setRange] = useState(initialRange);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -24,6 +28,7 @@ export function LogSearchForm({
     if (q.trim()) params.set("q", q.trim());
     if (rule) params.set("rule", rule);
     if (matchesOnly) params.set("matchesOnly", "1");
+    if (range === "all") params.set("range", "all");
     const qs = params.toString();
     router.push(qs ? `/dashboard/logs?${qs}` : "/dashboard/logs");
   }
@@ -59,6 +64,19 @@ export function LogSearchForm({
               {r.name}
             </option>
           ))}
+        </select>
+      </label>
+      <label className="block text-sm sm:w-36">
+        <span className="mb-1 block font-mono text-xs uppercase tracking-wide text-muted">
+          Range
+        </span>
+        <select
+          className="w-full border border-border bg-white px-3 py-2 text-sm outline-hidden focus:border-signal"
+          value={range}
+          onChange={(e) => setRange(e.target.value as "7d" | "all")}
+        >
+          <option value="7d">7 days</option>
+          <option value="all">All time</option>
         </select>
       </label>
       <label className="flex items-center gap-2 pb-2 text-sm">

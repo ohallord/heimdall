@@ -81,7 +81,7 @@ async function revalidate(session: Partial<SessionData>) {
   const { findUserById } = await import("@/lib/db/store");
   const user = await findUserById(session.userId);
   const version = Number(user?.session_version ?? 0);
-  if (!user || user.org_id !== session.orgId || version !== Number(session.sessionVersion ?? 0)) {
+  if (!user || user.disabled_at || user.org_id !== session.orgId || version !== Number(session.sessionVersion ?? 0)) {
     session.isLoggedIn = false;
     session.userId = undefined;
     session.orgId = undefined;

@@ -18,7 +18,7 @@ Heimdall is a self-hosted monitoring and security console for small-to-medium fl
 
 | Area | Source | What you get |
 | --- | --- | --- |
-| **Servers** | Agent | CPU, memory, load, disk per mount, missing mounts, metric history charts |
+| **Servers** | Agent | CPU, memory, load, disk per mount, missing mounts, metric history charts (area charts with hover values and a 1h / 12h / 24h / 7d range picker; one card per signal on the server page; when the agent reports them, also network and disk I/O rates, swap, uptime, process count, TCP connections, temperatures and per-container CPU and memory, each hidden if the host does not report it. Network, swap, uptime, process, TCP and temperature history keep 60 days; disk I/O and container history keep 14) |
 | **Containers** | Agent (Docker or Podman socket) | State, restarts, OOM kills, CPU and memory against the limit |
 | **Kubernetes** | Agent with K8s enabled | API reachability, node readiness, pending and crash-looping pods, unhealthy deployments, exposed Services, NetworkPolicy coverage |
 | **Logs** | Agent file tail, or OTel journald/filelog | Searchable log lines, plus built-in threat rules (SSH brute force, sudo abuse, reverse shells, miners, webshells, privilege escalation) |

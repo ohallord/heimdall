@@ -17,6 +17,14 @@ spec:
         app.kubernetes.io/name: {{ include "heimdall.name" . }}
         app.kubernetes.io/component: hub
     spec:
+      {{- if .Values.hub.pingSysctl }}
+      # Unprivileged ICMP for ping uptime checks: open ping_group_range in this pod's netns
+      # instead of granting CAP_NET_RAW (the container keeps drop: ALL).
+      securityContext:
+        sysctls:
+          - name: net.ipv4.ping_group_range
+            value: "0 2147483647"
+      {{- end }}
       containers:
         - name: hub
           image: {{ .Values.image.hub }}

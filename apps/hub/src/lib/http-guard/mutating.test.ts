@@ -10,6 +10,7 @@ const EXEMPT = new Set([
   "api/v1/agents/metrics/route.ts",
   "api/v1/agents/logs/route.ts",
   "api/v1/agents/vulns/route.ts",
+  "api/v1/uptime/heartbeat/[token]/route.ts",
   "api/v1/integrations/unifi/webhook/route.ts",
   "api/v1/integrations/runtime/webhook/route.ts",
   "v1/metrics/route.ts",

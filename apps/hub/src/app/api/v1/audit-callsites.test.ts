@@ -4,6 +4,11 @@ const requireSession = vi.fn();
 const recordAudit = vi.fn();
 const saveSecuritySyncSchedule = vi.fn();
 
+vi.mock("@/lib/alerts/escalation", () => ({
+  MAX_ESCALATION_DELAY_MINUTES: 1440,
+  getEscalationSetting: async () => ({ channelId: null, delayMinutes: 15 }),
+  setEscalationSetting: async (_o: string, v: unknown) => v,
+}));
 vi.mock("@/lib/auth/session", () => ({
   requireSession: (...a: unknown[]) => requireSession(...a),
 }));
@@ -26,7 +31,12 @@ vi.mock("@/lib/metrics/retention", () => ({
   setMetricsRetentionDays: async () => 60,
   setLogsRetentionDays: async (_o: string, n: number) => n,
   setTracesRetentionDays: async () => 7,
+  getOtelMetricFilter: async () => ({ enabled: true }),
+  setOtelMetricFilter: async () => ({ enabled: true }),
+  getOtelSpanSampling: async () => ({ enabled: true }),
+  setOtelSpanSampling: async (_o: string, p: unknown) => ({ enabled: true, ...(p as object) }),
 }));
+vi.mock("@/lib/otel/ingest", () => ({ getDropTotals30d: async () => [] }));
 vi.mock("@/lib/security/settings", () => ({
   getCriticalFindingsToAlarms: async () => true,
   setCriticalFindingsToAlarms: async () => true,

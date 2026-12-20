@@ -55,6 +55,7 @@ export async function POST(request: Request) {
       partialSuccess: {},
       accepted: result.accepted,
       mirroredHosts: result.mirroredHosts,
+      filtered: result.filtered,
     });
   } catch (err) {
     console.error("[heimdall] otlp metrics failed:", err);

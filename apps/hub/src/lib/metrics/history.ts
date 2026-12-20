@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db/client";
 import { getMetricsRetentionDays } from "./retention";
+import { mountPercentsForSamples } from "./mount-points";
 
 export type HistoryMetric = "cpu" | "memory" | "disk";
 
@@ -40,18 +41,23 @@ export function chooseStepSeconds(
   return step;
 }
 
-function extractDiskPercent(disksJson: string, mount: string): number | null {
+type DiskEntry = { mountPoint?: string; usedPercent?: number };
+
+/** Used-percent per mount from a sample's disks_json; first entry wins, bad JSON yields nothing. */
+export function extractDiskPercents(disksJson: string): Map<string, number> {
+  const out = new Map<string, number>();
   try {
-    const disks = JSON.parse(disksJson) as Array<{
-      mountPoint?: string;
-      usedPercent?: number;
-    }>;
-    const hit = disks.find((d) => d.mountPoint === mount);
-    if (!hit || !Number.isFinite(hit.usedPercent)) return null;
-    return Number(hit.usedPercent);
+    const disks = JSON.parse(disksJson) as DiskEntry[];
+    if (!Array.isArray(disks)) return out;
+    for (const d of disks) {
+      if (typeof d?.mountPoint !== "string" || out.has(d.mountPoint)) continue;
+      if (!Number.isFinite(d.usedPercent)) continue;
+      out.set(d.mountPoint, Number(d.usedPercent));
+    }
   } catch {
-    return null;
+    // ignore malformed JSON
   }
+  return out;
 }
 
 function bucketAverage(
@@ -134,8 +140,8 @@ export async function queryMetricHistory(input: {
       v: Number(r.v),
     }));
   } else {
-    const result = await db.query<{ collected_at: string; disks_json: string }>(
-      `SELECT collected_at, disks_json
+    const result = await db.query<{ agent_id: string; collected_at: string; disks_json: string }>(
+      `SELECT agent_id, collected_at, disks_json
        FROM agent_metric_samples
        WHERE agent_id = $1
          AND collected_at >= $2::timestamptz
@@ -143,9 +149,11 @@ export async function queryMetricHistory(input: {
        ORDER BY collected_at ASC`,
       [input.agentId, fromIso, toIso],
     );
+    // Legacy rows carry the JSON; newer rows have '[]' and their percent in agent_mount_points.
+    const perRow = await mountPercentsForSamples(db, result.rows, { mount: mount! });
     const samples: Array<{ tMs: number; v: number }> = [];
-    for (const row of result.rows) {
-      const v = extractDiskPercent(row.disks_json, mount!);
+    for (const [i, row] of result.rows.entries()) {
+      const v = perRow[i].get(mount!);
       if (v == null) continue;
       samples.push({ tMs: new Date(row.collected_at).getTime(), v });
     }

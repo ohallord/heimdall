@@ -1,3 +1,4 @@
+import { runOrgRollups } from "@/lib/rollups";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb, resetDbForTests } from "@/lib/db/client";
 import { createOrgAndAdmin } from "@/lib/db/store";
@@ -73,8 +74,11 @@ describe("retention defaults and purge", () => {
       );
     }
 
+    // Raw log lines are only purged once rolled up into log_daily.
+    expect(await purgeOrgLogsAndAlerts(a)).toEqual({ logs: 0, alerts: 1 });
+    await runOrgRollups(a, { maxHours: 24 * 80 });
     const res = await purgeOrgLogsAndAlerts(a);
-    expect(res).toEqual({ logs: 1, alerts: 1 });
+    expect(res).toEqual({ logs: 1, alerts: 0 });
 
     const logs = await db.query<{ id: string }>(
       `SELECT id FROM log_events ORDER BY id`,

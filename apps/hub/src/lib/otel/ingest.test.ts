@@ -156,4 +156,65 @@ describe("otel ingest", () => {
     const json = (await ok.json()) as { accepted: number };
     expect(json.accepted).toBe(2);
   });
+
+  it("filters noisy interface and filesystem points but still mirrors host metrics", async () => {
+    const { getDropTotals30d } = await import("./ingest");
+    const { org } = await createOrgAndAdmin({
+      orgName: "Filter Org",
+      adminName: "Admin",
+      email: "filter@example.com",
+      password: "CorrectHorse1",
+    });
+    const dp = (attrs: Record<string, string>) => ({
+      asInt: "5",
+      timeUnixNano: "1729600000000000000",
+      attributes: Object.entries(attrs).map(([key, v]) => ({
+        key,
+        value: { stringValue: v },
+      })),
+    });
+    const body = {
+      resourceMetrics: [
+        {
+          resource: { attributes: [] },
+          scopeMetrics: [
+            {
+              metrics: [
+                {
+                  name: "system.network.io",
+                  sum: {
+                    dataPoints: [
+                      dp({ device: "veth1" }),
+                      dp({ device: "lo" }),
+                      dp({ device: "eth0" }),
+                    ],
+                  },
+                },
+                {
+                  name: "system.filesystem.usage",
+                  gauge: {
+                    dataPoints: [
+                      dp({ type: "squashfs", mountpoint: "/snap/x/1" }),
+                      dp({ type: "ext4", mountpoint: "/" }),
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const result = await ingestOtlpMetrics({ orgId: org.id, body });
+    expect(result.accepted).toBe(2);
+    expect(result.filtered).toBe(3);
+    const totals = await getDropTotals30d(org.id);
+    expect(totals).toEqual([
+      { reason: "metric_pseudo_fs", dropped: 1 },
+      { reason: "metric_virtual_iface", dropped: 2 },
+    ]);
+    const second = await ingestOtlpMetrics({ orgId: org.id, body });
+    expect(second.filtered).toBe(3);
+    expect((await getDropTotals30d(org.id)).find((t) => t.reason === "metric_virtual_iface")?.dropped).toBe(4);
+  });
 });

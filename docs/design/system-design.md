@@ -107,7 +107,7 @@ Scanners and sources produce findings, normalized to `(source, external_id, reso
 
 ### 5. OpenTelemetry
 
-Collectors send OTLP/HTTP **JSON** with an `hdo_` token. Metrics go to `otel_metric_samples`. `system.cpu.utilization` and `system.memory.utilization` are mirrored onto the host when the resource carries `heimdall.agent_id`. Logs go to `log_events`. Spans go to `otel_spans`, deduplicated on `(org, trace_id, span_id)`. The Services page computes rate, errors and latency percentiles from spans at query time.
+Collectors send OTLP/HTTP **JSON** with an `hdo_` token. Metrics go to `otel_metric_series` and day-partitioned `otel_metric_points` (the legacy `otel_metric_samples` is read through the `otel_metric_samples_all` view). `system.cpu.utilization` and `system.memory.utilization` are mirrored onto the host when the resource carries `heimdall.agent_id`. Logs go to `log_events`. Spans go to `otel_spans`, deduplicated on `(org, trace_id, span_id)`. The Services page computes rate, errors and latency percentiles from spans at query time.
 
 ### 6. Browser session
 

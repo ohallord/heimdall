@@ -14,6 +14,17 @@ type HostSample struct {
 	Load15        float64       `json:"load15"`
 	Disks         []DiskSample  `json:"disks"`
 	Mounts        []MountSample `json:"mounts"`
+
+	// Tier 2 signals. All optional: absent when the host does not expose them.
+	Net            []NetSample       `json:"net,omitempty"`
+	DiskIO         []DiskIOSample    `json:"diskIO,omitempty"`
+	SwapUsedBytes  *int64            `json:"swapUsedBytes,omitempty"`
+	SwapTotalBytes *int64            `json:"swapTotalBytes,omitempty"`
+	UptimeSeconds  *float64          `json:"uptimeSeconds,omitempty"`
+	ProcessCount   *int              `json:"processCount,omitempty"`
+	TCPConnections *TCPStats         `json:"tcpConnections,omitempty"`
+	Temperatures   []TempSample      `json:"temperatures,omitempty"`
+	Containers     []ContainerSample `json:"containers,omitempty"`
 }
 
 type DiskSample struct {

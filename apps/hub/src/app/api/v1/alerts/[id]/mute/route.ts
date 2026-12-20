@@ -1,5 +1,6 @@
 import { mutating } from "@/lib/http-guard/mutating";
 import { NextResponse } from "next/server";
+import { cancelEscalations } from "@/lib/alerts/escalation";
 import { apiError } from "@/lib/http-guard/api-error";
 import { z } from "zod";
 import { isMutePreset } from "@/lib/alerts/fingerprint";
@@ -34,6 +35,7 @@ async function postHandler(
     if (!event) {
       return NextResponse.json({ error: "alert not found" }, { status: 404 });
     }
+    await cancelEscalations(session.orgId!, [event.id]);
     return NextResponse.json({ event: serializeAlertEvent(event) });
   } catch (err) {
     return apiError(err);

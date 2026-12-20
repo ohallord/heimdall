@@ -1,8 +1,11 @@
 import { asRecord, attrMap } from "./attrs";
 import { getDb } from "@/lib/db/client";
 import { getAgentById } from "@/lib/metrics/ingest";
-import { maybePurgeOrgMetrics } from "@/lib/metrics/retention";
+import { getOtelMetricFilter, maybePurgeOrgMetrics } from "@/lib/metrics/retention";
+import { shouldDropPoint } from "./filter";
 import { newId } from "@/lib/ids";
+import { insertMountPoints, sampleJsonColumns } from "@/lib/metrics/mount-points";
+import { narrowWriteEnabled, purgeOtelPointsForOrg, writeOtelPoints } from "./narrow";
 
 const MAX_POINTS = 500;
 
@@ -158,6 +161,8 @@ async function mirrorHostMetrics(
     const mem = vals.mem ?? prev?.mem_percent ?? 0;
     const collectedAt = vals.collectedAt.toISOString();
     const sampleId = newId("ams");
+    // Phase 26C: numeric-only sample row; the full JSON stays in agent_metric_latest below.
+    const sampleCols = sampleJsonColumns(prev?.disks_json ?? "[]", prev?.mounts_json ?? "[]");
 
     await db.query(
       `INSERT INTO agent_metric_samples (
@@ -177,10 +182,11 @@ async function mirrorHostMetrics(
         prev?.load1 ?? 0,
         prev?.load5 ?? 0,
         prev?.load15 ?? 0,
-        prev?.disks_json ?? "[]",
-        prev?.mounts_json ?? "[]",
+        sampleCols.disksJson,
+        sampleCols.mountsJson,
       ],
     );
+    await insertMountPoints(db, agentId, collectedAt, sampleCols.mountPercents);
 
     await db.query(
       `INSERT INTO agent_metric_latest (
@@ -223,44 +229,107 @@ async function mirrorHostMetrics(
 export async function ingestOtlpMetrics(input: {
   orgId: string;
   body: unknown;
-}): Promise<{ accepted: number; mirroredHosts: number }> {
+}): Promise<{ accepted: number; mirroredHosts: number; filtered: number }> {
   const points = parseOtlpMetricsJson(input.body);
   if (points.length === 0) {
-    return { accepted: 0, mirroredHosts: 0 };
+    return { accepted: 0, mirroredHosts: 0, filtered: 0 };
+  }
+
+  const cfg = await getOtelMetricFilter(input.orgId);
+  const kept: OtelPoint[] = [];
+  const drops = new Map<string, number>();
+  for (const p of points) {
+    const reason = shouldDropPoint(p, cfg);
+    if (reason) drops.set(reason, (drops.get(reason) ?? 0) + 1);
+    else kept.push(p);
+  }
+  let filtered = 0;
+  for (const [reason, n] of drops) {
+    await recordDrops(input.orgId, reason, n);
+    filtered += n;
   }
 
   const db = await getDb();
-  for (const p of points) {
+  const agentOk = new Map<string, boolean>();
+  const resolved: OtelPoint[] = [];
+  for (const p of kept) {
     let agentId = p.agentId;
     if (agentId) {
-      const agent = await getAgentById(agentId);
-      if (!agent || agent.org_id !== input.orgId) agentId = null;
+      let ok = agentOk.get(agentId);
+      if (ok === undefined) {
+        const agent = await getAgentById(agentId);
+        ok = !!agent && agent.org_id === input.orgId;
+        agentOk.set(agentId, ok);
+      }
+      if (!ok) agentId = null;
     }
-    await db.query(
-      `INSERT INTO otel_metric_samples (
-         id, org_id, resource_service, resource_host, agent_id,
-         metric_name, unit, attributes_json, value, collected_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [
-        newId("oms"),
-        input.orgId,
-        p.resourceService,
-        p.resourceHost,
-        agentId,
-        p.metricName,
-        p.unit,
-        JSON.stringify(p.attributes),
-        p.value,
-        p.collectedAt.toISOString(),
-      ],
-    );
+    resolved.push({ ...p, agentId });
+  }
+
+  if (narrowWriteEnabled()) {
+    // Phase 26C: series upsert (cached) + one batch of (series_id, ts, value) points.
+    await writeOtelPoints(input.orgId, resolved);
+  } else {
+    // Rollback switch: HEIMDALL_OTEL_NARROW_WRITE=0 keeps writing the legacy wide table.
+    for (const p of resolved) {
+      await db.query(
+        `INSERT INTO otel_metric_samples (
+           id, org_id, resource_service, resource_host, agent_id,
+           metric_name, unit, attributes_json, value, collected_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [
+          newId("oms"),
+          input.orgId,
+          p.resourceService,
+          p.resourceHost,
+          p.agentId,
+          p.metricName,
+          p.unit,
+          JSON.stringify(p.attributes),
+          p.value,
+          p.collectedAt.toISOString(),
+        ],
+      );
+    }
   }
 
   const mirroredHosts = await mirrorHostMetrics(input.orgId, points);
   void maybePurgeOrgMetrics(input.orgId);
   void maybePurgeOtelMetrics(input.orgId);
 
-  return { accepted: points.length, mirroredHosts };
+  return { accepted: kept.length, mirroredHosts, filtered };
+}
+
+export async function recordDrops(
+  orgId: string,
+  reason: string,
+  n: number,
+): Promise<void> {
+  if (n <= 0) return;
+  const db = await getDb();
+  await db.query(
+    `INSERT INTO otel_ingest_drops (org_id, day, reason, dropped)
+     VALUES ($1, CURRENT_DATE, $2, $3)
+     ON CONFLICT (org_id, day, reason)
+     DO UPDATE SET dropped = otel_ingest_drops.dropped + EXCLUDED.dropped`,
+    [orgId, reason, n],
+  );
+}
+
+/** Dropped-point totals per reason over the last 30 days. */
+export async function getDropTotals30d(
+  orgId: string,
+): Promise<Array<{ reason: string; dropped: number }>> {
+  const db = await getDb();
+  const res = await db.query<{ reason: string; dropped: string }>(
+    `SELECT reason, SUM(dropped)::text AS dropped
+     FROM otel_ingest_drops
+     WHERE org_id = $1 AND day >= CURRENT_DATE - 30
+     GROUP BY reason
+     ORDER BY reason`,
+    [orgId],
+  );
+  return res.rows.map((r) => ({ reason: r.reason, dropped: Number(r.dropped) }));
 }
 
 async function maybePurgeOtelMetrics(orgId: string): Promise<void> {
@@ -274,11 +343,21 @@ export async function purgeOtelMetrics(
   // Reuse metrics retention days; delete old OTEL rows.
   const { getMetricsRetentionDays } = await import("@/lib/metrics/retention");
   const days = await getMetricsRetentionDays(orgId);
-  const cutoff = new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+  const { guardedPurgeCutoff } = await import("@/lib/rollups/state");
+  const cutoff = (
+    await guardedPurgeCutoff(orgId, "otel_metric", new Date(now - days * 24 * 60 * 60 * 1000))
+  ).toISOString();
   const db = await getDb();
+  // Legacy table (drains by itself) and the narrow points; both use the same guarded cutoff.
+  // Whole old day partitions are dropped separately by dropExpiredOtelPartitions.
   await db.query(
     `DELETE FROM otel_metric_samples WHERE org_id = $1 AND collected_at < $2`,
     [orgId, cutoff],
+  );
+  await purgeOtelPointsForOrg(orgId, cutoff);
+  await db.query(
+    `DELETE FROM otel_ingest_drops WHERE org_id = $1 AND day < CURRENT_DATE - 400`,
+    [orgId],
   );
 }
 
@@ -301,7 +380,7 @@ export async function listOtelMetricSamples(
   if (opts?.metricName) {
     const result = await db.query(
       `SELECT id, metric_name, value, resource_service, resource_host, agent_id, collected_at
-       FROM otel_metric_samples
+       FROM otel_metric_samples_all
        WHERE org_id = $1 AND metric_name = $2
        ORDER BY collected_at DESC
        LIMIT $3`,
@@ -319,7 +398,7 @@ export async function listOtelMetricSamples(
   }
   const result = await db.query(
     `SELECT id, metric_name, value, resource_service, resource_host, agent_id, collected_at
-     FROM otel_metric_samples
+     FROM otel_metric_samples_all
      WHERE org_id = $1
      ORDER BY collected_at DESC
      LIMIT $2`,

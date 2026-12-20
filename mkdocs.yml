@@ -1,0 +1,104 @@
+site_name: Heimdall Monitoring
+site_url: https://ohallord.github.io/heimdall/
+repo_url: https://github.com/ohallord/heimdall
+repo_name: ohallord/heimdall
+site_description: >-
+  Self-hosted, all-in-one monitoring for servers, Docker and Kubernetes.
+  Uptime checks, vulnerability scanning, log threat detection, OpenTelemetry
+  APM and alerting. Outbound-only agents work behind NAT and firewalls; no
+  inbound ports required.
+
+docs_dir: docs
+
+theme:
+  name: material
+  logo: assets/brand/heimdall-mark.svg
+  favicon: assets/brand/favicon.ico
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+extra_css:
+  - stylesheets/landing.css
+
+markdown_extensions:
+  - attr_list
+  - md_in_html
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+
+plugins:
+  - search
+
+# Exclude private files that live in docs/ but are not allowlisted for public release.
+exclude_docs: |
+  phases/STATUS.md
+  phases/ROADMAP-24.md
+  phases/phase-*/
+  discussion-log.md
+
+nav:
+  - Home: index.md
+  - Documentation: documentation.md
+  - User Guide:
+      - Overview: user-guide/overview.md
+      - Installation: user-guide/installation.md
+      - Upgrading: user-guide/upgrading.md
+      - Features: user-guide/features.md
+      - How-to guides: user-guide/how-to.md
+      - Troubleshooting: user-guide/troubleshooting.md
+      - Comparison: user-guide/comparison.md
+  - Topics:
+      - Kubernetes monitoring: topics/kubernetes-monitoring.md
+      - UniFi alerts: topics/unifi-monitoring.md
+      - Passkeys, TOTP and SSO: topics/passkey-mfa.md
+      - Alert channels and webhooks: topics/webhook-alerts.md
+  - Deploy:
+      - Deployment guide: deploy.md
+      - OpenTelemetry: otel.md
+  - Reference:
+      - Configuration: reference/configuration.md
+      - Agent CLI: reference/agent-cli.md
+      - HTTP API: reference/api.md
+  - Design:
+      - System design: design/system-design.md
+      - Agent design: design/agent.md
+      - Alerting design: design/alerting.md
+      - Security model: design/security-model.md
+      - Data model: design/data-model.md
+  - Runbooks:
+      - Audit log: runbooks/audit-log.md
+      - Bootstrap token: runbooks/bootstrap-token.md
+      - Helm upgrade — new values: runbooks/helm-upgrade-new-values.md
+      - LXD test host: runbooks/lxd-test-host.md
+      - MCP exposure: runbooks/mcp-exposure.md
+      - Phase-24 hardening: runbooks/phase-24-hardening.md
+      - Postgres password: runbooks/postgres-password.md
+      - Postgres recovery: runbooks/postgres-recovery.md
+      - Security hardening: runbooks/security-hardening.md
+      - Security review upgrade: runbooks/security-review-upgrade.md
+      - Security sync: runbooks/security-sync.md
+      - Uptime checks: runbooks/uptime-checks.md

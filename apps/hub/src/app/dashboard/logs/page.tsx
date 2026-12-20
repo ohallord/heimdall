@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
 import { LogSearchForm } from "@/components/log-search-form";
 import { getSession } from "@/lib/auth/session";
 import { isSetupComplete } from "@/lib/db/store";
 import { searchLogEvents } from "@/lib/logs/ingest";
+import { parseLogRange } from "@/lib/logs/range";
 import { DEFAULT_LOG_RULES } from "@/lib/logs/rules";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +17,7 @@ export default async function LogsPage({
     q?: string;
     rule?: string;
     matchesOnly?: string;
+    range?: string;
   }>;
 }) {
   if (!(await isSetupComplete())) redirect("/setup");
@@ -23,6 +26,7 @@ export default async function LogsPage({
   if (session.role === "admin" && !session.mfaVerified) redirect("/login");
 
   const params = await searchParams;
+  const { range, since } = parseLogRange(params.range);
   const events = session.orgId
     ? await searchLogEvents({
         orgId: session.orgId,
@@ -30,6 +34,7 @@ export default async function LogsPage({
         ruleId: params.rule,
         matchesOnly: params.matchesOnly === "1" || !params.q,
         limit: 100,
+        since,
       })
     : [];
 
@@ -66,6 +71,7 @@ export default async function LogsPage({
         initialQ={params.q ?? ""}
         initialRule={params.rule ?? ""}
         initialMatchesOnly={params.matchesOnly === "1" || !params.q}
+        initialRange={range === "all" ? "all" : "7d"}
       />
 
       <section className="border border-border bg-surface">
@@ -77,7 +83,22 @@ export default async function LogsPage({
             {events.length} lines · {matchCount} with matches
           </span>
         </div>
-        {events.length === 0 ? (
+        {events.length === 0 && range === "7d" ? (
+          <EmptyState>
+            No events in the last 7 days.{" "}
+            <Link
+              className="underline"
+              href={`/dashboard/logs?${new URLSearchParams({
+                ...(params.q ? { q: params.q } : {}),
+                ...(params.rule ? { rule: params.rule } : {}),
+                ...(params.matchesOnly === "1" ? { matchesOnly: "1" } : {}),
+                range: "all",
+              }).toString()}`}
+            >
+              Search all time
+            </Link>
+          </EmptyState>
+        ) : events.length === 0 ? (
           <EmptyState>
             No log events yet. Point the agent at auth/syslog paths with{" "}
             <code className="mono">HEIMDALL_LOG_PATHS</code> or{" "}

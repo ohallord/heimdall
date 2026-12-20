@@ -1,5 +1,6 @@
 import { mutating } from "@/lib/http-guard/mutating";
 import { NextResponse } from "next/server";
+import { recordAudit } from "@/lib/audit/log";
 import { getSession } from "@/lib/auth/session";
 import {
   findUserById,
@@ -60,6 +61,7 @@ async function postHandler(request: Request) {
     const recoveryCodes = await replaceRecoveryCodes(user.id);
     session.mfaVerified = true;
     await session.save();
+    await recordAudit({ session, request, action: "mfa.totp.enroll", target: user.id });
     return NextResponse.json({ enrolled: true, recoveryCodes });
   }
 

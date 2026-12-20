@@ -11,6 +11,7 @@ import {
   ruleMatchesMetric,
   type ThresholdSample,
 } from "@/lib/alerts/engine";
+import { channelsForRule } from "@/lib/alerts/custom-rules";
 import { alertFingerprint } from "@/lib/alerts/fingerprint";
 import {
   alertDeepLink,
@@ -24,6 +25,8 @@ import { getAlertSustainSeconds } from "@/lib/alerts/sustain-settings";
 import { breachSustained, clearBreach, markBreach } from "@/lib/alerts/sustain";
 import { areAlertsPaused } from "@/lib/alerts/pause";
 import { enqueueAlert } from "@/lib/alerts/queue";
+import { cancelEscalations, notifyAlert } from "@/lib/alerts/escalation";
+import { isInMaintenance } from "@/lib/alerts/maintenance";
 import { getDb } from "@/lib/db/client";
 import type {
   AgentRow,
@@ -48,6 +51,8 @@ import {
 } from "@/lib/db/store";
 import { newId } from "@/lib/ids";
 import { maybePurgeOrgMetrics } from "@/lib/metrics/retention";
+import { ingestSeries, type SeriesInput } from "@/lib/metrics/series";
+import { insertMountPoints, mountPercentsForSamples, sampleJsonColumns } from "@/lib/metrics/mount-points";
 
 export type MetricsIngestInput = {
   agentId: string;
@@ -65,7 +70,7 @@ export type MetricsIngestInput = {
   containerRuntime?: string;
   containers?: ContainerMetric[];
   kubernetes?: K8sClusterMetric | null;
-};
+} & Omit<SeriesInput, "containers">;
 
 export type MetricsIngestResult =
   | {
@@ -259,7 +264,7 @@ async function ensureRules(orgId: string, defaults: ReadonlyArray<RuleDefault>) 
   const db = await getDb();
   for (const rule of defaults) {
     const existing = await db.query(
-      `SELECT id FROM alert_rules WHERE org_id = $1 AND metric = $2 LIMIT 1`,
+      `SELECT id FROM alert_rules WHERE org_id = $1 AND metric = $2 AND kind = 'builtin' LIMIT 1`,
       [orgId, rule.metric],
     );
     if (existing.rows[0]) continue;
@@ -289,7 +294,7 @@ async function migrateHostBandThresholds(orgId: string) {
   await db.query(
     `UPDATE alert_rules
      SET alarm_threshold = threshold
-     WHERE org_id = $1 AND alarm_threshold IS NULL`,
+     WHERE org_id = $1 AND kind = 'builtin' AND alarm_threshold IS NULL`,
     [orgId],
   );
 
@@ -299,7 +304,7 @@ async function migrateHostBandThresholds(orgId: string) {
     await db.query(
       `UPDATE alert_rules
        SET warn_threshold = $3
-       WHERE org_id = $1 AND metric = $2 AND warn_threshold IS NULL`,
+       WHERE org_id = $1 AND metric = $2 AND kind = 'builtin' AND warn_threshold IS NULL`,
       [orgId, metric, defaults.warn],
     );
   }
@@ -420,6 +425,8 @@ export async function ingestAgentMetrics(
     [agentId, clusterId],
   );
 
+  // Phase 26C: the sample row is numeric only; agent_metric_latest (below) keeps the full JSON.
+  const sampleCols = sampleJsonColumns(disksJson, mountsJson);
   await db.query(
     `INSERT INTO agent_metric_samples (
       id, agent_id, org_id, collected_at, cpu_percent, mem_percent,
@@ -437,10 +444,13 @@ export async function ingestAgentMetrics(
       input.load1 ?? 0,
       input.load5 ?? 0,
       input.load15 ?? 0,
-      disksJson,
-      mountsJson,
+      sampleCols.disksJson,
+      sampleCols.mountsJson,
     ],
   );
+  await insertMountPoints(db, agentId, collectedAt, sampleCols.mountPercents);
+  // Phase 38 tier 2: optional signals (rates, swap, uptime, ...). Old payloads write nothing here.
+  await ingestSeries(db, agent.org_id, agentId, collectedAt, { ...input, containers: input.containers });
 
   await db.query(
     `INSERT INTO agent_metric_latest (
@@ -567,14 +577,23 @@ export async function ingestAgentMetrics(
     breaching,
     healthy,
   });
-  // enqueueAlert honours the global pause; quiet hours suppress (info severity).
-  for (const payload of buildRecoveryPayloads({
-    resolved,
-    rules,
-    hostname: agent.hostname,
-    samples: thresholdSamples,
-  })) {
-    enqueueAlert({ channels, payload, prefs });
+  // A recovered alert no longer escalates.
+  await cancelEscalations(agent.org_id, resolved.map((r) => r.id)).catch(() => 0);
+  const inMaintenance = await isInMaintenance(agent.org_id, agent.hostname);
+  // enqueueAlert honours the global pause; quiet hours suppress (info severity). Recoveries are held
+  // back during a maintenance window like the alerts they close.
+  // Grouped per rule so a custom rule's recovery goes only to the channels it selected.
+  for (const group of groupResolvedByRule(resolved)) {
+    const groupRule = rules.find((r) => r.id === group.ruleId);
+    const ruleChannels = groupRule ? channelsForRule(groupRule, channels) : channels;
+    for (const payload of buildRecoveryPayloads({
+      resolved: group.events,
+      rules,
+      hostname: agent.hostname,
+      samples: thresholdSamples,
+    })) {
+      if (!inMaintenance) enqueueAlert({ channels: ruleChannels, payload, prefs });
+    }
   }
 
   if (!areAlertsPaused()) {
@@ -626,7 +645,11 @@ export async function ingestAgentMetrics(
         // Dual-band red → critical notify; yellow → warning history only;
         // binary rules (no warn band) keep warning severity for notify.
         const severity =
-          band === "red" ? ("critical" as const) : ("warning" as const);
+          rule.kind === "custom_metric" && rule.severity
+            ? rule.severity
+            : band === "red"
+              ? ("critical" as const)
+              : ("warning" as const);
         const thresholdLabel =
           isWarnOnly && warn != null
             ? `warn ${warn}`
@@ -683,7 +706,15 @@ export async function ingestAgentMetrics(
         // Never block metrics ingest on SMTP/webhook delivery.
         // Yellow: history only; red/binary: notify channels.
         if (isAlarm) {
-          enqueueAlert({ channels, payload, prefs });
+          // Suppressed inside a maintenance window (the event below is still recorded); else one escalation step.
+          await notifyAlert({
+            orgId: agent.org_id,
+            eventId,
+            hostname: agent.hostname,
+            channels: channelsForRule(rule, channels),
+            payload,
+            prefs,
+          });
         }
         await insertAlertEvent({
           id: eventId,
@@ -726,6 +757,18 @@ export async function ingestAgentMetrics(
     alertsFired,
     lastSeenAt: new Date(refreshed.last_seen_at).toISOString(),
   };
+}
+
+function groupResolvedByRule<T extends { ruleId: string }>(
+  resolved: T[],
+): { ruleId: string; events: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const ev of resolved) {
+    const list = groups.get(ev.ruleId) ?? [];
+    list.push(ev);
+    groups.set(ev.ruleId, list);
+  }
+  return [...groups].map(([ruleId, events]) => ({ ruleId, events }));
 }
 
 function describeExit(c: ContainerMetric): string {
@@ -908,7 +951,17 @@ export async function listMetricHistory(
      LIMIT $2`,
     [agentId, limit],
   );
-  return result.rows.reverse();
+  // New rows keep disks_json = '[]'; give them back their per-mount percents (root-disk sparkline).
+  const perRow = await mountPercentsForSamples(db, result.rows);
+  const rows = result.rows.map((r, i) =>
+    r.disks_json === "[]" && perRow[i].size > 0
+      ? {
+          ...r,
+          disks_json: JSON.stringify([...perRow[i]].map(([mountPoint, usedPercent]) => ({ mountPoint, usedPercent }))),
+        }
+      : r,
+  );
+  return rows.reverse();
 }
 
 export async function getAgentById(agentId: string): Promise<AgentRow | null> {

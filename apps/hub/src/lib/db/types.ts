@@ -21,6 +21,7 @@ export type User = {
   oidc_provider_id: string | null;
   session_version?: number;
   totp_last_step?: string | number | null;
+  disabled_at?: string | Date | null;
   created_at: string;
 };
 
@@ -88,7 +89,8 @@ export type AlertChannelKind =
   | "ntfy"
   | "pushover"
   | "telegram"
-  | "pagerduty";
+  | "pagerduty"
+  | "webhook";
 
 export type AlertChannelRow = {
   id: string;
@@ -112,6 +114,14 @@ export type AlertRuleRow = {
   enabled: boolean;
   /** Seconds a breach must last before alerting; null = org default. */
   sustain_seconds?: number | null;
+  /** Phase 36: 'builtin' (default/absent) | 'custom_metric' | 'custom_log'. */
+  kind?: "builtin" | "custom_metric" | "custom_log";
+  /** Custom rules only: 'warning' | 'critical'. */
+  severity?: "warning" | "critical" | null;
+  /** Custom rules only: JSON array of channel ids; null = all channels. */
+  channel_ids?: string | null;
+  /** Custom log rules only: literal, case-insensitive substring. */
+  log_pattern?: string | null;
   created_at: string;
 };
 
@@ -132,6 +142,20 @@ export type AlertEventRow = {
   dismissed_by: string | null;
   /** Set when the system recovered and the alert auto-closed (Phase 26). */
   resolved_at: string | null;
+  /** Phase 37: acknowledged by a person; stops escalation. */
+  acked_at: string | null;
+  acked_by: string | null;
+};
+
+export type MaintenanceWindowRow = {
+  id: string;
+  org_id: string;
+  name: string;
+  starts_at: string;
+  ends_at: string;
+  scope_host: string | null;
+  created_by: string | null;
+  created_at: string;
 };
 
 export type IntegrationTokenKind =
@@ -342,6 +366,33 @@ export type K8sNetworkPolicySummary = {
   withoutPolicy?: string[];
 };
 
+/** Phase 38 tier 3: node usage from metrics.k8s.io plus node status. Usage fields are absent without metrics-server. */
+export type K8sNodeUsageMetric = {
+  name: string;
+  cpuMillicores?: number;
+  memBytes?: number;
+  cpuAllocatableMillicores: number;
+  memAllocatableBytes: number;
+  podCount: number;
+  podCapacity: number;
+  conditions: {
+    ready: boolean;
+    memoryPressure: boolean;
+    diskPressure: boolean;
+    pidPressure: boolean;
+  };
+};
+
+/** Phase 38 tier 3: one pod's usage (agent caps at 500 rows). */
+export type K8sPodUsageMetric = {
+  namespace: string;
+  name: string;
+  node?: string;
+  cpuMillicores?: number;
+  memBytes?: number;
+  restarts: number;
+};
+
 export type K8sClusterMetric = {
   /** When false, collection is off — UI must not show API "down". */
   enabled?: boolean;
@@ -365,6 +416,9 @@ export type K8sClusterMetric = {
   exposedServices?: K8sServiceExposureMetric[];
   /** Phase 21: NetworkPolicy coverage summary. */
   networkPolicy?: K8sNetworkPolicySummary;
+  /** Phase 38 tier 3 (optional; older agents omit). */
+  nodes?: K8sNodeUsageMetric[];
+  podUsage?: K8sPodUsageMetric[];
 };
 
 export type K8sLatestRow = {

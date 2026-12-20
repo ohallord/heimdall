@@ -66,6 +66,12 @@ const schema = z.object({
       apiBaseUrl: z.string().url().optional(),
     })
     .optional(),
+  webhook: z
+    .object({
+      url: z.string().url(),
+      secret: z.string().min(1).max(256).optional(),
+    })
+    .optional(),
 });
 
 async function postHandler(request: Request) {
@@ -81,7 +87,7 @@ async function postHandler(request: Request) {
       return NextResponse.json({ error: body.error.flatten() }, { status: 400 });
     }
 
-    for (const kind of ["ntfy", "pushover", "telegram", "pagerduty"] as const) {
+    for (const kind of ["ntfy", "pushover", "telegram", "pagerduty", "webhook"] as const) {
       const cfg = body.data[kind];
       const problem = cfg ? validateChannelConfig(kind, cfg as Record<string, unknown>) : null;
       if (problem) return NextResponse.json({ error: problem }, { status: 400 });
@@ -95,6 +101,7 @@ async function postHandler(request: Request) {
       body.data.pushover?.apiBaseUrl,
       body.data.telegram?.apiBaseUrl,
       body.data.pagerduty?.apiBaseUrl,
+      body.data.webhook?.url,
       body.data.smtp ? smtpProbeUrl(body.data.smtp.host, body.data.smtp.port) : null,
     ]);
     if (blocked) return blocked;
@@ -123,7 +130,7 @@ async function postHandler(request: Request) {
       });
     }
 
-    for (const kind of ["ntfy", "pushover", "telegram", "pagerduty"] as const) {
+    for (const kind of ["ntfy", "pushover", "telegram", "pagerduty", "webhook"] as const) {
       const cfg = body.data[kind];
       if (cfg) await upsertAlertChannel({ orgId: session.orgId!, kind, config: cfg });
     }
@@ -163,6 +170,7 @@ async function postHandler(request: Request) {
           body.data.pushover ? "pushover" : null,
           body.data.telegram ? "telegram" : null,
           body.data.pagerduty ? "pagerduty" : null,
+          body.data.webhook ? "webhook" : null,
         ].filter(Boolean),
       },
     });

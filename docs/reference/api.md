@@ -99,6 +99,7 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 | GET / POST / PATCH | `/api/v1/clusters` | `agents:read` / `settings:write` | |
 | POST | `/api/v1/clusters/active` | `settings:write` | |
 | GET | `/api/v1/logs/search` | `agents:read` | `q`, `rule`, `agentId`, `matchesOnly=1`, `limit` (default 50) |
+| GET | `/api/v1/forecast/disk` | `agents:read` | `days` (7 to 90, default 90). Per host mount: `currentPct`, `slopePerDay`, `r2`, `daysTo90`, `daysTo95`, `daysTo100` (null when the mount is not filling), `confidence` (`low` under 7 days of data or r² under 0.5), `basis` (`hourly` or `raw`). Soonest 95% first |
 
 ## Security
 

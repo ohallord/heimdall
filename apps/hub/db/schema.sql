@@ -203,6 +203,18 @@ CREATE TABLE IF NOT EXISTS agent_metric_samples (
 CREATE INDEX IF NOT EXISTS agent_metric_samples_agent_collected_idx
   ON agent_metric_samples (agent_id, collected_at DESC);
 
+-- Phase 26C: per-mount used percent of each host sample. New agent_metric_samples rows keep
+-- disks_json = '[]' and mounts_json = '[]'; the full JSON lives only in agent_metric_latest.
+CREATE TABLE IF NOT EXISTS agent_mount_points (
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  mount TEXT NOT NULL,
+  collected_at TIMESTAMPTZ NOT NULL,
+  used_pct REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS agent_mount_points_agent_mount_collected_idx
+  ON agent_mount_points (agent_id, mount, collected_at);
+
 CREATE TABLE IF NOT EXISTS agent_metric_latest (
   agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
@@ -310,6 +322,14 @@ CREATE INDEX IF NOT EXISTS log_events_org_observed_idx
 CREATE INDEX IF NOT EXISTS log_events_org_source_idx
   ON log_events (org_id, source);
 
+-- The Logs page default view shows only lines that matched a rule. Matches are a tiny fraction of
+-- the table, so a partial index makes that query instant. On a large existing database build it by
+-- hand first with CREATE INDEX CONCURRENTLY (same name and definition), check it is valid, then deploy:
+-- this plain statement would otherwise lock writes while it builds on first boot.
+CREATE INDEX IF NOT EXISTS log_events_org_matched_observed_idx
+  ON log_events (org_id, observed_at DESC)
+  WHERE matched_rules_json <> '[]';
+
 -- Phase 14: UniFi webhook + OTEL ingest shared secrets
 -- Phase 20: runtime_webhook (Falco/sidekick optional adapter)
 CREATE TABLE IF NOT EXISTS integration_tokens (
@@ -351,6 +371,57 @@ CREATE INDEX IF NOT EXISTS otel_metric_samples_org_metric_idx
 CREATE INDEX IF NOT EXISTS otel_metric_samples_org_service_idx
   ON otel_metric_samples (org_id, resource_service, collected_at DESC);
 
+-- Phase 26C: narrow OTel metric schema. One row per series (host, service, metric, unit,
+-- attributes), then (series_id, ts, value) points partitioned by UTC day. Day partitions are
+-- created by the hub (ensureOtelPartitions); the default partition means an insert never fails.
+-- otel_metric_samples above stays as the legacy table and drains by itself.
+CREATE TABLE IF NOT EXISTS otel_metric_series (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  resource_service TEXT,
+  resource_host TEXT,
+  agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+  metric_name TEXT NOT NULL,
+  unit TEXT,
+  attributes_json TEXT NOT NULL DEFAULT '{}',
+  series_key TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (org_id, series_key)
+);
+
+CREATE TABLE IF NOT EXISTS otel_metric_points (
+  series_id BIGINT NOT NULL,
+  collected_at TIMESTAMPTZ NOT NULL,
+  value DOUBLE PRECISION NOT NULL
+) PARTITION BY RANGE (collected_at);
+
+CREATE TABLE IF NOT EXISTS otel_metric_points_default PARTITION OF otel_metric_points DEFAULT;
+
+CREATE INDEX IF NOT EXISTS otel_metric_points_series_ts_idx
+  ON otel_metric_points (series_id, collected_at);
+
+-- Every reader sees legacy rows and narrow points through this view (legacy column shape).
+-- The id of a narrow point is synthetic and only used for display.
+CREATE OR REPLACE VIEW otel_metric_samples_all AS
+SELECT id, org_id, resource_service, resource_host, agent_id, metric_name, unit,
+       attributes_json, value, collected_at
+FROM otel_metric_samples
+UNION ALL
+SELECT 'p' || p.series_id::text || '_' || (extract(epoch FROM p.collected_at) * 1000)::bigint::text,
+       s.org_id, s.resource_service, s.resource_host, s.agent_id, s.metric_name, s.unit,
+       s.attributes_json, p.value, p.collected_at
+FROM otel_metric_points p
+JOIN otel_metric_series s ON s.id = p.series_id;
+
+-- Daily count of OTel points dropped at ingest by the noise filter
+CREATE TABLE IF NOT EXISTS otel_ingest_drops (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  day DATE NOT NULL,
+  reason TEXT NOT NULL,
+  dropped BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, day, reason)
+);
+
 INSERT INTO setup_state (id, current_step, completed)
 VALUES ('singleton', 'org_admin', FALSE)
 ON CONFLICT (id) DO NOTHING;
@@ -378,6 +449,9 @@ CREATE TABLE IF NOT EXISTS otel_spans (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (org_id, trace_id, span_id)
 );
+
+-- Ingest-time sampling: each kept span stands for sample_weight real spans (1 = unsampled)
+ALTER TABLE otel_spans ADD COLUMN IF NOT EXISTS sample_weight REAL NOT NULL DEFAULT 1;
 
 CREATE INDEX IF NOT EXISTS otel_spans_org_start_idx
   ON otel_spans (org_id, start_at DESC);
@@ -439,6 +513,14 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_org_created ON audit_log (org_id, creat
 -- Per-rule sustain window in seconds (NULL = use the org default, see alertSustainSeconds).
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS sustain_seconds INTEGER;
 
+-- Phase 36: user-defined rules. kind 'builtin' = seeded host/log/k8s rules (unchanged); 'custom_metric'
+-- = threshold on a stored metric; 'custom_log' = bounded literal substring on log lines (metric holds 'log_pattern').
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'builtin';
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS severity TEXT;
+-- JSON array of alert_channels ids; NULL = every enabled channel.
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS channel_ids TEXT;
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS log_pattern TEXT;
+
 -- Alert channel kinds: add ntfy, pushover, telegram, pagerduty (idempotent: drop and re-add the CHECK).
 ALTER TABLE alert_channels DROP CONSTRAINT IF EXISTS alert_channels_kind_check;
 ALTER TABLE alert_channels ADD CONSTRAINT alert_channels_kind_check
@@ -451,7 +533,7 @@ CREATE TABLE IF NOT EXISTS uptime_checks (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('http', 'tcp', 'tls')),
+  kind TEXT NOT NULL CHECK (kind IN ('http', 'tcp', 'tls', 'keyword', 'dns', 'ping', 'heartbeat')),
   target TEXT NOT NULL,
   interval_seconds INTEGER NOT NULL DEFAULT 60,
   timeout_ms INTEGER NOT NULL DEFAULT 5000,
@@ -468,3 +550,202 @@ CREATE TABLE IF NOT EXISTS uptime_checks (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_uptime_checks_org ON uptime_checks (org_id);
+
+-- Phase 35: keyword, dns, ping and heartbeat checks, plus per-check opt-in to the public /status page.
+-- heartbeat_token_hash is sha256 of the push token (the plaintext is shown once at creation).
+ALTER TABLE uptime_checks DROP CONSTRAINT IF EXISTS uptime_checks_kind_check;
+ALTER TABLE uptime_checks ADD CONSTRAINT uptime_checks_kind_check
+  CHECK (kind IN ('http', 'tcp', 'tls', 'keyword', 'dns', 'ping', 'heartbeat'));
+ALTER TABLE uptime_checks ADD COLUMN IF NOT EXISTS keyword TEXT;
+ALTER TABLE uptime_checks ADD COLUMN IF NOT EXISTS dns_record_type TEXT;
+ALTER TABLE uptime_checks ADD COLUMN IF NOT EXISTS dns_expected TEXT;
+ALTER TABLE uptime_checks ADD COLUMN IF NOT EXISTS heartbeat_token_hash TEXT;
+ALTER TABLE uptime_checks ADD COLUMN IF NOT EXISTS heartbeat_last_ping_at TIMESTAMPTZ;
+ALTER TABLE uptime_checks ADD COLUMN IF NOT EXISTS status_public BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_uptime_checks_heartbeat_token ON uptime_checks (heartbeat_token_hash) WHERE heartbeat_token_hash IS NOT NULL;
+
+-- Phase 26B: rollups (13 months of trends once raw windows shrink). Additive only.
+-- rollup_state.high_water: every raw row with a timestamp before it has been rolled up.
+CREATE TABLE IF NOT EXISTS rollup_state (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  high_water TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (org_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS agent_metric_hourly (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  hour TIMESTAMPTZ NOT NULL,
+  n INTEGER NOT NULL,
+  cpu_min DOUBLE PRECISION NOT NULL,
+  cpu_avg DOUBLE PRECISION NOT NULL,
+  cpu_max DOUBLE PRECISION NOT NULL,
+  cpu_p95 DOUBLE PRECISION NOT NULL,
+  mem_min DOUBLE PRECISION NOT NULL,
+  mem_avg DOUBLE PRECISION NOT NULL,
+  mem_max DOUBLE PRECISION NOT NULL,
+  mem_p95 DOUBLE PRECISION NOT NULL,
+  load1_min DOUBLE PRECISION NOT NULL,
+  load1_avg DOUBLE PRECISION NOT NULL,
+  load1_max DOUBLE PRECISION NOT NULL,
+  load1_p95 DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (agent_id, hour)
+);
+
+CREATE INDEX IF NOT EXISTS agent_metric_hourly_org_hour_idx
+  ON agent_metric_hourly (org_id, hour);
+
+CREATE TABLE IF NOT EXISTS agent_mount_hourly (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  mount TEXT NOT NULL,
+  hour TIMESTAMPTZ NOT NULL,
+  n INTEGER NOT NULL,
+  used_pct_min DOUBLE PRECISION NOT NULL,
+  used_pct_avg DOUBLE PRECISION NOT NULL,
+  used_pct_max DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (agent_id, mount, hour)
+);
+
+CREATE INDEX IF NOT EXISTS agent_mount_hourly_org_hour_idx
+  ON agent_mount_hourly (org_id, hour);
+
+-- resource_host / resource_service are '' (not NULL) so they can sit in the primary key.
+-- attrs_key = md5(attributes_json) identifies the series; attributes_json is kept for readback.
+CREATE TABLE IF NOT EXISTS otel_metric_hourly (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  resource_host TEXT NOT NULL DEFAULT '',
+  resource_service TEXT NOT NULL DEFAULT '',
+  metric_name TEXT NOT NULL,
+  attrs_key TEXT NOT NULL,
+  hour TIMESTAMPTZ NOT NULL,
+  attributes_json TEXT NOT NULL DEFAULT '{}',
+  unit TEXT,
+  n INTEGER NOT NULL,
+  min DOUBLE PRECISION NOT NULL,
+  avg DOUBLE PRECISION NOT NULL,
+  max DOUBLE PRECISION NOT NULL,
+  sum DOUBLE PRECISION NOT NULL,
+  p95 DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (org_id, resource_host, resource_service, metric_name, attrs_key, hour)
+);
+
+CREATE INDEX IF NOT EXISTS otel_metric_hourly_org_hour_idx
+  ON otel_metric_hourly (org_id, hour);
+
+-- Entry spans only (server/consumer/root), counts weighted by sample_weight.
+CREATE TABLE IF NOT EXISTS otel_span_daily (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  service TEXT NOT NULL,
+  day DATE NOT NULL,
+  weighted_count DOUBLE PRECISION NOT NULL,
+  weighted_errors DOUBLE PRECISION NOT NULL,
+  p50_ms DOUBLE PRECISION NOT NULL,
+  p95_ms DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (org_id, service, day)
+);
+
+-- severity is '' (not NULL) when a line matched no rule.
+CREATE TABLE IF NOT EXISTS log_daily (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  day DATE NOT NULL,
+  source TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT '',
+  count BIGINT NOT NULL,
+  PRIMARY KEY (org_id, day, source, severity)
+);
+
+-- Phase 33: webhook channel kind (idempotent: drop and re-add the CHECK).
+ALTER TABLE alert_channels DROP CONSTRAINT IF EXISTS alert_channels_kind_check;
+ALTER TABLE alert_channels ADD CONSTRAINT alert_channels_kind_check
+  CHECK (kind IN ('smtp', 'slack', 'discord', 'sms', 'ntfy', 'pushover', 'telegram', 'pagerduty', 'webhook'));
+
+-- Phase 33: durable notification outbox. One row per (notification, channel). The dispatcher claims due
+-- rows with a compare-and-swap on claimed_until, retries with backoff, and dead-letters after the max
+-- attempts. Channel config is read at send time (it is encrypted in alert_channels), never copied here.
+CREATE TABLE IF NOT EXISTS notification_outbox (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  channel_id TEXT NOT NULL,
+  channel_kind TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  overrides_json TEXT NOT NULL DEFAULT '{}',
+  dedupe_key TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'dead')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  claimed_until TIMESTAMPTZ,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  sent_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_notification_outbox_due ON notification_outbox (next_attempt_at) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_notification_outbox_org ON notification_outbox (org_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_outbox_dedupe ON notification_outbox (dedupe_key) WHERE status = 'pending';
+
+-- Phase 34: admins can disable a user (kept for audit; cannot sign in, sessions revoked).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_at TIMESTAMPTZ;
+
+-- Phase 37: acknowledge, maintenance windows, escalation.
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS acked_at TIMESTAMPTZ;
+ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS acked_by TEXT;
+-- An escalation row is delayed (next_attempt_at) and cancelled by deleting it while pending (ack, recovery).
+ALTER TABLE notification_outbox ADD COLUMN IF NOT EXISTS cancel_key TEXT;
+CREATE INDEX IF NOT EXISTS idx_notification_outbox_cancel ON notification_outbox (org_id, cancel_key) WHERE status = 'pending' AND cancel_key IS NOT NULL;
+
+-- scope_host NULL means every host.
+CREATE TABLE IF NOT EXISTS maintenance_windows (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  starts_at TIMESTAMPTZ NOT NULL,
+  ends_at TIMESTAMPTZ NOT NULL,
+  scope_host TEXT,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (ends_at > starts_at)
+);
+CREATE INDEX IF NOT EXISTS idx_maintenance_windows_org ON maintenance_windows (org_id, ends_at DESC);
+
+-- Phase 38 tier 2: one narrow series table for the extra host signals (network and disk I/O
+-- rates, swap, uptime, process count, TCP, temperatures, per-container CPU and memory).
+-- One row per (agent, series key, sample). Keys look like "net_rx:eth0" or "ctr_cpu:web".
+-- Additive and idempotent: applied on an existing database by the normal startup schema run.
+CREATE TABLE IF NOT EXISTS agent_series_points (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  series TEXT NOT NULL,
+  collected_at TIMESTAMPTZ NOT NULL,
+  value DOUBLE PRECISION NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS agent_series_points_agent_series_collected_idx
+  ON agent_series_points (agent_id, series, collected_at);
+CREATE INDEX IF NOT EXISTS agent_series_points_org_collected_idx
+  ON agent_series_points (org_id, collected_at);
+
+-- Last cumulative counter per series, so the hub can turn counters into per-second rates.
+CREATE TABLE IF NOT EXISTS agent_series_counters (
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  series TEXT NOT NULL,
+  collected_at TIMESTAMPTZ NOT NULL,
+  value DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (agent_id, series)
+);
+
+CREATE TABLE IF NOT EXISTS agent_series_hourly (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  series TEXT NOT NULL,
+  hour TIMESTAMPTZ NOT NULL,
+  n INTEGER NOT NULL,
+  min DOUBLE PRECISION NOT NULL,
+  avg DOUBLE PRECISION NOT NULL,
+  max DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (agent_id, series, hour)
+);
+
+CREATE INDEX IF NOT EXISTS agent_series_hourly_org_hour_idx
+  ON agent_series_hourly (org_id, hour);

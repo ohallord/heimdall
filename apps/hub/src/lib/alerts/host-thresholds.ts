@@ -6,7 +6,7 @@ export function findHostRule(
   rules: AlertRuleRow[],
   metric: "cpu_percent" | "mem_percent" | "disk_percent",
 ): AlertRuleRow | undefined {
-  return rules.find((r) => r.metric === metric);
+  return rules.find((r) => r.metric === metric && (r.kind ?? "builtin") === "builtin");
 }
 
 export function bandForHostMetric(

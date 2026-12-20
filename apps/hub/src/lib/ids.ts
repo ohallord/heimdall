@@ -35,3 +35,8 @@ export function newAgentSecret(): string {
 export function newBootstrapToken(): string {
   return `hdb_${randomBytes(32).toString("base64url")}`;
 }
+
+/** Heartbeat push token: the URL is the credential, so it is unguessable (40 alphanumerics) and stored hashed. */
+export function newHeartbeatToken(): string {
+  return `hdb_${customAlphabet("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", 40)()}`;
+}

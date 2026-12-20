@@ -1,7 +1,19 @@
 import { redirect } from "next/navigation";
+import { ChannelsPanel } from "@/components/channels-panel";
+import { MfaPanel } from "@/components/mfa-panel";
+import { UsersPanel } from "@/components/users-panel";
 import { AgentTokensPanel } from "@/components/agent-tokens-panel";
+import { OtelFilterForm } from "@/components/otel-filter-form";
+import { OtelSpanSamplingForm } from "@/components/otel-span-sampling-form";
 import { AlertSustainForm } from "@/components/alert-sustain-form";
+import { EscalationForm } from "@/components/escalation-form";
+import { MaintenancePanel } from "@/components/maintenance-panel";
+import { getEscalationSetting } from "@/lib/alerts/escalation";
+import { listMaintenanceWindows, maintenanceWindowView } from "@/lib/alerts/maintenance";
+import { CustomRulesPanel } from "@/components/custom-rules-panel";
+import { CUSTOM_METRICS, customRuleView } from "@/lib/alerts/custom-rules";
 import { BootstrapWarning } from "@/components/bootstrap-warning";
+import { describeChannel } from "@/lib/alerts/channel-config";
 import { bootstrapStatus } from "@/lib/agents/bootstrap";
 import { can } from "@/lib/rbac/permissions";
 import { CriticalFindingsAlarmsForm } from "@/components/critical-findings-alarms-form";
@@ -16,15 +28,22 @@ import {
   getOrCreateNotificationPrefs,
   isSetupComplete,
   listAgentTokens,
+  listAlertChannels,
   listAlertRules,
+  listUsersByOrg,
+  listAgentsPersistent,
 } from "@/lib/db/store";
 import { ensureHostMetricRules } from "@/lib/metrics/ingest";
 import {
   DEFAULT_RETENTION_DAYS,
   DEFAULT_TRACES_RETENTION_DAYS,
   getMetricsRetentionDays,
+  getOtelMetricFilter,
+  getOtelSpanSampling,
   getTracesRetentionDays,
 } from "@/lib/metrics/retention";
+import { DEFAULT_OTEL_SPAN_SAMPLING } from "@/lib/otel/sampling";
+import { getDropTotals30d } from "@/lib/otel/ingest";
 import { getSecuritySyncSchedule } from "@/lib/security/schedule";
 import { getAlertSustainSeconds } from "@/lib/alerts/sustain-settings";
 import { getCriticalFindingsToAlarms } from "@/lib/security/settings";
@@ -47,8 +66,10 @@ export default async function SettingsPage() {
   }
   const allRules = session.orgId ? await listAlertRules(session.orgId) : [];
   const hostRules = allRules
-    .filter((r) =>
-      ["cpu_percent", "mem_percent", "disk_percent"].includes(r.metric),
+    .filter(
+      (r) =>
+        (r.kind ?? "builtin") === "builtin" &&
+        ["cpu_percent", "mem_percent", "disk_percent"].includes(r.metric),
     )
     .map((r) => ({
       id: r.id,
@@ -78,9 +99,39 @@ export default async function SettingsPage() {
   const alertSustainSeconds = session.orgId
     ? await getAlertSustainSeconds(session.orgId)
     : 120;
+  const otelFilterEnabled = session.orgId
+    ? (await getOtelMetricFilter(session.orgId)).enabled
+    : true;
+  const otelSampling = session.orgId
+    ? await getOtelSpanSampling(session.orgId)
+    : DEFAULT_OTEL_SPAN_SAMPLING;
+  const otelDrops = session.orgId ? await getDropTotals30d(session.orgId) : [];
   const securitySyncSchedule = session.orgId
     ? await getSecuritySyncSchedule(session.orgId)
     : null;
+  const canManageUsers = Boolean(session.role && can(session.role, "users:invite"));
+  const canManageChannels = Boolean(session.role && can(session.role, "settings:write"));
+  const canTestChannels = Boolean(session.role && can(session.role, "alerts:write"));
+  const userRows = canManageUsers && session.orgId ? await listUsersByOrg(session.orgId) : [];
+  const channelRows = session.orgId ? await listAlertChannels(session.orgId) : [];
+  const channelViews = channelRows.map((c) => {
+    let cfg: Record<string, unknown> = {};
+    try {
+      cfg = JSON.parse(c.config_json) as Record<string, unknown>;
+    } catch {
+      // unreadable config shows an empty summary
+    }
+    return { id: c.id, kind: c.kind, enabled: c.enabled, summary: describeChannel(c.kind, cfg) };
+  });
+  const escalation = session.orgId
+    ? await getEscalationSetting(session.orgId)
+    : { channelId: null, delayMinutes: 15 };
+  const maintenanceWindows = session.orgId
+    ? (await listMaintenanceWindows(session.orgId)).map(maintenanceWindowView)
+    : [];
+  const maintenanceHosts = session.orgId
+    ? [...new Set((await listAgentsPersistent(session.orgId)).map((a) => a.hostname))].sort()
+    : [];
   const canEditSchedule = Boolean(session.role && can(session.role, "settings:write"));
 
   return (
@@ -118,6 +169,24 @@ export default async function SettingsPage() {
         }))}
       />
 
+      {canManageUsers ? (
+        <UsersPanel
+          currentUserId={session.userId!}
+          users={userRows.map((u) => ({
+            id: u.id,
+            email: u.email,
+            name: u.name,
+            role: u.role,
+            mfaEnrolled: u.mfa_enrolled,
+            disabled: Boolean(u.disabled_at),
+          }))}
+        />
+      ) : null}
+
+      <ChannelsPanel channels={channelViews} canManage={canManageChannels} canTest={canTestChannels} />
+
+      {session.role === "admin" ? <MfaPanel /> : null}
+
       {canEditThresholds ? (
         <HostThresholdForm initial={hostRules} />
       ) : (
@@ -133,6 +202,43 @@ export default async function SettingsPage() {
       />
 
       <AlertSustainForm initialSeconds={alertSustainSeconds} canEdit={canEditThresholds} />
+
+      <EscalationForm
+        initialChannelId={escalation.channelId}
+        initialDelayMinutes={escalation.delayMinutes}
+        channels={channelViews.filter((c) => c.enabled).map((c) => ({ id: c.id, label: `${c.kind} ${c.summary}`.trim() }))}
+        canEdit={canEditThresholds}
+      />
+
+      <MaintenancePanel
+        initial={maintenanceWindows}
+        hosts={maintenanceHosts}
+        canWrite={Boolean(session.role && can(session.role, "alerts:write"))}
+      />
+
+      <CustomRulesPanel
+        initial={allRules
+          .filter((r) => r.kind === "custom_metric" || r.kind === "custom_log")
+          .map((r) => {
+            const v = customRuleView(r);
+            return { ...v, kind: v.kind === "log" ? ("log" as const) : ("metric" as const) };
+          })}
+        metrics={CUSTOM_METRICS}
+        channels={channelRows.map((c) => ({ id: c.id, kind: c.kind }))}
+        canWrite={Boolean(session.role && can(session.role, "alerts:write"))}
+      />
+
+      <OtelFilterForm
+        initialEnabled={otelFilterEnabled}
+        drops={otelDrops}
+        canEdit={canEditThresholds}
+      />
+
+      <OtelSpanSamplingForm
+        initial={otelSampling}
+        drops={otelDrops}
+        canEdit={canEditThresholds}
+      />
 
       <CriticalFindingsAlarmsForm
         initialEnabled={criticalFindingsToAlarms}

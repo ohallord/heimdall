@@ -30,7 +30,7 @@ const restoreSchema = z.object({
     alertChannels: z
       .array(
         z.object({
-          kind: z.enum(["smtp", "slack", "discord", "sms", "ntfy", "pushover", "telegram", "pagerduty"]),
+          kind: z.enum(["smtp", "slack", "discord", "sms", "ntfy", "pushover", "telegram", "pagerduty", "webhook"]),
           enabled: z.boolean().optional(),
           config,
         }),

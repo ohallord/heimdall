@@ -24,6 +24,9 @@ hub:
     key: session-secret
   # Container securityContext overrides (merged over the restricted defaults in _helpers.tpl).
   containerSecurityContext: {}
+  # Sets the pod sysctl net.ipv4.ping_group_range so ping uptime checks work without CAP_NET_RAW.
+  # Turn off if your cluster rejects the sysctl; ping checks then report "ping not permitted".
+  pingSysctl: true
   # Extra hub environment variables, e.g. HEIMDALL_ALLOW_PRIVATE_HOSTS, HEIMDALL_TRUST_PROXY,
   # HEIMDALL_RATE_LOGIN, HEIMDALL_LEGACY_TOKENS. See docs/deploy.md.
   extraEnv: {}

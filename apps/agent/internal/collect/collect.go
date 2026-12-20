@@ -14,6 +14,12 @@ type Options struct {
 	// HostRoot scopes mount discovery ("/" bare metal, "/host" in containers).
 	HostRoot      string
 	CPUSampleWait time.Duration
+	// ProcRoot, SysRoot and DockerSocket locate tier 2 signals. When Reader is
+	// nil they default to /proc, /sys and /var/run/docker.sock; with an injected
+	// Reader (tests) they stay disabled unless set.
+	ProcRoot     string
+	SysRoot      string
+	DockerSocket string
 }
 
 func defaultDiskUsage(path string) (total, free int64, err error) {
@@ -65,7 +71,20 @@ func Collect(opts Options) (HostSample, error) {
 		return HostSample{}, err
 	}
 
-	return HostSample{
+	procRoot, sysRoot, sock := opts.ProcRoot, opts.SysRoot, opts.DockerSocket
+	if opts.Reader == nil {
+		if procRoot == "" {
+			procRoot = "/proc"
+		}
+		if sysRoot == "" {
+			sysRoot = "/sys"
+		}
+		if sock == "" {
+			sock = "/var/run/docker.sock"
+		}
+	}
+
+	sample := HostSample{
 		CollectedAt:   time.Now().UTC(),
 		CPUPercent:    round1(cpu),
 		MemPercent:    round1(memPct),
@@ -76,7 +95,20 @@ func Collect(opts Options) (HostSample, error) {
 		Load15:        round2(load15),
 		Disks:         disks,
 		Mounts:        mounts,
-	}, nil
+	}
+	if procRoot != "" {
+		sample.Net = readNet(procRoot)
+		sample.DiskIO = readDiskIO(procRoot)
+		sample.SwapUsedBytes, sample.SwapTotalBytes = readSwap(procRoot)
+		sample.UptimeSeconds = readUptime(procRoot)
+		sample.ProcessCount = readProcessCount(procRoot)
+		sample.TCPConnections = readTCP(procRoot)
+	}
+	if sysRoot != "" {
+		sample.Temperatures = readTemperatures(sysRoot)
+	}
+	sample.Containers = readContainers(sock)
+	return sample, nil
 }
 
 func round1(v float64) float64 {

@@ -1,0 +1,7 @@
+.hm-hero { text-align: center; padding: 2rem 0 1rem; }
+.hm-hero h1 { font-size: 2.4rem; margin-bottom: .5rem; }
+.hm-hero p { max-width: 38rem; margin: 0 auto 1.2rem; font-size: 1.05rem; }
+.hm-shot { border-radius: .5rem; box-shadow: 0 4px 24px rgba(0,0,0,.25); }
+.grid > p { margin: 0; }
+.grid:not(.cards) { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 1rem; }
+.grid:not(.cards) img { border-radius: .4rem; box-shadow: 0 2px 12px rgba(0,0,0,.2); }

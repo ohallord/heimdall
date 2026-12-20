@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const requireSession = vi.fn();
 const setAlertSustainSeconds = vi.fn();
 
+vi.mock("@/lib/alerts/escalation", () => ({
+  MAX_ESCALATION_DELAY_MINUTES: 1440,
+  getEscalationSetting: async () => ({ channelId: null, delayMinutes: 15 }),
+  setEscalationSetting: async (_o: string, v: unknown) => v,
+}));
 vi.mock("@/lib/auth/session", () => ({
   requireSession: (...a: unknown[]) => requireSession(...a),
 }));
@@ -18,7 +23,12 @@ vi.mock("@/lib/metrics/retention", () => ({
   setMetricsRetentionDays: async () => 60,
   setLogsRetentionDays: async () => 60,
   setTracesRetentionDays: async () => 7,
+  getOtelMetricFilter: async () => ({ enabled: true }),
+  setOtelMetricFilter: async (_o: string, p: unknown) => ({ enabled: true, ...(p as object) }),
+  getOtelSpanSampling: async () => ({ enabled: true }),
+  setOtelSpanSampling: async (_o: string, p: unknown) => ({ enabled: true, ...(p as object) }),
 }));
+vi.mock("@/lib/otel/ingest", () => ({ getDropTotals30d: async () => [] }));
 vi.mock("@/lib/security/settings", () => ({
   getCriticalFindingsToAlarms: async () => true,
   setCriticalFindingsToAlarms: async () => true,

@@ -17,6 +17,8 @@ export function serializeAlertEvent(e: AlertEventRow) {
       ? new Date(e.dismissed_at).toISOString()
       : null,
     dismissedBy: e.dismissed_by,
+    ackedAt: e.acked_at ? new Date(e.acked_at).toISOString() : null,
+    ackedBy: e.acked_by ?? null,
     resolvedAt: e.resolved_at ? new Date(e.resolved_at).toISOString() : null,
   };
 }

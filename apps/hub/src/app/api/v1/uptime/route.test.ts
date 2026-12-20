@@ -124,3 +124,39 @@ describe("/api/v1/uptime", () => {
     expect((await DELETE(send("DELETE", undefined, ""))).status).toBe(400);
   });
 });
+
+describe("/api/v1/uptime heartbeat and status opt-in", () => {
+  it("creates a heartbeat check, returns the push path once, and a push marks it alive", async () => {
+    vi.resetAllMocks();
+    vi.resetModules();
+    process.env.HEIMDALL_DB_DRIVER = "pglite";
+    process.env.HEIMDALL_BOOTSTRAP_TOKEN = "test-token";
+    process.env.HEIMDALL_PUBLIC_URL = ORIGIN;
+    delete process.env.DATABASE_URL;
+    const { resetDbForTests } = await import("@/lib/db/client");
+    const { createOrgAndAdmin } = await import("@/lib/db/store");
+    resetDbForTests();
+    const { org } = await createOrgAndAdmin({ orgName: "H", adminName: "A", email: "h@example.com", password: "CorrectHorse1" });
+    requireSession.mockResolvedValue({ orgId: org.id, userId: "u1", email: "o@x.io", role: "operator" });
+    recordAudit.mockResolvedValue(undefined);
+
+    const { POST, PATCH, GET } = await import("./route");
+    const res = await POST(send("POST", { name: "Backup job", kind: "heartbeat", target: "", intervalSeconds: 300, statusPublic: true }));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.heartbeatPath).toMatch(/^\/api\/v1\/uptime\/heartbeat\/hdb_[A-Za-z0-9]{40}$/);
+    expect(JSON.stringify((await (await GET()).json()))).not.toContain("hdb_");
+
+    const hb = await import("./heartbeat/[token]/route");
+    const token = body.heartbeatPath.split("/").pop();
+    const miss = await hb.GET(new Request(`${ORIGIN}/x`), { params: Promise.resolve({ token: "hdb_nope" }) });
+    expect(miss.status).toBe(404);
+    const hit = await hb.POST(new Request(`${ORIGIN}/x`, { method: "POST" }), { params: Promise.resolve({ token }) });
+    expect(hit.status).toBe(200);
+    expect((await (await GET()).json()).checks[0].heartbeatLastPingAt).not.toBeNull();
+
+    const off = await PATCH(send("PATCH", { id: body.check.id, statusPublic: false }));
+    expect((await off.json()).check.statusPublic).toBe(false);
+    expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "uptime.check.update" }));
+  });
+});

@@ -14,6 +14,7 @@ import {
   upsertAlertChannel,
 } from "@/lib/db/store";
 import { ingestAgentLogs, searchLogEvents } from "./ingest";
+import { parseLogRange } from "./range";
 
 describe("log ingest + search", () => {
   beforeEach(() => {
@@ -138,5 +139,61 @@ describe("log ingest + search", () => {
       [org.id],
     );
     expect(rules.rows.map((r) => r.metric)).toEqual(["log_match:sudo_abuse"]);
+  });
+
+  describe("search time window", () => {
+    async function seed() {
+      const { org } = await createOrgAndAdmin({
+        orgName: "Window Org",
+        adminName: "Admin",
+        email: "window@example.com",
+        password: "CorrectHorse1",
+      });
+      const db = await getDb();
+      const day = 86_400_000;
+      for (const [id, daysAgo] of [
+        ["log_recent", 1],
+        ["log_old", 10],
+      ] as const) {
+        await db.query(
+          `INSERT INTO log_events (id, org_id, source, line, observed_at, matched_rules_json)
+           VALUES ($1,$2,'t','line '||$1,$3,'[{"ruleId":"x"}]')`,
+          [id, org.id, new Date(Date.now() - daysAgo * day).toISOString()],
+        );
+      }
+      return org;
+    }
+
+    it("defaults to the last 7 days", async () => {
+      const org = await seed();
+      const rows = await searchLogEvents({ orgId: org.id, matchesOnly: true });
+      expect(rows.map((r) => r.id)).toEqual(["log_recent"]);
+    });
+
+    it("an explicit since overrides the default", async () => {
+      const org = await seed();
+      const rows = await searchLogEvents({
+        orgId: org.id,
+        since: new Date(Date.now() - 30 * 86_400_000),
+      });
+      expect(rows.map((r) => r.id).sort()).toEqual(["log_old", "log_recent"]);
+    });
+
+    it("since null (all time) has no lower bound", async () => {
+      const org = await seed();
+      const rows = await searchLogEvents({ orgId: org.id, since: null, limit: 1 });
+      expect(rows).toHaveLength(1);
+      const all = await searchLogEvents({ orgId: org.id, since: null });
+      expect(all).toHaveLength(2);
+    });
+
+    it("parses the range param", () => {
+      const now = Date.parse("2026-01-10T00:00:00Z");
+      expect(parseLogRange(undefined, now)).toEqual({ range: "7d", since: new Date("2026-01-03T00:00:00Z") });
+      expect(parseLogRange("7d", now).range).toBe("7d");
+      expect(parseLogRange("all", now)).toEqual({ range: "all", since: null });
+      expect(parseLogRange("junk", now).range).toBe("7d");
+      expect(parseLogRange("2026-01-05", now)).toEqual({ range: "since", since: new Date("2026-01-05T00:00:00Z") });
+    });
   });
 });

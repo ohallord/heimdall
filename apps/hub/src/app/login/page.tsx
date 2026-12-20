@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { getPasskeyAssertion, passkeysSupported } from "@/lib/mfa/webauthn-client";
 
 type PublicProvider = { id: string; name: string };
 
@@ -11,6 +12,7 @@ function LoginInner() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(
     search.get("mfa") === "1",
   );
@@ -67,13 +69,38 @@ function LoginInner() {
       const res = await fetch("/api/v1/auth/mfa/verify", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ method: "totp", code: mfaCode }),
+        body: JSON.stringify({ method: useRecovery ? "recovery" : "totp", code: mfaCode }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "mfa failed");
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "mfa failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPasskey() {
+    setBusy(true);
+    setError(null);
+    try {
+      const post = async (url: string, body: unknown) => {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error ?? "passkey sign-in failed");
+        return data as Record<string, unknown>;
+      };
+      const options = await post("/api/v1/auth/mfa/webauthn/authenticate/options", {});
+      const assertion = await getPasskeyAssertion(options);
+      await post("/api/v1/auth/mfa/webauthn/authenticate/verify", assertion);
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "passkey sign-in failed");
     } finally {
       setBusy(false);
     }
@@ -152,32 +179,58 @@ function LoginInner() {
           ) : null}
         </>
       ) : (
-        <form onSubmit={onMfa} className="space-y-4 border border-border bg-surface p-5">
-          <p className="text-sm text-muted">
-            Open your authenticator app and enter the 6-digit code.
-          </p>
-          <label className="block text-sm">
-            <span className="mb-1 block font-mono text-xs uppercase text-muted">
-              Enter Authenticator Code
-            </span>
-            <input
-              className="w-full border border-border px-3 py-2"
-              value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value)}
-              placeholder="000000"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={busy}
-            className="bg-signal px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-          >
-            Verify
-          </button>
-        </form>
+        <div className="space-y-4 border border-border bg-surface p-5">
+          {passkeysSupported() ? (
+            <button
+              type="button"
+              onClick={() => void onPasskey()}
+              disabled={busy}
+              className="w-full border border-signal px-4 py-2 text-sm font-medium text-signal hover:bg-signal hover:text-white disabled:opacity-60"
+            >
+              Use a passkey
+            </button>
+          ) : null}
+          <form onSubmit={onMfa} className="space-y-4">
+            <p className="text-sm text-muted">
+              {useRecovery
+                ? "Enter one of your single-use recovery codes."
+                : "Open your authenticator app and enter the 6-digit code."}
+            </p>
+            <label className="block text-sm">
+              <span className="mb-1 block font-mono text-xs uppercase text-muted">
+                {useRecovery ? "Recovery code" : "Enter Authenticator Code"}
+              </span>
+              <input
+                className="w-full border border-border px-3 py-2"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder={useRecovery ? "XXXXXXXXXX" : "000000"}
+                inputMode={useRecovery ? "text" : "numeric"}
+                autoComplete="one-time-code"
+                required
+              />
+            </label>
+            <div className="flex items-center justify-between">
+              <button
+                type="submit"
+                disabled={busy}
+                className="bg-signal px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+              >
+                Verify
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUseRecovery((v) => !v);
+                  setMfaCode("");
+                }}
+                className="font-mono text-xs uppercase text-muted hover:text-foreground"
+              >
+                {useRecovery ? "Use authenticator" : "Use a recovery code"}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </main>
   );

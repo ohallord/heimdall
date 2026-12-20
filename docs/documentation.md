@@ -1,4 +1,4 @@
-# Heimdall documentation
+# Documentation
 
 Heimdall is a self-hosted monitoring hub with lightweight outbound agents. It watches hosts, containers and Kubernetes clusters, and it collects security findings, logs, OpenTelemetry metrics and traces, and network events. It all shows up in one operator console with alerting.
 
@@ -14,6 +14,7 @@ Start with the section that matches what you are doing.
 | [Features tour](user-guide/features.md) | Learn what each screen in the console does |
 | [How-to guides](user-guide/how-to.md) | Do a specific task: alerts, MFA, SSO, OTel, backups and more |
 | [Troubleshooting](user-guide/troubleshooting.md) | Fix a symptom you are seeing |
+| [Comparison](user-guide/comparison.md) | How Heimdall Monitoring compares to Prometheus + Grafana, Uptime Kuma, Beszel, Netdata and Datadog |
 
 Integration guides (detailed, per feature):
 [OpenTelemetry](otel.md) · [UniFi](unifi.md) · [Runtime threats (Falco)](runtime.md) · [Host posture (Trivy)](host-posture.md) · [Network security](network-security.md) · [Compose → Kubernetes migration](migrate-compose-to-k8s.md)
@@ -45,7 +46,7 @@ Deployment deep dive: [deploy.md](deploy.md) (every install path, request protec
 ## Operations
 
 Runbooks for specific incidents live in [`runbooks/`](runbooks/):
-[bootstrap and enrollment tokens](runbooks/bootstrap-token.md) · [uptime checks](runbooks/uptime-checks.md) · [audit log](runbooks/audit-log.md) · [security sync](runbooks/security-sync.md) · [MCP exposure](runbooks/mcp-exposure.md) · [security hardening symptoms](runbooks/security-hardening.md) · [Postgres recovery](runbooks/postgres-recovery.md) · [Helm upgrade with new values](runbooks/helm-upgrade-new-values.md)
+[bootstrap and enrollment tokens](runbooks/bootstrap-token.md) · [uptime checks](runbooks/uptime-checks.md) · [custom alert rules](runbooks/custom-alert-rules.md) · [audit log](runbooks/audit-log.md) · [security sync](runbooks/security-sync.md) · [MCP exposure](runbooks/mcp-exposure.md) · [security hardening symptoms](runbooks/security-hardening.md) · [Postgres recovery](runbooks/postgres-recovery.md) · [Helm upgrade with new values](runbooks/helm-upgrade-new-values.md)
 
 ## Contributing
 

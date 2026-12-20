@@ -76,6 +76,38 @@ Rate limits are per hub process and held in memory. Format: `max/windowSeconds`.
 | `HEIMDALL_DATA_DIR` | `./data` | PGlite data and the auto-generated dev secret key |
 | `HEIMDALL_DIST_DIR` | `./dist` (`/app/dist` in the image) | Agent binaries and installers served at `/downloads` and `/install.sh` |
 | `HEIMDALL_DISABLE_PURGE_JOB` | unset | `1` disables the 6-hourly retention purge |
+| `HEIMDALL_DISABLE_ROLLUP_JOB` | unset | `1` disables the hourly rollup job (and the rule that raw rows are only purged once rolled up). Disk forecasts then fall back to raw samples |
+| `HEIMDALL_OTEL_NARROW_WRITE` | on | `0` sends new OTel metric points to the legacy `otel_metric_samples` table instead of the narrow series and day-partitioned points tables. Rollback switch only; readers always see both |
+| `HEIMDALL_HOST_SAMPLE_JSON` | off | `1` keeps writing `disks_json` and `mounts_json` into every `agent_metric_samples` row (and no `agent_mount_points`). Default stores `'[]'` there and the per-mount percents in `agent_mount_points`; the full JSON stays in `agent_metric_latest`. Rollback switch only |
+| `HEIMDALL_ROLLUP_CHUNK_HOURS` | `24` | Raw hours rolled up per org, per kind, per run (1 to 336). Raise it to backfill faster; each run holds no long lock |
+
+### OTel metric noise filter (org setting)
+
+Not an environment variable. It is stored in the org settings (`otelMetricFilter`) and set in **Settings** or through `PATCH /api/v1/org/settings`.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Master switch. `false` stores every point again |
+| `denyInterfacePrefixes` | `veth`, `lxc`, `cali` | `system.network.*` points whose `device` starts with one of these are dropped |
+| `denyInterfaces` | `lo` | Exact `device` names to drop |
+| `denyFsTypes` | `squashfs`, `overlay`, `tmpfs`, `devtmpfs`, `proc`, `sysfs`, `cgroup`, `cgroup2`, `nsfs` | `system.filesystem.*` points with this `type` are dropped |
+| `denyMountPrefixes` | `/snap/`, `/var/snap/`, `/var/lib/kubelet/`, `/var/lib/containerd/`, `/run/`, `/sys/`, `/proc/`, `/dev/` | `system.filesystem.*` points whose `mountpoint` starts with one of these are dropped |
+
+Each list holds at most 50 entries of at most 100 characters. Bridges (`docker0`, `cni0`, `br-*`, `flannel.1`) and real NICs are kept. Host CPU and memory mirroring is unaffected. Dropped counts per day are in `otel_ingest_drops` and shown in Settings.
+
+### OTel span sampling (org setting)
+
+Stored in the org settings (`otelSpanSampling`) and set in **Settings** or through `PATCH /api/v1/org/settings`. Decisions are made per span in this order: errors are kept, spans at or above `slowMs` are kept, the hub's own SQL spans are dropped, then healthy spans are kept or dropped by a deterministic hash of the trace id.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Master switch. `false` stores every span with weight 1 |
+| `okRate` | `0.1` | Share of healthy, fast traces kept (0.01 to 1). Kept spans store `sample_weight = 1 / okRate` |
+| `slowMs` | `1000` | Spans at least this long are always kept (100 to 60000) |
+| `dropSelfSql` | `true` | Drop spans from `selfServices` whose name starts with SELECT, INSERT, UPDATE, DELETE, BEGIN, COMMIT or ROLLBACK (unless error or slow) |
+| `selfServices` | `heimdall` | Service names treated as the hub itself (at most 20) |
+
+Hashing the trace id keeps whole traces together across batches and services. Service and operation RED stats (count, rate, error %, p50, p95) are weight-corrected, so they stay unbiased. Trace lists and waterfalls show only the stored spans. Dropped counts per day are in `otel_ingest_drops` (`span_self_sql`, `span_sampled`) and shown in Settings.
 
 ## Agent
 

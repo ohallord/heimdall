@@ -187,6 +187,18 @@ export function AlarmsDashboard({
     });
   }
 
+  function acknowledge() {
+    if (!selected) return;
+    startTransition(async () => {
+      try {
+        await act(`/api/v1/alerts/${selected.id}/ack`);
+        router.refresh();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "acknowledge failed");
+      }
+    });
+  }
+
   function unmute() {
     if (!selected) return;
     startTransition(async () => {
@@ -523,6 +535,20 @@ export function AlarmsDashboard({
                     Actions {pending ? "· working…" : ""}
                   </p>
                   <div className="flex flex-wrap gap-2">
+                    {selected.ackedAt ? (
+                      <span className="border border-ok/40 bg-ok/10 px-2 py-1 font-mono text-xs text-ok">
+                        Acknowledged {new Date(selected.ackedAt).toISOString()}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => acknowledge()}
+                        className="border border-ok/40 bg-ok/10 px-2 py-1 font-mono text-xs text-ok"
+                      >
+                        Acknowledge
+                      </button>
+                    )}
                     {MUTE_PRESETS_MINUTES.map((m) => (
                       <button
                         key={m}

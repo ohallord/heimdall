@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import nodemailer from "nodemailer";
 import { assertPublicUrl, BlockedHostError, guardedFetch } from "@/lib/http-guard/safe-fetch";
 import {
@@ -29,11 +29,19 @@ export type ChannelSendResult = {
   ok: boolean;
   channel: string;
   detail?: string;
+  /** False when retrying cannot help (blocked host, 4xx other than 408/429). Absent means retry. */
+  retryable?: boolean;
+};
+
+/** Per-attempt context from the outbox dispatcher. */
+export type SendContext = {
+  /** Stable per outbox row; receivers can dedupe on it if a send is repeated after a crash. */
+  deliveryId?: string;
 };
 
 export interface AlertChannel {
   kind: string;
-  send(payload: AlertPayload): Promise<ChannelSendResult>;
+  send(payload: AlertPayload, ctx?: SendContext): Promise<ChannelSendResult>;
 }
 
 export type SmtpConfig = {
@@ -124,7 +132,7 @@ async function guardSend(kind: string, run: () => Promise<ChannelSendResult>): P
     return await run();
   } catch (err) {
     if (err instanceof BlockedHostError) {
-      return { ok: false, channel: kind, detail: err.message };
+      return { ok: false, channel: kind, detail: err.message, retryable: false };
     }
     throw err;
   }
@@ -150,6 +158,56 @@ export class SlackChannel implements AlertChannel {
         channel: this.kind,
         detail: `status ${res.status}`,
       };
+    }
+    return { ok: true, channel: this.kind };
+  }
+}
+
+export type GenericWebhookConfig = {
+  url: string;
+  /** Optional shared secret. When set, requests carry an HMAC-SHA256 signature header. */
+  secret?: string;
+};
+
+/** Signature over `${timestamp}.${body}`, formatted `sha256=<hex>`. */
+export function signWebhookBody(secret: string, timestamp: string, body: string): string {
+  return `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
+}
+
+/** Generic JSON webhook: Heimdall's own payload, optional HMAC signature, SSRF-guarded like the others. */
+export class WebhookChannel implements AlertChannel {
+  kind = "webhook";
+  constructor(private readonly config: GenericWebhookConfig) {}
+
+  send(payload: AlertPayload, ctx?: SendContext): Promise<ChannelSendResult> {
+    return guardSend(this.kind, () => this.sendUnsafe(payload, ctx));
+  }
+
+  private async sendUnsafe(payload: AlertPayload, ctx?: SendContext): Promise<ChannelSendResult> {
+    const body = JSON.stringify({
+      version: 1,
+      kind: payload.kind ?? "alert",
+      severity: payload.severity ?? "warning",
+      subject: payload.subject,
+      message: payload.message,
+      fields: payload.fields ?? [],
+      deepLink: payload.deepLink ?? null,
+      hostname: payload.hostname ?? null,
+      dedupKey: payload.dedupKey ?? null,
+    });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      "x-heimdall-timestamp": timestamp,
+    };
+    if (ctx?.deliveryId) headers["x-heimdall-delivery"] = ctx.deliveryId;
+    const secret = this.config.secret?.trim();
+    if (secret) headers["x-heimdall-signature"] = signWebhookBody(secret, timestamp, body);
+    const res = await fetchWithTimeout(this.config.url, { method: "POST", headers, body });
+    if (!res.ok) {
+      // 4xx will not fix itself (except timeouts and rate limits); 5xx and network errors do.
+      const retryable = res.status >= 500 || res.status === 408 || res.status === 429;
+      return { ok: false, channel: this.kind, detail: `status ${res.status}`, ...(retryable ? {} : { retryable: false }) };
     }
     return { ok: true, channel: this.kind };
   }
@@ -265,6 +323,9 @@ export function validateChannelConfig(kind: string, config: Record<string, unkno
       return null;
     case "pagerduty":
       if (!str(config.routingKey)) return "pagerduty routingKey is required";
+      return null;
+    case "webhook":
+      if (!/^https?:\/\//i.test(str(config.url))) return "webhook url must start with http:// or https://";
       return null;
     default:
       return null;
@@ -484,6 +545,8 @@ export function createChannel(
       return new SlackChannel(config as WebhookConfig);
     case "discord":
       return new DiscordChannel(config as WebhookConfig);
+    case "webhook":
+      return new WebhookChannel(config as GenericWebhookConfig);
     case "sms":
       return new SmsChannel(config as SmsConfig);
     case "ntfy":

@@ -53,7 +53,7 @@ async function postHandler(request: Request) {
     body.data.password,
     user ? user.password_hash : await getDummyHash(),
   );
-  if (!user || !passwordOk) {
+  if (!user || !passwordOk || user.disabled_at) {
     return NextResponse.json({ error: "invalid email or password" }, { status: 401 });
   }
 
