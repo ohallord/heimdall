@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -169,11 +170,19 @@ func guessDevType(name string) string {
 }
 
 // collectSmartDevice runs smartctl for one device and parses the result.
-// Returns (device, false) on any error so callers skip the device.
+// smartctl's exit code is a bitmask: bits 0-1 indicate CLI/open errors, while
+// bits 2-7 indicate SMART status warnings or failures even when valid JSON is
+// printed. Accept output whenever bits 0-1 are clear and stdout is non-empty.
 func collectSmartDevice(run SmartCommandRunner, name, devType string) (SmartDevice, bool) {
-	out, err := run(smartctlBin, "-j", "-d", devType, name)
-	if err != nil || len(out) == 0 {
+	out, err := run(smartctlBin, "-a", "-j", "-d", devType, name)
+	if len(out) == 0 {
 		return SmartDevice{}, false
+	}
+	if err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || (exitErr.ExitCode()&0x03) != 0 {
+			return SmartDevice{}, false
+		}
 	}
 	return parseSmartDevice(name, out)
 }
