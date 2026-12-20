@@ -174,7 +174,16 @@ func guessDevType(name string) string {
 // bits 2-7 indicate SMART status warnings or failures even when valid JSON is
 // printed. Accept output whenever bits 0-1 are clear and stdout is non-empty.
 func collectSmartDevice(run SmartCommandRunner, name, devType string) (SmartDevice, bool) {
-	out, err := run(smartctlBin, "-a", "-j", "-d", devType, name)
+	// smartctl --scan reports SATA drives as type "scsi", which strips ATA
+	// SMART attributes if passed via -d scsi. Omit -d for scsi/auto so smartctl
+	// auto-detects SAT/ATA/NVMe.
+	var args []string
+	if devType == "" || devType == "auto" || devType == "scsi" {
+		args = []string{"-a", "-j", name}
+	} else {
+		args = []string{"-a", "-j", "-d", devType, name}
+	}
+	out, err := run(smartctlBin, args...)
 	if len(out) == 0 {
 		return SmartDevice{}, false
 	}
