@@ -3,14 +3,18 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { registerAgent } from "@/lib/agents";
 import { getDb, resetDbForTests } from "@/lib/db/client";
-import { createOrgAndAdmin, insertAlertEvent } from "@/lib/db/store";
+import { createOrgAndAdmin, insertAlertEvent, registerAgentPersistent } from "@/lib/db/store";
 import { newId } from "@/lib/ids";
 import { ingestAgentMetrics } from "@/lib/metrics/ingest";
+import { ingestAgentLogs } from "@/lib/logs/ingest";
+import { mkOrgAgent, addAgentSample } from "@/lib/rollups/test-helpers";
+import { createUptimeCheck } from "@/lib/uptime/store";
 import type { ContainerMetric, K8sPodMetric } from "@/lib/db/types";
 import { POST } from "@/app/mcp/route";
 import { wwwAuthenticate } from "./oauth";
 import { authorizeMcpRequest } from "./auth";
 import { createHeimdallMcpServer, HEIMDALL_MCP_TOOLS } from "./server";
+import type { McpScope } from "./scopes";
 
 const SENSITIVE_KEY = /token|secret|authorization/i;
 
@@ -28,8 +32,11 @@ function collectKeys(value: unknown, found: string[] = []): string[] {
   return found;
 }
 
-async function withClient<T>(fn: (client: Client) => Promise<T>): Promise<T> {
-  const server = createHeimdallMcpServer();
+async function withClient<T>(
+  fn: (client: Client) => Promise<T>,
+  scopes?: McpScope[] | null,
+): Promise<T> {
+  const server = createHeimdallMcpServer(scopes);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "heimdall-test", version: "0.0.0" });
   await server.connect(serverTransport);
@@ -65,12 +72,29 @@ describe("heimdall mcp", () => {
     resetDbForTests();
   });
 
-  it("registers exactly the five read-only tools", async () => {
+  it("registers exactly the ten read-only tools (unscoped)", async () => {
     const names = await withClient(async (client) => {
       const listed = await client.listTools();
       return listed.tools.map((tool) => tool.name);
     });
     expect(names).toEqual([...HEIMDALL_MCP_TOOLS]);
+    expect(names).toHaveLength(10);
+  });
+
+  it("scoped server (logs only) lists exactly heimdall_logs", async () => {
+    const names = await withClient(async (client) => {
+      const listed = await client.listTools();
+      return listed.tools.map((tool) => tool.name);
+    }, ["logs"]);
+    expect(names).toEqual(["heimdall_logs"]);
+  });
+
+  it("scoped server (fleet only) lists exactly the 3 fleet tools", async () => {
+    const names = await withClient(async (client) => {
+      const listed = await client.listTools();
+      return listed.tools.map((tool) => tool.name);
+    }, ["fleet"]);
+    expect(names).toEqual(["heimdall_status", "heimdall_agents", "heimdall_agent"]);
   });
 
   it("agent tool result has no token, secret, or authorization field", async () => {
@@ -290,6 +314,221 @@ describe("heimdall mcp", () => {
     const pinned = await alertPayload({ rule: "K8s" });
     expect(pinned.open).toBe(1);
     expect(pinned.alerts[0]?.host).toBe("compose-agent-01");
+  });
+
+  // ---------------------------------------------------------------------------
+  // Phase 42: new tool tests
+  // ---------------------------------------------------------------------------
+
+  it("heimdall_logs: returns redacted lines; q and hostname filters work", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("ok", { status: 200 })));
+    await createOrgAndAdmin({
+      orgName: "LogOrg",
+      adminName: "Admin",
+      email: "logs42@example.com",
+      password: "CorrectHorse1",
+    });
+    const reg = await registerAgentPersistent({
+      token: "test-token",
+      hostname: "log-host-01",
+      version: "0.5.0",
+    });
+    expect(reg.ok).toBe(true);
+    if (!reg.ok) return;
+
+    await ingestAgentLogs({
+      agentId: reg.agent.id,
+      lines: [
+        { source: "/var/log/auth.log", line: "Failed password for root from 10.0.0.1 port 22 ssh2" },
+        { source: "/var/log/syslog", line: `Normal message with secret hdt_abcdef1234567890abcdef1234567890ab` },
+      ],
+    });
+
+    // All events (no filter)
+    const all = await withClient((client) =>
+      client.callTool({ name: "heimdall_logs", arguments: {} }),
+    );
+    const allResult = JSON.parse(
+      (all.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok: boolean; events: Array<{ host: string; line: string }> };
+    expect(allResult.ok).toBe(true);
+    expect(allResult.events.length).toBeGreaterThanOrEqual(2);
+
+    // Secret token must be redacted
+    const lines = allResult.events.map((e) => e.line);
+    expect(lines.some((l) => l.includes("abcdef1234567890"))).toBe(false);
+    expect(lines.some((l) => l.includes("[REDACTED]"))).toBe(true);
+
+    // q filter
+    const qResult = await withClient((client) =>
+      client.callTool({ name: "heimdall_logs", arguments: { q: "Failed password" } }),
+    );
+    const qParsed = JSON.parse(
+      (qResult.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok: boolean; events: Array<{ host: string; line: string }> };
+    expect(qParsed.ok).toBe(true);
+    expect(qParsed.events.length).toBeGreaterThanOrEqual(1);
+    expect(qParsed.events[0]?.line).toContain("Failed password");
+
+    // hostname filter: existing host
+    const hostResult = await withClient((client) =>
+      client.callTool({ name: "heimdall_logs", arguments: { hostname: "log-host-01" } }),
+    );
+    const hostParsed = JSON.parse(
+      (hostResult.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok: boolean; events: Array<{ host: string }> };
+    expect(hostParsed.ok).toBe(true);
+    expect(hostParsed.events.every((e) => e.host === "log-host-01")).toBe(true);
+
+    // hostname filter: unknown host → toolError
+    const noHost = await withClient((client) =>
+      client.callTool({ name: "heimdall_logs", arguments: { hostname: "nonexistent-host" } }),
+    );
+    const noHostParsed = JSON.parse(
+      (noHost.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok?: boolean; error?: string };
+    expect(noHostParsed.ok).toBe(false);
+
+    vi.unstubAllGlobals();
+  });
+
+  it("heimdall_metric_history: returns ≤200 points for cpu; unknown agent → error", async () => {
+    const { orgId, agentId } = await mkOrgAgent("mh1");
+    const now = Date.now();
+    // Seed ~24h of samples (one per 10 min = 144 samples)
+    for (let i = 0; i < 144; i++) {
+      await addAgentSample(orgId, agentId, new Date(now - i * 600_000), { cpu: 20 + (i % 30) });
+    }
+
+    const result = await withClient((client) =>
+      client.callTool({ name: "heimdall_metric_history", arguments: { hostname: `host-mh1`, range: "24h" } }),
+    );
+    const parsed = JSON.parse(
+      (result.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok: boolean; metric: string; points: Array<{ t: string; v: number }> };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.metric).toBe("cpu");
+    expect(parsed.points.length).toBeGreaterThan(0);
+    expect(parsed.points.length).toBeLessThanOrEqual(200);
+
+    // Unknown agent
+    const bad = await withClient((client) =>
+      client.callTool({ name: "heimdall_metric_history", arguments: { hostname: "unknown-agent-xyz" } }),
+    );
+    const badParsed = JSON.parse(
+      (bad.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok?: boolean; error?: string };
+    expect(badParsed.ok).toBe(false);
+  });
+
+  it("heimdall_uptime: heartbeat check output has no token or heartbeatPath", async () => {
+    const { org } = await createOrgAndAdmin({
+      orgName: "UptimeOrg",
+      adminName: "Admin",
+      email: "uptime42@example.com",
+      password: "CorrectHorse1",
+    });
+    await createUptimeCheck(org.id, {
+      name: "My heartbeat",
+      kind: "heartbeat",
+      target: "",
+    });
+    await createUptimeCheck(org.id, {
+      name: "My http",
+      kind: "http",
+      target: "https://example.com",
+    });
+
+    const result = await withClient((client) =>
+      client.callTool({ name: "heimdall_uptime", arguments: {} }),
+    );
+    const text =
+      (result.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "";
+    const parsed = JSON.parse(text) as {
+      ok: boolean;
+      summary: { total: number; up: number; down: number; disabled: number };
+      checks: Array<{ name: string; kind: string; target: string }>;
+    };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.summary.total).toBe(2);
+
+    // No token-looking strings anywhere in the output
+    expect(text).not.toMatch(/hdb_[A-Za-z0-9]{40}/);
+    // heartbeat check target is empty
+    const hb = parsed.checks.find((c) => c.kind === "heartbeat");
+    expect(hb).toBeDefined();
+    expect(hb?.target).toBe("");
+  });
+
+  it("heimdall_forecast: returns ok:true with mounts array (empty-DB case)", async () => {
+    // With no samples, forecastDisk returns []; tool still returns ok:true.
+    await createOrgAndAdmin({
+      orgName: "ForecastOrg",
+      adminName: "Admin",
+      email: "forecast42@example.com",
+      password: "CorrectHorse1",
+    });
+    const result = await withClient((client) =>
+      client.callTool({ name: "heimdall_forecast", arguments: {} }),
+    );
+    const parsed = JSON.parse(
+      (result.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok: boolean; mounts: unknown[] };
+    expect(parsed.ok).toBe(true);
+    expect(Array.isArray(parsed.mounts)).toBe(true);
+  });
+
+  it("heimdall_traces: empty DB → traces:[]; unknown traceId → error (no throw)", async () => {
+    await createOrgAndAdmin({
+      orgName: "TracesOrg",
+      adminName: "Admin",
+      email: "traces42@example.com",
+      password: "CorrectHorse1",
+    });
+
+    // Empty DB → traces:[]
+    const listResult = await withClient((client) =>
+      client.callTool({ name: "heimdall_traces", arguments: {} }),
+    );
+    const listParsed = JSON.parse(
+      (listResult.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok: boolean; traces: unknown[] };
+    expect(listParsed.ok).toBe(true);
+    expect(listParsed.traces).toEqual([]);
+
+    // Unknown traceId → error result, not throw
+    const errResult = await withClient((client) =>
+      client.callTool({ name: "heimdall_traces", arguments: { traceId: "aabbccddeeff00112233445566778899" } }),
+    );
+    const errParsed = JSON.parse(
+      (errResult.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok?: boolean; error?: string };
+    expect(errParsed.ok).toBe(false);
+    expect(errParsed.error).toContain("trace not found");
+  });
+
+  it("HEIMDALL_MCP_TOKEN_SCOPES=logs,metrics: bearer auth gives scopes [logs, metrics]", () => {
+    process.env.HEIMDALL_MCP_TOKEN = "my-static-token";
+    process.env.HEIMDALL_MCP_TOKEN_SCOPES = "logs,metrics";
+    const result = authorizeMcpRequest(
+      new Request("http://127.0.0.1/mcp", {
+        headers: { authorization: "Bearer my-static-token" },
+      }),
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.scopes).toEqual(["logs", "metrics"]);
+    }
+    delete process.env.HEIMDALL_MCP_TOKEN_SCOPES;
+  });
+
+  it("localhost (no token) auth gives null scopes (all tools)", () => {
+    delete process.env.HEIMDALL_MCP_TOKEN;
+    const result = authorizeMcpRequest(new Request("http://localhost/mcp"));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.scopes).toBeNull();
+    }
   });
 });
 

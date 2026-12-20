@@ -1,9 +1,12 @@
 import { safeEqual } from "@/lib/http-guard/compare";
-import { accessTokenOk, wwwAuthenticate } from "@/lib/mcp/oauth";
+import { accessTokenOk, accessTokenScopes, wwwAuthenticate } from "@/lib/mcp/oauth";
+import { type McpScope, parseScopes } from "@/lib/mcp/scopes";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
-export type McpAuthResult = { ok: true } | { ok: false; response: Response };
+export type McpAuthResult =
+  | { ok: true; scopes: McpScope[] | null }
+  | { ok: false; response: Response };
 
 /** Hostname from a Host header or an allowlist entry (`localhost:43123`, `[::1]:43123`). */
 export function hostnameFromHost(value: string): string {
@@ -56,10 +59,10 @@ function allowedHosts(env: NodeJS.ProcessEnv): Set<string> | null {
 /**
  * Bearer check for `/mcp`. Dashboard session cookies are ignored.
  *
- * - Token unset: only localhost / 127.0.0.1 / ::1.
- * - Token set: constant-time bearer compare. When `HEIMDALL_MCP_ALLOWED_HOSTS`
- *   is non-empty it is a Host allowlist (plus localhost). An empty allowlist
- *   accepts any Host; the bearer is the guard.
+ * - Token unset: only localhost / 127.0.0.1 / ::1.  `scopes` is null (all).
+ * - Token set (static bearer match): `scopes` from `HEIMDALL_MCP_TOKEN_SCOPES`.
+ * - Token set (OAuth access token): `scopes` from the token's `scp` claim.
+ * - `HEIMDALL_MCP_ALLOWED_HOSTS` is a Host allowlist when non-empty.
  */
 export function authorizeMcpRequest(
   request: Request,
@@ -70,18 +73,20 @@ export function authorizeMcpRequest(
 
   if (!expected) {
     if (!isLocalHost(hostname)) return { ok: false, response: unauthorized(request) };
-    return { ok: true };
+    return { ok: true, scopes: null };
   }
 
   const allow = allowedHosts(env);
   if (allow && !allow.has(hostname)) return { ok: false, response: unauthorized(request) };
 
   const presented = presentedBearer(request);
-  if (presented && accessTokenOk(presented)) return { ok: true };
+  if (presented && accessTokenOk(presented)) {
+    return { ok: true, scopes: accessTokenScopes(presented) };
+  }
   if (!presented || !safeEqual(presented, expected)) {
     return { ok: false, response: unauthorized(request) };
   }
-  return { ok: true };
+  return { ok: true, scopes: parseScopes(env.HEIMDALL_MCP_TOKEN_SCOPES) };
 }
 
 export function unauthorized(request: Request): Response {

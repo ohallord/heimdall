@@ -1,12 +1,27 @@
 # Runbook: expose the read-only MCP endpoint
 
-The hub serves a read-only MCP endpoint at `/mcp` (streamable HTTP, one JSON-RPC call per POST). It reports fleet state for `HEIMDALL_ORG_ID` when that org exists, otherwise the org that has an admin, otherwise the oldest org. It cannot mute, dismiss, enroll, or change anything. Dashboard session cookies do not authorize it. `heimdall_alerts` returns open counts by rule and accepts `rule`, `host`, and `offset` so a flood of one rule does not hide the rest.
+The hub serves a read-only MCP endpoint at `/mcp` (streamable HTTP, one JSON-RPC call per POST). It reports fleet state for `HEIMDALL_ORG_ID` when that org exists, otherwise the org that has an admin, otherwise the oldest org. It cannot mute, dismiss, enroll, or change anything. Dashboard session cookies do not authorize it.
+
+## Available tools (Phase 42 — 10 tools)
+
+| Tool | Scope group | What it returns |
+|------|-------------|----------------|
+| `heimdall_status` | `fleet` | Hub health, setup state, agent counts, open alert count |
+| `heimdall_agents` | `fleet` | Agent list (id, hostname, version, lastSeenAt, online) |
+| `heimdall_agent` | `fleet` | One agent's latest metrics, containers, and k8s snapshot |
+| `heimdall_alerts` | `alerts` | Open alert counts by rule + event page (rule/host/offset filters) |
+| `heimdall_findings` | `alerts` | Security finding counts + short list |
+| `heimdall_logs` | `logs` | Log event search: q, hostname, agentId, ruleId, matchesOnly, range, limit. Lines are secret-redacted. |
+| `heimdall_metric_history` | `metrics` | CPU/memory/disk or named-series history (≤200 points). Args: id/hostname, metric, series, mount, range (1h/6h/24h/7d/30d). |
+| `heimdall_uptime` | `uptime` | Uptime check summary + status list. Heartbeat tokens/paths stripped. |
+| `heimdall_forecast` | `forecast` | Disk-fill forecast per mount (soonest 95% first). Args: days (7–90). |
+| `heimdall_traces` | `traces` | Recent trace listing or single-trace span summary (traceId). Attrs redacted. |
 
 The LAN keeps using the hub URL for the dashboard, agents, and `/api/v1`. This runbook publishes `/mcp` plus the OAuth routes Grok uses (`/oauth/` and `/.well-known/oauth-`). Tool results leave the homelab and are sent to the model connected to that endpoint. Grok does not send the static bearer. It opens `/oauth/authorize` in the browser. Sign in with the hub email, password, and authenticator code when MFA is enrolled.
 
 The owner runs `scripts/expose-mcp.py`. CI must not.
 
-## Token
+## Token and scopes
 
 Generate a token and set it on the hub. Do not commit it.
 
@@ -16,6 +31,25 @@ openssl rand -hex 32
 
 - Helm: `hub.env.HEIMDALL_MCP_TOKEN` (stored in the chart Secret as `mcp-token`, empty by default so an upgrade does not invent one) or `hub.mcp.existingSecret`. Also set `hub.env.HEIMDALL_MCP_ALLOWED_HOSTS`. Helm `--set-string` splits on commas, so put the allowlist in a values file or escape the commas (`hub.lan\,mcp.example.com`).
 - Compose / `.env`: `HEIMDALL_MCP_TOKEN` and `HEIMDALL_MCP_ALLOWED_HOSTS`.
+
+### Restricting a token to specific tool groups (Phase 42)
+
+Set `HEIMDALL_MCP_TOKEN_SCOPES` to a comma-separated list of scope group names. Empty (default) = all 10 tools.
+
+```bash
+# Static bearer restricted to logs and metrics only
+HEIMDALL_MCP_TOKEN_SCOPES=logs,metrics
+```
+
+Scope groups: `fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `traces`.
+
+**OAuth tokens** carry scopes via the `scope` authorization request parameter:
+- `scope=mcp` → all tools (same as unscoped)
+- `scope=mcp:logs` → only `heimdall_logs`
+- `scope=mcp:logs mcp:metrics` → logs and metric-history tools only
+- Bare group name also works: `scope=logs`
+
+The hub advertises these in `/oauth/.well-known/oauth-protected-resource` and the authorization server metadata.
 
 If `HEIMDALL_MCP_TOKEN` is unset, only `localhost`, `127.0.0.1`, and `::1` can call `/mcp`. Any other Host is `401` with `WWW-Authenticate: Bearer realm="heimdall"`.
 

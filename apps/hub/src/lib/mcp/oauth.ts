@@ -7,6 +7,7 @@ import {
 } from "@/lib/db/store";
 import { totpStep } from "@/lib/mfa/totp";
 import { clientIp, limit, presetFor } from "@/lib/http-guard/rate-limit";
+import { type McpScope, scopesFromOAuthScopeParam } from "@/lib/mcp/scopes";
 
 /** Access-token prefix. Static HEIMDALL_MCP_TOKEN values are not this shape. */
 export const ACCESS_PREFIX = "hmo.";
@@ -99,6 +100,19 @@ export function accessTokenOk(token: string): boolean {
   return Boolean(payload && fresh(payload, "access"));
 }
 
+/**
+ * Extract scopes from a valid OAuth access token.
+ * Returns null when the token is invalid, expired, or carries no `scp` claim
+ * (back-compat with tokens issued before Phase 42).
+ */
+export function accessTokenScopes(token: string): McpScope[] | null {
+  const payload = open(token);
+  if (!payload || !fresh(payload, "access")) return null;
+  if (!Array.isArray(payload.scp) || payload.scp.length === 0) return null;
+  // Filter to known McpScope values via scopesFromOAuthScopeParam
+  return scopesFromOAuthScopeParam((payload.scp as string[]).join(","));
+}
+
 export function redirectAllowed(uri: string): boolean {
   if (!uri || /[\\@#\s]/.test(uri)) return false;
   let parsed: URL;
@@ -178,7 +192,16 @@ export function protectedResource(request: Request): Response {
   return Response.json({
     resource: `${base}/mcp`,
     authorization_servers: [base],
-    scopes_supported: ["mcp"],
+    scopes_supported: [
+      "mcp",
+      "mcp:fleet",
+      "mcp:alerts",
+      "mcp:logs",
+      "mcp:metrics",
+      "mcp:uptime",
+      "mcp:forecast",
+      "mcp:traces",
+    ],
   });
 }
 
@@ -280,6 +303,7 @@ export async function oauthAuthorize(request: Request): Promise<Response> {
     code_challenge: field("code_challenge"),
     code_challenge_method: field("code_challenge_method"),
     state: field("state"),
+    scope: field("scope"),
   };
   if (
     fields.code_challenge_method !== "S256" ||
@@ -316,6 +340,7 @@ export async function oauthAuthorize(request: Request): Promise<Response> {
   }
 
   const exp = Math.floor(Date.now() / 1000) + CODE_SECONDS;
+  const requestedScopes = scopesFromOAuthScopeParam(fields.scope);
   const code = sign({
     k: "code",
     cid: fields.client_id,
@@ -323,6 +348,7 @@ export async function oauthAuthorize(request: Request): Promise<Response> {
     ch: fields.code_challenge,
     jti: randomBytes(16).toString("hex"),
     exp,
+    ...(requestedScopes ? { scp: requestedScopes } : {}),
   });
   if (!code) return page("Authorize", "<p>HEIMDALL_SESSION_SECRET is unset.</p>", 500);
   const target = new URL(fields.redirect_uri);
@@ -331,14 +357,16 @@ export async function oauthAuthorize(request: Request): Promise<Response> {
   return Response.redirect(target, 303);
 }
 
-function issued(clientId: string): Record<string, string | number> | null {
+function issued(clientId: string, scopes?: McpScope[] | null): Record<string, string | number> | null {
   const exp = Math.floor(Date.now() / 1000);
-  const access = sign({ k: "access", cid: clientId, exp: exp + ACCESS_SECONDS });
+  const scopeExtra = scopes ? { scp: scopes } : {};
+  const access = sign({ k: "access", cid: clientId, exp: exp + ACCESS_SECONDS, ...scopeExtra });
   const refresh = sign({
     k: "refresh",
     cid: clientId,
     jti: randomBytes(16).toString("hex"),
     exp: exp + REFRESH_SECONDS,
+    ...scopeExtra,
   });
   if (!access || !refresh) return null;
   return {
@@ -368,7 +396,8 @@ export async function oauthToken(request: Request): Promise<Response> {
     ) {
       return Response.json({ error: "invalid_grant" }, { status: 400 });
     }
-    const tokens = issued(clientId);
+    const codeScp = Array.isArray(payload.scp) ? (payload.scp as McpScope[]) : null;
+    const tokens = issued(clientId, codeScp);
     return tokens
       ? Response.json(tokens)
       : Response.json({ error: "server_error" }, { status: 500 });
@@ -384,7 +413,8 @@ export async function oauthToken(request: Request): Promise<Response> {
     ) {
       return Response.json({ error: "invalid_grant" }, { status: 400 });
     }
-    const tokens = issued(clientId);
+    const refreshScp = Array.isArray(payload.scp) ? (payload.scp as McpScope[]) : null;
+    const tokens = issued(clientId, refreshScp);
     return tokens
       ? Response.json(tokens)
       : Response.json({ error: "server_error" }, { status: 500 });

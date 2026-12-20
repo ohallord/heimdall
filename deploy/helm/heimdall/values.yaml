@@ -80,6 +80,10 @@ hub:
     # Comma-separated Host allowlist used when the MCP token is set. Empty accepts any Host.
     # Helm --set-string splits on commas; use a values file or escape them (hub.lan\,mcp.example.com).
     HEIMDALL_MCP_ALLOWED_HOSTS: ""
+    # Optional comma-separated scope groups for the static MCP bearer token.
+    # Empty (default) = all tools. Example: "logs,metrics" to restrict to those two groups.
+    # OAuth tokens carry scopes in their scp claim; this env var only affects the static bearer.
+    HEIMDALL_MCP_TOKEN_SCOPES: ""
 
 agent:
   enabled: true

@@ -73,6 +73,8 @@ spec:
             {{- end }}
             - name: HEIMDALL_MCP_ALLOWED_HOSTS
               value: {{ dig "env" "HEIMDALL_MCP_ALLOWED_HOSTS" "" .Values.hub | quote }}
+            - name: HEIMDALL_MCP_TOKEN_SCOPES
+              value: {{ dig "env" "HEIMDALL_MCP_TOKEN_SCOPES" "" .Values.hub | quote }}
             {{- $mcpExisting := dig "mcp" "existingSecret" "name" "" .Values.hub }}
             {{- $mcpChartSecret := or (not (dig "sessionSecret" "existingSecret" "" .Values.hub)) (and .Values.postgres.enabled (not (dig "auth" "existingSecret" "" .Values.postgres))) }}
             - name: HEIMDALL_MCP_TOKEN

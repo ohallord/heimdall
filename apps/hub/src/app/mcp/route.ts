@@ -14,7 +14,7 @@ export async function POST(request: Request): Promise<Response> {
   const auth = authorizeMcpRequest(request);
   if (!auth.ok) return auth.response;
 
-  const server = createHeimdallMcpServer();
+  const server = createHeimdallMcpServer(auth.scopes);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

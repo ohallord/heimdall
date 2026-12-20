@@ -7,7 +7,8 @@ import { GET as resourceGet } from "@/app/.well-known/oauth-protected-resource/m
 import { POST as registerPost } from "@/app/oauth/register/route";
 import { GET as authorizeGet, POST as authorizePost } from "@/app/oauth/authorize/route";
 import { POST as tokenPost } from "@/app/oauth/token/route";
-import { resetOAuthState } from "./oauth";
+import { resetOAuthState, accessTokenScopes } from "./oauth";
+import { scopesFromOAuthScopeParam, parseScopes } from "./scopes";
 
 function verifierPair(): { verifier: string; challenge: string } {
   const verifier = randomBytes(32).toString("base64url");
@@ -165,5 +166,154 @@ describe("heimdall mcp oauth", () => {
     expect(html).toContain('name="login"');
     expect(html).toContain("Password");
     expect(html).not.toContain('type="email"');
+  });
+
+  it("scopes_supported lists all scope groups in protectedResource", async () => {
+    const metadata = await resourceGet(
+      new Request("https://heimdall.drohalloran.dev/mcp", {
+        headers: { host: "heimdall.drohalloran.dev", "x-forwarded-proto": "https" },
+      }),
+    );
+    const body = (await metadata.json()) as { scopes_supported: string[] };
+    expect(body.scopes_supported).toContain("mcp");
+    expect(body.scopes_supported).toContain("mcp:fleet");
+    expect(body.scopes_supported).toContain("mcp:logs");
+    expect(body.scopes_supported).toContain("mcp:metrics");
+    expect(body.scopes_supported).toContain("mcp:uptime");
+    expect(body.scopes_supported).toContain("mcp:forecast");
+    expect(body.scopes_supported).toContain("mcp:traces");
+  });
+
+  it("scopesFromOAuthScopeParam: mcp → null; mcp:logs → [logs]; bare logs → [logs]; mcp with others → null", () => {
+    expect(scopesFromOAuthScopeParam("mcp")).toBeNull();
+    expect(scopesFromOAuthScopeParam("mcp:logs")).toEqual(["logs"]);
+    expect(scopesFromOAuthScopeParam("logs")).toEqual(["logs"]);
+    expect(scopesFromOAuthScopeParam("mcp:logs mcp:metrics")).toEqual(["logs", "metrics"]);
+    expect(scopesFromOAuthScopeParam("mcp mcp:logs")).toBeNull(); // "mcp" wins
+    expect(scopesFromOAuthScopeParam("")).toBeNull();
+    expect(scopesFromOAuthScopeParam(null)).toBeNull();
+  });
+
+  it("parseScopes: comma-separated group names; unknown ignored; empty → null", () => {
+    expect(parseScopes("logs,metrics")).toEqual(["logs", "metrics"]);
+    expect(parseScopes("logs,unknown_group,traces")).toEqual(["logs", "traces"]);
+    expect(parseScopes("")).toBeNull();
+    expect(parseScopes(null)).toBeNull();
+    expect(parseScopes(undefined)).toBeNull();
+  });
+
+  it("OAuth token without scp → accessTokenScopes returns null (back-compat)", async () => {
+    await createOrgAndAdmin({
+      orgName: "ScopeOrg",
+      adminName: "Admin",
+      email: "scope@example.com",
+      password: "GoodPass12",
+    });
+    const { verifier, challenge } = verifierPair();
+    const registered = await registerPost(
+      new Request("https://heimdall.drohalloran.dev/oauth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ redirect_uris: ["https://grok.com/callback"] }),
+      }),
+    );
+    const client = (await registered.json()) as { client_id: string };
+
+    // Authorize without scope param → no scp in code
+    const query = new URLSearchParams({
+      client_id: client.client_id,
+      redirect_uri: "https://grok.com/callback",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      state: "s1",
+    });
+    const login = await authorizePost(
+      new Request(`https://heimdall.drohalloran.dev/oauth/authorize?${query}`, {
+        method: "POST",
+        body: new URLSearchParams({ ...Object.fromEntries(query), intent: "login", login: "scope@example.com", password: "GoodPass12" }),
+      }),
+    );
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+    const allow = await authorizePost(
+      new Request("https://heimdall.drohalloran.dev/oauth/authorize", {
+        method: "POST",
+        headers: { cookie },
+        body: new URLSearchParams({ ...Object.fromEntries(query), intent: "allow" }),
+      }),
+    );
+    const code = new URL(allow.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const traded = await tokenPost(
+      new Request("https://heimdall.drohalloran.dev/oauth/token", {
+        method: "POST",
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          code_verifier: verifier,
+          client_id: client.client_id,
+          redirect_uri: "https://grok.com/callback",
+        }),
+      }),
+    );
+    const tokens = (await traded.json()) as { access_token: string };
+    // No scope requested → accessTokenScopes returns null (all tools)
+    expect(accessTokenScopes(tokens.access_token)).toBeNull();
+  });
+
+  it("OAuth token with scp → accessTokenScopes returns restricted scopes", async () => {
+    await createOrgAndAdmin({
+      orgName: "ScopeOrg2",
+      adminName: "Admin",
+      email: "scope2@example.com",
+      password: "GoodPass12",
+    });
+    const { verifier, challenge } = verifierPair();
+    const registered = await registerPost(
+      new Request("https://heimdall.drohalloran.dev/oauth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ redirect_uris: ["https://grok.com/callback"] }),
+      }),
+    );
+    const client = (await registered.json()) as { client_id: string };
+
+    // Authorize WITH scope=mcp:logs
+    const query = new URLSearchParams({
+      client_id: client.client_id,
+      redirect_uri: "https://grok.com/callback",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      state: "s2",
+      scope: "mcp:logs",
+    });
+    const login = await authorizePost(
+      new Request(`https://heimdall.drohalloran.dev/oauth/authorize?${query}`, {
+        method: "POST",
+        body: new URLSearchParams({ ...Object.fromEntries(query), intent: "login", login: "scope2@example.com", password: "GoodPass12" }),
+      }),
+    );
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+    const allow = await authorizePost(
+      new Request("https://heimdall.drohalloran.dev/oauth/authorize", {
+        method: "POST",
+        headers: { cookie },
+        body: new URLSearchParams({ ...Object.fromEntries(query), intent: "allow" }),
+      }),
+    );
+    const code = new URL(allow.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    const traded = await tokenPost(
+      new Request("https://heimdall.drohalloran.dev/oauth/token", {
+        method: "POST",
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          code_verifier: verifier,
+          client_id: client.client_id,
+          redirect_uri: "https://grok.com/callback",
+        }),
+      }),
+    );
+    const tokens = (await traded.json()) as { access_token: string };
+    // scope=mcp:logs → accessTokenScopes returns ["logs"]
+    expect(accessTokenScopes(tokens.access_token)).toEqual(["logs"]);
   });
 });
