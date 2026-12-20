@@ -1,5 +1,6 @@
 import type { OrgSettingsJson } from "@/lib/metrics/retention";
 import type { OtelPoint } from "./ingest";
+import { matchesDenyLists } from "@/lib/charts/net-filter";
 
 export type OtelMetricFilterConfig = {
   enabled: boolean;
@@ -51,10 +52,7 @@ export function shouldDropPoint(
   if (name.startsWith("system.network.")) {
     const device = point.attributes.device;
     if (!device) return null;
-    if (
-      cfg.denyInterfaces.includes(device) ||
-      cfg.denyInterfacePrefixes.some((p) => device.startsWith(p))
-    ) {
+    if (matchesDenyLists(device, cfg.denyInterfaces, cfg.denyInterfacePrefixes)) {
       return "metric_virtual_iface";
     }
     return null;
