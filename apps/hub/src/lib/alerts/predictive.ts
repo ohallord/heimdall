@@ -16,7 +16,6 @@ import { enqueueAlert } from "@/lib/alerts/queue";
 import { getDb } from "@/lib/db/client";
 import { insertAlertEvent, isFingerprintMuted, listAlertChannels, listNotificationPrefs } from "@/lib/db/store";
 import { forecastDisk } from "@/lib/forecast/disk";
-import { getLatestMetrics } from "@/lib/metrics/ingest";
 import { newId } from "@/lib/ids";
 import { listUptimeChecks } from "@/lib/uptime/store";
 
@@ -221,10 +220,14 @@ export async function evaluateDiskForecastAlarms(
 // 2. Baseline anomaly alarms ("unusual for this hour")
 // ---------------------------------------------------------------------------
 
+/** Short bursts (a deploy build) average out instead of tripping the alarm. */
+const ANOMALY_WINDOW_MS = 30 * 60 * 1000;
+
 /**
- * Compare each online agent's current CPU and memory against its historical
- * average for the same UTC hour of day (prior 14 days). Raises a warning
- * when z >= 3.0 AND delta >= 15 pp; auto-resolves when z < 2.0.
+ * Compare each online agent's CPU and memory, averaged over the last 30
+ * minutes, against its historical average for the same UTC hour of day
+ * (prior 14 days). Raises a warning when z >= 3.0 AND delta >= 15 pp;
+ * auto-resolves when z < 2.0.
  *
  * Fingerprint: `anomaly:${orgId}:${agentId}:${metric}`
  */
@@ -241,9 +244,18 @@ export async function evaluateBaselineAnomalies(orgId: string, now?: Date): Prom
 
   const since14 = new Date(nowDate.getTime() - 14 * 24 * 3600 * 1000).toISOString();
 
+  const windowStart = new Date(nowDate.getTime() - ANOMALY_WINDOW_MS).toISOString();
+
   for (const agent of agents.rows) {
-    const latest = await getLatestMetrics(agent.id);
-    if (!latest) continue;
+    const recent = await db.query<{ cpu: number | null; mem: number | null }>(
+      `SELECT AVG(cpu_percent) AS cpu, AVG(mem_percent) AS mem
+       FROM agent_metric_samples
+       WHERE agent_id = $1 AND collected_at > $2 AND collected_at <= $3`,
+      [agent.id, windowStart, nowDate.toISOString()],
+    );
+    const cpuNow = recent.rows[0]?.cpu;
+    const memNow = recent.rows[0]?.mem;
+    if (cpuNow == null || memNow == null) continue;
 
     // Hourly history for the same UTC hour-of-day, prior 14 days (not including current hour).
     // Use epoch-based hour extraction to avoid session-timezone issues.
@@ -262,8 +274,8 @@ export async function evaluateBaselineAnomalies(orgId: string, now?: Date): Prom
     const memHistory = history.rows.map((r) => Number(r.mem_avg));
 
     for (const [metric, hist, current] of [
-      ["cpu", cpuHistory, latest.cpu_percent],
-      ["memory", memHistory, latest.mem_percent],
+      ["cpu", cpuHistory, Number(cpuNow)],
+      ["memory", memHistory, Number(memNow)],
     ] as Array<[string, number[], number]>) {
       const result = detectHourAnomaly(current, hist);
       const fingerprint = `anomaly:${orgId}:${agent.id}:${metric}`;

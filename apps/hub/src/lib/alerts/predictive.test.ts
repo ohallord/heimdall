@@ -60,6 +60,7 @@ async function upsertLatestMetrics(
   agentId: string,
   cpu: number,
   mem: number,
+  now: Date = new Date(),
 ) {
   const db = await getDb();
   await db.query(
@@ -70,6 +71,28 @@ async function upsertLatestMetrics(
        SET cpu_percent = $3, mem_percent = $4, collected_at = NOW()`,
     [agentId, orgId, cpu, mem],
   );
+  await db.query(`DELETE FROM agent_metric_samples WHERE agent_id = $1`, [agentId]);
+  await insertSamples(orgId, agentId, now, Array.from({ length: 30 }, () => cpu), mem);
+}
+
+/** One sample per minute ending at `now`, oldest first. */
+async function insertSamples(
+  orgId: string,
+  agentId: string,
+  now: Date,
+  cpuPerMinute: number[],
+  mem: number,
+) {
+  const db = await getDb();
+  const n = cpuPerMinute.length;
+  for (let i = 0; i < n; i++) {
+    const at = new Date(now.getTime() - (n - 1 - i) * 60_000).toISOString();
+    await db.query(
+      `INSERT INTO agent_metric_samples (id, agent_id, org_id, collected_at, cpu_percent, mem_percent)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [`ms_${agentId}_${i}_${Math.random().toString(36).slice(2)}`, agentId, orgId, at, cpuPerMinute[i], mem],
+    );
+  }
 }
 
 /** Insert hourly metric history rows for a specific UTC hour-of-day, over N days back. */
@@ -282,7 +305,7 @@ describe("evaluateBaselineAnomalies", () => {
     const H = 10; // UTC hour
     const now = new Date("2026-04-15T10:30:00Z"); // current moment is at H=10
     await insertHourlyMetrics(orgId, agentId, H, 10, 50, 7, now);
-    await upsertLatestMetrics(orgId, agentId, 85, 50);
+    await upsertLatestMetrics(orgId, agentId, 85, 50, now);
     await evaluateBaselineAnomalies(orgId, now);
     // Should have a warning alarm for cpu (z=75 >> 3, delta=75 >> 15)
     expect(await eventsBySeverity(orgId, "warning")).toBeGreaterThanOrEqual(1);
@@ -304,12 +327,12 @@ describe("evaluateBaselineAnomalies", () => {
     await insertHourlyMetrics(orgId, agentId, H, 10, 50, 7, now);
 
     // Run 1: anomalous CPU → alarm
-    await upsertLatestMetrics(orgId, agentId, 85, 50);
+    await upsertLatestMetrics(orgId, agentId, 85, 50, now);
     await evaluateBaselineAnomalies(orgId, now);
     expect(await openEventCount(orgId)).toBeGreaterThanOrEqual(1);
 
     // Run 2: CPU back to normal (z < 2.0) → auto-resolve
-    await upsertLatestMetrics(orgId, agentId, 10.5, 50); // z=(10.5-10)/1=0.5 < 2
+    await upsertLatestMetrics(orgId, agentId, 10.5, 50, now); // z=(10.5-10)/1=0.5 < 2
     await evaluateBaselineAnomalies(orgId, now);
     // cpu anomaly alarm should be resolved now
     const db = await getDb();
@@ -319,5 +342,19 @@ describe("evaluateBaselineAnomalies", () => {
     );
     const cpuAlarms = r.rows.filter((e) => e.fingerprint?.includes(":cpu"));
     expect(cpuAlarms.every((e) => e.status === "resolved")).toBe(true);
+  });
+
+  it("a short spike inside a normal 30-minute window does not alarm", async () => {
+    const { orgId, agentId } = await mkOrgAgent("ba-spike");
+    const H = 18;
+    const now = new Date("2026-04-15T18:30:00Z");
+    await insertHourlyMetrics(orgId, agentId, H, 4, 50, 7, now);
+    // 23 minutes at baseline, then a 7-minute deploy burst at 27% (latest sample is hot).
+    await upsertLatestMetrics(orgId, agentId, 27, 50, now);
+    const db = await getDb();
+    await db.query(`DELETE FROM agent_metric_samples WHERE agent_id = $1`, [agentId]);
+    await insertSamples(orgId, agentId, now, [...Array(23).fill(4), ...Array(7).fill(27)], 50);
+    await evaluateBaselineAnomalies(orgId, now);
+    expect(await openEventCount(orgId)).toBe(0);
   });
 });
