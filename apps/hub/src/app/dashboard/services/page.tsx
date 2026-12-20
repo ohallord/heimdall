@@ -13,6 +13,8 @@ import {
   parseWindow,
   type TraceServiceStats,
 } from "@/lib/otel/traces";
+import { computeAvailability, computeBudgetRemaining } from "@/lib/slo/math";
+import { listServiceAvailability, listSlos } from "@/lib/slo/store";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,8 @@ type Row = {
   service: string;
   traces: TraceServiceStats | null;
   metrics: ServiceSummary | null;
+  availability: number | null;
+  slo: { objective: number; budgetRemaining: number } | null;
 };
 
 export default async function ServicesPage({
@@ -36,20 +40,48 @@ export default async function ServicesPage({
   const win = parseWindow((await searchParams).window);
   const now = new Date();
   const since = new Date(now.getTime() - win.ms);
-  const [metricServices, traceServices, recent] = await Promise.all([
+  const [metricServices, traceServices, recent, serviceAvailMap, sloRows] = await Promise.all([
     listServices(orgId),
     listTraceServices(orgId, { since, now }),
     listRecentTraces(orgId, { since, limit: 20 }),
+    listServiceAvailability(orgId, 30),
+    listSlos(orgId),
   ]);
+
+  const sloByService = new Map<string, { objective: number; budgetRemaining: number }>();
+  for (const slo of sloRows.filter((s) => s.target_kind === "service")) {
+    const agg = serviceAvailMap.get(slo.target_id);
+    const budget = agg
+      ? computeBudgetRemaining(agg.failures, agg.total, Number(slo.objective))
+      : 1;
+    sloByService.set(slo.target_id, { objective: Number(slo.objective), budgetRemaining: budget });
+  }
 
   const byName = new Map<string, Row>();
   for (const t of traceServices) {
-    byName.set(t.service, { service: t.service, traces: t, metrics: null });
+    const agg = serviceAvailMap.get(t.service);
+    byName.set(t.service, {
+      service: t.service,
+      traces: t,
+      metrics: null,
+      availability: agg ? computeAvailability(agg.failures, agg.total) : null,
+      slo: sloByService.get(t.service) ?? null,
+    });
   }
   for (const m of metricServices) {
     const row = byName.get(m.service);
-    if (row) row.metrics = m;
-    else byName.set(m.service, { service: m.service, traces: null, metrics: m });
+    if (row) {
+      row.metrics = m;
+    } else {
+      const agg = serviceAvailMap.get(m.service);
+      byName.set(m.service, {
+        service: m.service,
+        traces: null,
+        metrics: m,
+        availability: agg ? computeAvailability(agg.failures, agg.total) : null,
+        slo: sloByService.get(m.service) ?? null,
+      });
+    }
   }
   const rows = [...byName.values()];
 
@@ -102,6 +134,7 @@ export default async function ServicesPage({
                 <th className="px-4 py-2 font-medium">Errors</th>
                 <th className="px-4 py-2 font-medium">p50</th>
                 <th className="px-4 py-2 font-medium">p95</th>
+                <th className="px-4 py-2 font-medium">30d avail</th>
                 <th className="px-4 py-2 font-medium">Last seen</th>
               </tr>
             </thead>
@@ -139,6 +172,8 @@ function ServiceRow({ row }: { row: Row }) {
   const t = row.traces;
   const m = row.metrics;
   const lastSeen = t?.lastSeen ?? m?.lastSeen;
+  const availDisplay =
+    row.availability != null ? `${(row.availability * 100).toFixed(2)}%` : "—";
   return (
     <tr className="border-b border-border last:border-0">
       <td className="px-4 py-3">
@@ -175,6 +210,15 @@ function ServiceRow({ row }: { row: Row }) {
           <td className="px-4 py-3 font-mono text-xs text-muted">—</td>
         </>
       ) : null}
+      <td className="px-4 py-3 font-mono text-xs">
+        {availDisplay}
+        {row.slo ? (
+          <span className="ml-1 text-muted">
+            {` / ${(row.slo.objective * 100).toFixed(2)}% SLO`}
+            {` · ${(row.slo.budgetRemaining * 100).toFixed(0)}% budget`}
+          </span>
+        ) : null}
+      </td>
       <td className="px-4 py-3 font-mono text-xs text-muted whitespace-nowrap">
         {lastSeen ? new Date(lastSeen).toISOString() : "—"}
       </td>

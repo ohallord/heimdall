@@ -763,3 +763,30 @@ CREATE TABLE IF NOT EXISTS agent_smart_latest (
 ALTER TABLE vuln_findings DROP CONSTRAINT IF EXISTS vuln_findings_source_check;
 ALTER TABLE vuln_findings ADD CONSTRAINT vuln_findings_source_check
   CHECK (source IN ('trivy', 'osv', 'github', 'gitlab', 'host_posture', 'runtime', 'smart'));
+
+-- Phase 45: hourly tally for uptime probes (SLO error-budget tracking).
+-- PK is (check_id, hour) so a single upsert increments atomically.
+CREATE TABLE IF NOT EXISTS uptime_check_hourly (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  check_id TEXT NOT NULL REFERENCES uptime_checks(id) ON DELETE CASCADE,
+  hour TIMESTAMPTZ NOT NULL,
+  probes INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (check_id, hour)
+);
+CREATE INDEX IF NOT EXISTS idx_uptime_check_hourly_org ON uptime_check_hourly (org_id, hour);
+
+-- Phase 45: opt-in SLO definitions.
+-- objective is in (0, 1), e.g. 0.999 for 99.9%.
+CREATE TABLE IF NOT EXISTS slos (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('uptime', 'service')),
+  target_id TEXT NOT NULL,
+  objective DOUBLE PRECISION NOT NULL CHECK (objective > 0 AND objective < 1),
+  window_days INTEGER NOT NULL DEFAULT 30,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (org_id, target_kind, target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_slos_org ON slos (org_id);

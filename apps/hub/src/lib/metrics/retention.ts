@@ -211,6 +211,11 @@ export async function maybePurgeOrgMetrics(
      WHERE a.id = m.agent_id AND a.org_id = $1 AND m.collected_at < $2`,
     [orgId, cutoff],
   );
+  // Phase 45: prune uptime hourly tally with the same retention window.
+  await db.query(
+    `DELETE FROM uptime_check_hourly WHERE org_id = $1 AND hour < $2`,
+    [orgId, cutoff],
+  );
   // Phase 38 tier 2 series: org window (60d default) for most, 14d for disk I/O and containers.
   const { purgeSeries } = await import("./series");
   await purgeSeries(orgId, days, now);

@@ -193,6 +193,31 @@ describe("uptime monitor", () => {
     });
   });
 
+  describe("hourly tally (Phase 45)", () => {
+    it("upserts an uptime_check_hourly row for each recordUptimeResult call", async () => {
+      const c = await newCheck();
+      await runDueUptimeChecks(at(0), { probe });
+      const db = await getDb();
+      const rows = await db.query<{ probes: number; failures: number }>(
+        `SELECT probes, failures FROM uptime_check_hourly WHERE check_id = $1`,
+        [c.id],
+      );
+      expect(rows.rows).toHaveLength(1);
+      expect(rows.rows[0].probes).toBe(1);
+      expect(rows.rows[0].failures).toBe(0);
+
+      // A failing probe increments the failures counter.
+      result = { ok: false, latencyMs: 1, error: "timeout" };
+      await runDueUptimeChecks(at(60), { probe });
+      const rows2 = await db.query<{ probes: number; failures: number }>(
+        `SELECT SUM(probes) AS probes, SUM(failures) AS failures FROM uptime_check_hourly WHERE check_id = $1`,
+        [c.id],
+      );
+      expect(Number(rows2.rows[0].probes)).toBe(2);
+      expect(Number(rows2.rows[0].failures)).toBe(1);
+    });
+  });
+
   describe("isDown", () => {
     const since = (s: number) => at(s);
     it("needs two failures and the full window", () => {

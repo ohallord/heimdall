@@ -19,7 +19,17 @@ const PLACEHOLDER = {
 
 type Kind = keyof typeof PLACEHOLDER;
 
-export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[]; canWrite: boolean }) {
+export function UptimePanel({
+  initial,
+  canWrite,
+  availability = {},
+  sloByCheckId = {},
+}: {
+  initial: UptimeCheckView[];
+  canWrite: boolean;
+  availability?: Record<string, number | null>;
+  sloByCheckId?: Record<string, { objective: number; budgetRemaining: number } | null>;
+}) {
   const router = useRouter();
   const [checks, setChecks] = useState(initial);
   const [name, setName] = useState("");
@@ -126,6 +136,7 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
               <th className="px-4 py-2">Status</th>
               <th className="px-4 py-2">Latency</th>
               <th className="px-4 py-2">Every</th>
+              <th className="px-4 py-2">30d avail</th>
               <th className="px-4 py-2">Last run</th>
               {canWrite ? <th className="px-4 py-2" /> : null}
             </tr>
@@ -156,6 +167,17 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
                 </td>
                 <td className="px-4 py-3 font-mono text-xs">{c.lastLatencyMs != null ? `${c.lastLatencyMs} ms` : "—"}</td>
                 <td className="px-4 py-3 font-mono text-xs">{c.intervalSeconds}s</td>
+                <td className="px-4 py-3 font-mono text-xs">
+                  {availability[c.id] != null
+                    ? `${(availability[c.id]! * 100).toFixed(2)}%`
+                    : "—"}
+                  {sloByCheckId[c.id] ? (
+                    <span className="ml-1 text-muted">
+                      {` / ${(sloByCheckId[c.id]!.objective * 100).toFixed(2)}% SLO`}
+                      {` · ${(sloByCheckId[c.id]!.budgetRemaining * 100).toFixed(0)}% budget`}
+                    </span>
+                  ) : null}
+                </td>
                 <td className="px-4 py-3 font-mono text-xs">{c.lastRunAt ? new Date(c.lastRunAt).toLocaleString() : "—"}</td>
                 {canWrite ? (
                   <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -174,7 +196,7 @@ export function UptimePanel({ initial, canWrite }: { initial: UptimeCheckView[];
             ))}
             {checks.length === 0 ? (
               <tr>
-                <td colSpan={canWrite ? 6 : 5} className="px-4 py-6 text-muted">
+                <td colSpan={canWrite ? 7 : 6} className="px-4 py-6 text-muted">
                   No checks yet.
                 </td>
               </tr>

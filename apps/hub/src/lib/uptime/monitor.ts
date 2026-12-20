@@ -167,6 +167,15 @@ export async function recordUptimeResult(
      WHERE id = $1`,
     [check.id, result.ok ? "up" : "down", result.latencyMs, error, failures, failingSince ? failingSince.toISOString() : null],
   );
+  // Phase 45: upsert the hourly tally for SLO budget tracking.
+  await db.query(
+    `INSERT INTO uptime_check_hourly (org_id, check_id, hour, probes, failures)
+     VALUES ($1, $2, date_trunc('hour', $3::timestamptz), 1, $4)
+     ON CONFLICT (check_id, hour) DO UPDATE
+       SET probes   = uptime_check_hourly.probes   + 1,
+           failures = uptime_check_hourly.failures + EXCLUDED.failures`,
+    [check.org_id, check.id, now.toISOString(), result.ok ? 0 : 1],
+  );
   const fingerprint = uptimeFingerprint(check.org_id, check.id);
   if (result.ok) {
     await resolveDownAlarm(check, fingerprint, now);

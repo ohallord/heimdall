@@ -67,7 +67,7 @@ export function detectHourAnomaly(
 // Shared alarm primitives
 // ---------------------------------------------------------------------------
 
-async function hasActiveFingerprintAlarm(orgId: string, fingerprint: string): Promise<boolean> {
+export async function hasActiveFingerprintAlarm(orgId: string, fingerprint: string): Promise<boolean> {
   const db = await getDb();
   const result = await db.query<{ id: string }>(
     `SELECT id FROM alert_events
@@ -79,7 +79,7 @@ async function hasActiveFingerprintAlarm(orgId: string, fingerprint: string): Pr
 }
 
 /** Silently resolve all open/muted events for a fingerprint (no recovery notification). */
-async function resolveByFingerprint(orgId: string, fingerprint: string): Promise<void> {
+export async function resolveByFingerprint(orgId: string, fingerprint: string): Promise<void> {
   const db = await getDb();
   await db.query(
     `UPDATE alert_events
@@ -90,7 +90,7 @@ async function resolveByFingerprint(orgId: string, fingerprint: string): Promise
 }
 
 /** Insert + enqueue a new alarm, respecting mute and active-fingerprint dedupe. */
-async function raiseAlarm(input: {
+export async function raiseAlarm(input: {
   orgId: string;
   fingerprint: string;
   severity: "warning" | "critical";
@@ -450,10 +450,13 @@ export async function runAllPredictiveAlarms(): Promise<void> {
   }
 }
 
-const g = globalThis as { __heimdallPredictiveTimer?: ReturnType<typeof setInterval> };
+const g = globalThis as {
+  __heimdallPredictiveTimer?: ReturnType<typeof setInterval>;
+  __heimdallSloTimer?: ReturnType<typeof setInterval>;
+};
 
 /**
- * Start the hourly predictive alarm scheduler.
+ * Start the hourly predictive alarm scheduler, plus a 5-minute SLO burn-rate tick.
  * First tick fires after 90 s; subsequent ticks every `intervalMs` (default 1 h).
  */
 export function startPredictiveAlarmScheduler(intervalMs = 60 * 60 * 1000): void {
@@ -470,4 +473,24 @@ export function startPredictiveAlarmScheduler(intervalMs = 60 * 60 * 1000): void
     );
   }, 90_000).unref?.();
   console.log("[predictive] alarm scheduler started");
+
+  // Phase 45: 5-minute SLO burn-rate evaluation tick.
+  if (!g.__heimdallSloTimer) {
+    const sloTick = async () => {
+      const { runAllSloAlarms } = await import("@/lib/slo/evaluator");
+      await runAllSloAlarms();
+    };
+    g.__heimdallSloTimer = setInterval(() => {
+      void sloTick().catch((err) =>
+        console.error("[slo] scheduler tick failed", err instanceof Error ? err.message : err),
+      );
+    }, 5 * 60 * 1000);
+    g.__heimdallSloTimer.unref?.();
+    setTimeout(() => {
+      void sloTick().catch((err) =>
+        console.error("[slo] initial tick failed", err instanceof Error ? err.message : err),
+      );
+    }, 30_000).unref?.();
+    console.log("[slo] burn-rate scheduler started");
+  }
 }
