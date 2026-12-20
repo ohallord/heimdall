@@ -438,7 +438,7 @@ export function WizardForm({ initialStep }: { initialStep: Step }) {
                   </button>
                 ))}
               </div>
-              <pre className="overflow-x-auto border border-border bg-[#f8fafb] p-3 font-mono text-xs">
+              <pre className="overflow-x-auto border border-border bg-background p-3 font-mono text-xs">
                 {snippets?.[snippetTab]}
               </pre>
               <button

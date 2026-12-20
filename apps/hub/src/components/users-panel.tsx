@@ -134,7 +134,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserView[]; curren
             Shown once. Give this one-time password to the user over a private channel; Heimdall
             stores only a hash.
           </p>
-          <code className="block break-all border border-border bg-[#f8fafb] px-3 py-2 font-mono text-xs">
+          <code className="block break-all border border-border bg-background px-3 py-2 font-mono text-xs">
             {invited.password}
           </code>
           <button

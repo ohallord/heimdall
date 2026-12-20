@@ -20,7 +20,7 @@ export function TraceWaterfall({
         return (
           <li key={span.span_id}>
             <details className="group">
-              <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 px-4 py-1.5 hover:bg-[#f8fafb]">
+              <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 px-4 py-1.5 hover:bg-background">
                 <span
                   className="flex min-w-0 items-center gap-2 text-xs"
                   style={{ paddingLeft: `${Math.min(depth, 12) * 12}px` }}
@@ -63,7 +63,7 @@ export function TraceWaterfall({
                   </span>
                 </span>
               </summary>
-              <dl className="grid grid-cols-[10rem_minmax(0,1fr)] gap-x-4 gap-y-1 border-t border-border bg-[#f8fafb] px-4 py-3 font-mono text-xs">
+              <dl className="grid grid-cols-[10rem_minmax(0,1fr)] gap-x-4 gap-y-1 border-t border-border bg-background px-4 py-3 font-mono text-xs">
                 <dt className="text-muted">span</dt>
                 <dd className="break-all">{span.span_id}</dd>
                 <dt className="text-muted">service</dt>

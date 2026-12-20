@@ -1,8 +1,8 @@
 # Features tour
 
-The console follows one rule: **problems first**. Each page shows what is wrong before it shows what is fine. Status dots are green (healthy), yellow (warning band) or red (alarm).
+The console follows one rule: **problems first**. Each page shows what is wrong before it shows what is fine. Status dots are green (healthy), yellow (warning band) or red (alarm). Use the **Light / Dark** toggle in the top right to switch themes.
 
-Navigation: **Fleet · Servers · Kubernetes · Containers · Network · Services · Uptime · Security · Logs · Alarms · Settings · Admin**
+Navigation: **Fleet · Servers · Kubernetes · Containers · Network · Services · Uptime · Forecast · Security · Logs · Alarms · Settings · Admin**
 
 ## Fleet (`/dashboard`)
 
@@ -18,11 +18,15 @@ The home page. It shows:
 
 ![Host detail page](../screenshots/host-detail.png)
 
-- Current CPU, memory, load and per-mount disk usage, coloured by band
-- **Metric history** charts for CPU, memory and disk (separate pages per metric), kept for the metrics retention window (default 60 days)
-- **Containers** on this host, when a container runtime is present (hidden on hosts without one)
-- **Security / Posture**: Trivy host findings for this machine
-- Agent actions for operators and admins: **Revoke**, **Re-enroll**, **Delete**
+A compact, Beszel-style host console organized into tabs:
+
+- **Overview**: 2-column grid of overlaid metric cards with a **1h · 6h · 24h · 7d · 30d** range selector — CPU, Container CPU, Memory, Container Memory, Disk usage, Disk I/O, Network I/O, Load, Swap, Temperature, **NVIDIA GPU** (utilization, VRAM, temperature, power when present), and **S.M.A.R.T. disk health** (health status, temperature, reallocated sectors when `smartctl` is available). Cards with no data for a host are hidden. Metric history is kept for the metrics retention window (default 60 days).
+- **Containers**: Docker/Podman containers running on this host (hidden when no container runtime is present).
+- **K8s**: Kubernetes nodes, namespace usage, and pods when this agent watches a cluster.
+- **Filesystems**: Per-mount disk usage and band status.
+- **Security**: Trivy host posture findings for this machine, or copy-paste enable commands (`install-agent.sh --with-trivy` / Helm `agent.hostPosture.enabled=true`) when host posture is not yet enabled.
+- **Details**: Processes, TCP connections, and host uptime.
+- Agent actions for operators and admins: **Revoke**, **Re-enroll**, **Delete**.
 
 ## Kubernetes
 
@@ -49,7 +53,11 @@ A fleet-wide table of Docker and Podman containers: state, restart count, OOM ki
 
 ## Services (`/dashboard/services`)
 
-APM built from OpenTelemetry. Each `service.name` is listed with request rate, error rate, p50 and p95 latency (when it sends traces) and its metrics. Open a service to see its operations and recent traces. Click a trace for a **span waterfall** (`/dashboard/traces/<id>`). Traces come from app SDKs or, for apps you cannot instrument, from Grafana Beyla eBPF on Kubernetes. See [OpenTelemetry](../otel.md).
+APM built from OpenTelemetry. Each `service.name` is listed with request rate, error rate, p50 and p95 latency (when it sends traces), **30-day availability / SLO status**, and its metrics. Open a service to see its operations and recent traces. Click a trace for a **span waterfall** (`/dashboard/traces/<id>`). Traces come from app SDKs or, for apps you cannot instrument, from Grafana Beyla eBPF on Kubernetes. See [OpenTelemetry](../otel.md).
+
+## Forecast (`/dashboard/forecast`)
+
+Disk-fill forecasting fitted to up to 90 days of hourly per-mount usage, sorted by soonest 95% full. Shows current usage, daily trend (pp/d), estimated days to 90%, 95% and 100%, and fit confidence (`r²` and span). Forecast alarms warn before a mount fills up, alongside HTTPS certificate expiry forecasts and **baseline anomaly flags** (hourly z-score anomalies averaged over 30 minutes so short deploy bursts do not alarm; API: `GET /api/v1/anomalies`).
 
 ## Security (`/dashboard/security`)
 
@@ -58,15 +66,15 @@ One list of findings from every source, with severity tiles at the top. Filter b
 | Source | Where findings come from |
 | --- | --- |
 | `trivy` | `heimdall-agent scan-image` (container images) |
-| `host_posture` | `heimdall-agent scan-host` or scheduled scans (OS packages and misconfigurations) |
+| `host_posture` | `heimdall-agent scan-host` or scheduled scans (`--with-trivy` / Helm `agent.hostPosture.enabled`) |
 | `osv` | OSV-Scanner JSON reports posted to `/api/v1/security/scan` |
-| `github` | Dependabot and org security advisories, from connected GitHub orgs |
+| `github` | Dependabot alerts, code scanning alerts (with source line links), and org security advisories from connected GitHub orgs |
 | `gitlab` | Vulnerabilities from connected GitLab projects |
 | `runtime` | Falco events through the runtime webhook |
 
-Open a finding for details and to change its status (resolve). When **Critical findings → alarms** is on (Settings), new critical findings also open an alarm.
+Open a finding for details and to change its status (resolve). When **Critical findings → alarms** is on (Settings), new critical (and high/critical Dependabot) findings also open an alarm.
 
-**Remotes** (`/dashboard/remotes`) lists the GitHub organizations and GitLab projects to sync. You can add as many as you need. Large accounts are synced page by page (up to 20 pages of 100 per list); if a list is cut off the sync reports a `truncated` warning. See the [security sync runbook](../runbooks/security-sync.md).
+**Remotes** (`/dashboard/remotes`) lists the GitHub organizations and GitLab projects to sync (on an hourly or custom cron schedule, with a warning when Dependabot is disabled on a repo). Large accounts are synced page by page (up to 20 pages of 100 per list); if a list is cut off the sync reports a `truncated` warning. See the [security sync runbook](../runbooks/security-sync.md).
 
 ## Uptime (`/dashboard/uptime`)
 
@@ -84,7 +92,9 @@ Synthetic checks run from the hub itself (no agent needed):
 | Heartbeat | none: Heimdall gives you a push URL | your job has not called the URL within the interval |
 | TLS | `host` or `host:port` (default 443) | the handshake fails (expired, self-signed, wrong name) or the certificate has fewer than N days left (default 14) |
 
-Each check has an interval (30 s to 24 h, default 60 s) and a timeout. The page lists the last status, latency and error. **Operator or admin** can add, pause and delete checks (`alerts:write`); everyone signed in can read them.
+Each check has an interval (30 s to 24 h, default 60 s) and a timeout. The page lists the last status, latency, **30-day availability**, and error. **Operator or admin** can add, pause and delete checks (`alerts:write`); everyone signed in can read them.
+
+**SLOs and error-budget burn alerts:** attach an SLO target (e.g. 99.9% over 30 days) to an uptime check or service (`GET/POST /api/v1/slos`, `PATCH/DELETE /api/v1/slos/:id`). A multi-window burn-rate evaluator (14.4× fast burn and 6× slow burn) opens an alarm before the error budget is exhausted.
 
 A check is **down** once it has failed for the alert sustain window (Settings, default 120 s; `0` = first failure) and at least two probes in a row. That opens a critical alarm in **Alarms** and notifies your channels. When it passes again the alarm resolves and a recovery message is sent. Private, loopback and link-local targets are refused unless allowed with `HEIMDALL_ALLOW_PRIVATE_HOSTS`. API: `GET/POST/PATCH/DELETE /api/v1/uptime`; heartbeat push `GET|POST /api/v1/uptime/heartbeat/<token>`.
 
@@ -110,8 +120,10 @@ Heimdall tokens (`hdt_`, `hda_`, `hdb_`, `hdo_`, `hdu_`, `hdr_`) are **redacted*
 
 ![Alarm console](../screenshots/alerts.png)
 
-The alarm console: open, muted, recovered and dismissed alerts from metric rules, log rules, UniFi and critical findings.
+The alarm console has three tabs — **Open**, **History**, and **Incidents** — covering metric rules, log rules, uptime, SLO burn rates, forecast/anomaly alarms, UniFi and critical findings.
 
+- **Incidents tab**: groups related alerts by host or org into incidents with start/end times, duration, and an expandable event timeline. API: `GET /api/v1/incidents`, `GET /api/v1/incidents/:id`; MCP tool: `heimdall_incidents`.
+- **Acknowledge, maintenance windows and escalation** (operator or admin): open an alert on the Alarms page and press **Acknowledge** to say you are on it; it stays open and shows who and when. In Settings, **Maintenance windows** take a name, a start, an end (up to 31 days) and a scope of one host or all hosts. An alert that opens inside a window is recorded as usual but no notification is sent, and recoveries are held back too. **Escalation** (Settings → Escalation) picks one channel and a delay in minutes (1 to 1440): if a notified alert is still not acknowledged, and has not recovered or been dismissed or muted, that channel gets one extra "ESCALATED" notice after the delay. The delayed send is stored in the outbox (with automatic retries on transient failures), so it survives a hub restart. API: `POST /api/v1/alerts/:id/ack`, `GET/POST /api/v1/alerts/maintenance`, `DELETE /api/v1/alerts/maintenance/:id`, and `alertEscalation` on `PATCH /api/v1/org/settings`; audit actions `alert.ack`, `alert.maintenance.create`, `alert.maintenance.delete`.
 - **Mute** an alarm for 15 minutes, 30 minutes, 1 hour or 4 hours. The mute applies to that alert's identity (same rule, host and metric), so repeats stay quiet.
 - **Dismiss** one alarm, or many at once.
 - **Recovered** badge: the condition cleared on its own. If the original alarm notified someone, a "Recovered" notice is sent too.
@@ -119,7 +131,7 @@ The alarm console: open, muted, recovered and dismissed alerts from metric rules
 - **Sustain window** (Settings → Alert sustain window): a threshold breach must last this many seconds (default 120, `0` = immediately) before an alert opens or notifies. A spike that clears sooner never alerts and never sends a "recovered" message. A healthy sample restarts the clock. Offline agents use their own minutes instead. Each host rule (CPU, memory, disk) can override the window in Settings → Host thresholds (**Sustain (s)**, 0–3600; blank = the org window). API: `PATCH /api/v1/alerts/rules/:id` with `sustainSeconds` (`null` clears the override). Kubernetes health counts are sent as 0 while the API server is up, so a pod that is Pending for a few seconds every couple of minutes restarts the clock instead of adding up. While the API server is unreachable, a zero count is left out. Detail: [Kubernetes samples](../design/alerting.md#kubernetes-samples).
 - **Custom alert rules** (Settings → Custom alert rules, operator or admin): add your own rules from a form, with no query language. A **metric threshold** rule picks a stored metric (`cpu_percent`, `mem_percent`, `disk_percent`, `container_mem_limit_pct`, `container_cpu_pct`, `container_restart_loop`, `container_oom`), an operator, a threshold, an optional sustain window (blank = the org window), a severity (warning or critical) and the channels to notify (none ticked = all). A **log text** rule fires on any ingested log line that contains your text (up to 120 characters, case-insensitive, matched as plain text, so `.` and `*` mean themselves). Custom rules go through the same sustain window, cooldown, mute, quiet hours, pause and auto-recovery as the built-in rules, and your built-in rules are not changed. Log rules are per-line events: they open an alarm per match, then follow the cooldown. API: `GET/POST /api/v1/alerts/rules`, `PATCH/DELETE /api/v1/alerts/rules/:id` (custom rules only for delete); each change is written to the audit log (`alert.rule.create`, `alert.rule.update`, `alert.rule.delete`).
 - **Alert history** with deep links. Notification messages link straight to the alarm.
-- The read-only MCP `heimdall_alerts` tool reports open alarms for the organization that has an admin (or `HEIMDALL_ORG_ID` when that is set). It includes a count per rule and can filter by rule name or host, so one long-running alarm does not hide the others.
+- **Read-only MCP endpoint**: exposes 11 read-only tools for AI assistants (`heimdall_status`, `heimdall_agents`, `heimdall_agent`, `heimdall_alerts`, `heimdall_incidents`, `heimdall_findings`, `heimdall_logs`, `heimdall_metric_history`, `heimdall_uptime`, `heimdall_forecast`, `heimdall_traces`) with scoped tokens and OAuth support. See the [MCP exposure runbook](../runbooks/mcp-exposure.md).
 
 ## Settings (`/dashboard/settings`)
 
@@ -152,5 +164,3 @@ The alarm console: open, muted, recovered and dismissed alerts from metric rules
 ## Not in the console (yet)
 
 - Changing your own password, or emailing an invitation (an invited user gets a one-time password to hand over)
-- Custom log rules or custom metric rules (built-in rules can be tuned and disabled)
-- **Acknowledge, maintenance windows and escalation** (operator or admin): open an alert on the Alarms page and press **Acknowledge** to say you are on it; it stays open and shows who and when. In Settings, **Maintenance windows** take a name, a start, an end (up to 31 days) and a scope of one host or all hosts. An alert that opens inside a window is recorded as usual but no notification is sent, and recoveries are held back too. **Escalation** (Settings → Escalation) picks one channel and a delay in minutes (1 to 1440): if a notified alert is still not acknowledged, and has not recovered or been dismissed or muted, that channel gets one extra "ESCALATED" notice after the delay. The delayed send is stored in the outbox, so it survives a hub restart. Escalation applies to host metric and log alerts. API: `POST /api/v1/alerts/:id/ack`, `GET/POST /api/v1/alerts/maintenance`, `DELETE /api/v1/alerts/maintenance/:id`, and `alertEscalation` on `PATCH /api/v1/org/settings`; audit actions `alert.ack`, `alert.maintenance.create`, `alert.maintenance.delete`.

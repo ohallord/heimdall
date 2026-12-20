@@ -130,7 +130,7 @@ export function UptimePanel({
 
       <div className="overflow-x-auto border border-border bg-surface">
         <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+          <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
             <tr>
               <th className="px-4 py-2">Check</th>
               <th className="px-4 py-2">Status</th>

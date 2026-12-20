@@ -6,6 +6,7 @@
 #                                                                      # in sudo's journal (_CMDLINE)
 #   curl -fsSL https://<hub>/install.sh | sudo OTEL=1 bash              # + OTel collector (prompts hdo_…)
 #   curl -fsSL https://<hub>/install.sh | sudo bash -s -- --uninstall   # remove (PURGE=1: also state)
+#   curl -fsSL https://<hub>/install.sh | sudo bash -s -- --with-trivy  # + Trivy host posture scans
 #
 # Downloads the agent for this CPU plus the host installers from the hub's /downloads/, checks
 # every file against the hub's SHA256SUMS, then runs install-agent.sh (and install-otelcol.sh when
@@ -16,7 +17,7 @@
 #   TOKEN_FILE / TOKEN          agent token (hdt_…); prompted on the terminal when unset
 #   OTEL_TOKEN_FILE / OTEL_TOKEN  OTel ingest token (hdo_…); installs the collector
 #   OTEL=1                      install the collector, prompting for its token
-#   HOSTNAME_VALUE CLUSTER_ID ENABLE_K8S LOG_UNITS LOG_PATHS OTELCOL_BIN DOCKER   passed through
+#   HOSTNAME_VALUE CLUSTER_ID ENABLE_K8S LOG_UNITS LOG_PATHS OTELCOL_BIN DOCKER WITH_TRIVY  passed through
 #                               (DOCKER=0: do not add user heimdall to the docker group)
 #   EXPECTED_SHA256             sha256 of the hub's SHA256SUMS, obtained out of band (release notes,
 #                               another admin); when set it must match or nothing is installed.
@@ -45,12 +46,15 @@ say() { echo "==> $*"; }
 usage() { sed -n "2,29p" "${BASH_SOURCE[0]}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
 
 MODE=install
-case "${1:-}" in
-  "") ;;
+WITH_TRIVY="${WITH_TRIVY:-0}"
+for arg in "$@"; do
+  case "$arg" in
   --uninstall) MODE=uninstall ;;
+  --with-trivy) WITH_TRIVY=1 ;;
   -h|--help) usage; exit 0 ;;
-  *) die "unknown argument: $1 (use --help)" ;;
-esac
+  *) die "unknown argument: $arg (use --help)" ;;
+  esac
+done
 
 [[ -n "$HUB_URL" ]] || die "HUB_URL is required (e.g. curl -fsSL https://hub/install.sh | sudo HUB_URL=https://hub bash)" 2
 HUB_URL="${HUB_URL%/}"
@@ -165,7 +169,7 @@ if [[ "$MODE" == install ]]; then
 fi
 say "Verified against SHA256SUMS"
 
-export HUB_URL DRY_RUN DESTDIR
+export HUB_URL DRY_RUN DESTDIR WITH_TRIVY
 
 if [[ "$MODE" == uninstall ]]; then
   bash "$W/scripts/install-agent.sh" --uninstall </dev/null

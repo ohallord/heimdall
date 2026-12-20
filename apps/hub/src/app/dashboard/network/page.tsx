@@ -86,7 +86,7 @@ export default async function NetworkPage() {
                         {dev.deviceKey}
                       </p>
                       <table className="mt-2 w-full text-left text-sm">
-                        <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+                        <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                           <tr>
                             <th className="px-3 py-2 font-medium">When</th>
                             <th className="px-3 py-2 font-medium">Severity</th>
@@ -151,7 +151,7 @@ export default async function NetworkPage() {
           </EmptyState>
         ) : (
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+            <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
               <tr>
                 <th className="px-4 py-2 font-medium">Namespace</th>
                 <th className="px-4 py-2 font-medium">Service</th>
@@ -211,7 +211,7 @@ export default async function NetworkPage() {
           </EmptyState>
         ) : (
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+            <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
               <tr>
                 <th className="px-4 py-2 font-medium">When</th>
                 <th className="px-4 py-2 font-medium">Metric</th>

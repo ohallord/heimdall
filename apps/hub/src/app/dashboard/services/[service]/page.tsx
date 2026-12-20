@@ -135,7 +135,7 @@ export default async function ServiceDetailPage({
               </h2>
             </div>
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+              <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                 <tr>
                   <th className="px-4 py-2 font-medium">Operation</th>
                   <th className="px-4 py-2 font-medium">Rate</th>
@@ -149,7 +149,7 @@ export default async function ServiceDetailPage({
                   <tr
                     key={o.name}
                     className={`border-b border-border last:border-0 ${
-                      o.name === op ? "bg-[#f8fafb]" : ""
+                      o.name === op ? "bg-background" : ""
                     }`}
                   >
                     <td className="max-w-[20rem] truncate px-4 py-2 font-mono text-xs">
@@ -292,7 +292,7 @@ export default async function ServiceDetailPage({
               </EmptyState>
             ) : (
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+                <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                   <tr>
                     <th className="px-4 py-2 font-medium">When</th>
                     <th className="px-4 py-2 font-medium">Metric</th>

@@ -68,7 +68,7 @@ function CopyLine({ label, text }: { label: string; text: string }) {
     <div className="space-y-1">
       <p className="text-xs text-muted">{label}</p>
       <div className="flex items-start gap-2">
-        <code className="flex-1 break-all border border-border bg-[#f8fafb] px-3 py-2 font-mono text-xs">
+        <code className="flex-1 break-all border border-border bg-background px-3 py-2 font-mono text-xs">
           {text}
         </code>
         <button

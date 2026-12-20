@@ -29,6 +29,19 @@ spec:
       {{- if .Values.agent.rbac.create }}
       serviceAccountName: {{ include "heimdall.name" . }}-agent
       {{- end }}
+      {{- if .Values.agent.hostPosture.enabled }}
+      initContainers:
+        - name: trivy-copy
+          image: {{ .Values.agent.hostPosture.trivyImage | quote }}
+          command: ["cp", "/usr/local/bin/trivy", "/trivy/trivy"]
+          volumeMounts:
+            - name: trivy-bin
+              mountPath: /trivy
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+      {{- end }}
       containers:
         - name: agent
           image: {{ .Values.image.agent }}
@@ -65,6 +78,14 @@ spec:
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "utility"
           {{- end }}
+          {{- if .Values.agent.hostPosture.enabled }}
+            - name: HEIMDALL_HOST_POSTURE
+              value: "1"
+            - name: HEIMDALL_TRIVY_BIN
+              value: /trivy/trivy
+            - name: HEIMDALL_HOST_ROOT
+              value: {{ include "heimdall.hostMounts.mountPath" . | quote }}
+          {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp
@@ -76,6 +97,11 @@ spec:
               readOnly: true
               # Propagate nested host mounts (e.g. separate /var) under /host.
               mountPropagation: HostToContainer
+          {{- end }}
+          {{- if .Values.agent.hostPosture.enabled }}
+            - name: trivy-bin
+              mountPath: /trivy
+              readOnly: true
           {{- end }}
         {{- if and .Values.otel.collector.enabled (eq .Values.otel.collector.mode "sidecar") }}
         {{- include "heimdall.otel.container" (dict "root" . "logs" false) | nindent 8 }}
@@ -104,5 +130,9 @@ spec:
           hostPath:
             path: {{ include "heimdall.hostMounts.hostRoot" . | quote }}
             type: Directory
+      {{- end }}
+      {{- if .Values.agent.hostPosture.enabled }}
+        - name: trivy-bin
+          emptyDir: {}
       {{- end }}
 {{- end }}

@@ -133,6 +133,12 @@ agent:
   gpu:
     nvidia: false
     runtimeClassName: nvidia
+  # Host posture scans with Trivy (opt-in). When true, an initContainer copies
+  # Trivy into a shared emptyDir and the agent runs HEIMDALL_HOST_POSTURE=1.
+  # Requires agent.hostMounts.enabled=true (host root mounted at /host) to scan the node.
+  hostPosture:
+    enabled: false
+    trivyImage: aquasec/trivy:0.70.0
 
 postgres:
   enabled: true

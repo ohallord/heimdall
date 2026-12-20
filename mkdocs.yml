@@ -92,9 +92,12 @@ nav:
   - Runbooks:
       - Audit log: runbooks/audit-log.md
       - Bootstrap token: runbooks/bootstrap-token.md
+      - Custom alert rules: runbooks/custom-alert-rules.md
       - Helm upgrade — new values: runbooks/helm-upgrade-new-values.md
+      - K8s metrics RBAC: runbooks/k8s-metrics-rbac.md
       - LXD test host: runbooks/lxd-test-host.md
       - MCP exposure: runbooks/mcp-exposure.md
+      - Notification delivery: runbooks/notification-delivery.md
       - Phase-24 hardening: runbooks/phase-24-hardening.md
       - Postgres password: runbooks/postgres-password.md
       - Postgres recovery: runbooks/postgres-recovery.md

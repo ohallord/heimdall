@@ -222,7 +222,7 @@ export default async function HostDetailPage({
               <p className="px-4 py-6 text-sm text-muted">No filesystem samples yet.</p>
             ) : (
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+                <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                   <tr>
                     <th className="px-4 py-2">Path</th>
                     <th className="px-4 py-2">Status</th>
@@ -278,7 +278,7 @@ export default async function HostDetailPage({
                 </p>
               </div>
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+                <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                   <tr>
                     <th className="px-4 py-2">Device</th>
                     <th className="px-4 py-2">Model</th>
@@ -328,16 +328,34 @@ export default async function HostDetailPage({
             </span>
           </div>
           {postureFindings.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted">
-              No host posture findings yet. Install Trivy beside the agent, mount the host root
-              (Helm uses <span className="font-mono text-xs">/host</span>), then run{" "}
-              <span className="font-mono text-xs">heimdall-agent scan-host</span> or set{" "}
-              <span className="font-mono text-xs">HEIMDALL_HOST_POSTURE=1</span>.
-              See deploy docs — Trivy is optional and not in the default distroless image.
-            </p>
+            <div className="px-4 py-6 text-sm text-muted space-y-3">
+              <p className="font-medium text-foreground">No host posture findings yet — enable scanning to get started:</p>
+              <div className="space-y-2">
+                <p className="font-semibold text-xs uppercase tracking-wide text-muted">Bare-metal agent</p>
+                <pre className="overflow-x-auto rounded border border-border bg-background px-3 py-2 font-mono text-xs">
+                  {`curl -fsSL https://<your-hub>/install.sh | sudo bash -s -- --with-trivy\n# or from repo:\n./scripts/install-agent.sh --with-trivy`}
+                </pre>
+              </div>
+              <div className="space-y-2">
+                <p className="font-semibold text-xs uppercase tracking-wide text-muted">Kubernetes (Helm)</p>
+                <pre className="overflow-x-auto rounded border border-border bg-background px-3 py-2 font-mono text-xs">
+                  {`helm upgrade --install heimdall deploy/helm/heimdall \\\n  --set agent.hostPosture.enabled=true \\\n  --set agent.hostMounts.enabled=true`}
+                </pre>
+              </div>
+              <div className="space-y-2">
+                <p className="font-semibold text-xs uppercase tracking-wide text-muted">Docker Compose</p>
+                <pre className="overflow-x-auto rounded border border-border bg-background px-3 py-2 font-mono text-xs">
+                  {`docker compose --profile with-trivy up -d agent-posture`}
+                </pre>
+              </div>
+              <p className="text-xs text-muted">
+                Trivy is optional and not in the default distroless image. See{" "}
+                <a href="/docs/host-posture.md" className="text-signal underline">docs/host-posture.md</a>.
+              </p>
+            </div>
           ) : (
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-[#f8fafb] font-mono text-xs uppercase text-muted">
+              <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                 <tr>
                   <th className="px-4 py-2">Severity</th>
                   <th className="px-4 py-2">Title</th>

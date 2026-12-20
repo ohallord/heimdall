@@ -32,7 +32,37 @@ trivy version
 HEIMDALL_TRIVY_BIN=/usr/local/bin/trivy trivy version
 ```
 
-## Quick start (standalone)
+## Quick start
+
+### Bare-metal agent (`--with-trivy`)
+
+The easiest way to install Trivy alongside the agent and enable host posture in one step:
+
+```bash
+# Production (downloads from your hub's /install.sh):
+curl -fsSL https://your-hub.example.com/install.sh | bash -s -- --with-trivy
+
+# From the repo:
+HUB_URL=https://your-hub TOKEN=hdt_… ./scripts/install-agent.sh --with-trivy
+```
+
+`--with-trivy` downloads Trivy (default `0.70.0`, override with `TRIVY_VERSION=…`), installs it
+to `${INSTALL_DIR}/trivy`, and writes `HEIMDALL_HOST_POSTURE=1` + `HEIMDALL_TRIVY_BIN` to
+`/etc/heimdall/agent.env` automatically.
+
+### Kubernetes (Helm)
+
+```bash
+helm upgrade --install heimdall deploy/helm/heimdall \
+  --set agent.hostPosture.enabled=true \
+  --set agent.hostMounts.enabled=true
+```
+
+When `agent.hostPosture.enabled=true`, the chart adds a `trivy-copy` initContainer that copies
+Trivy from `aquasec/trivy:0.70.0` into a shared `emptyDir`, and sets `HEIMDALL_HOST_POSTURE=1`
+on the agent. Override the Trivy image with `--set agent.hostPosture.trivyImage=aquasec/trivy:X.Y.Z`.
+
+### Standalone (one-shot scan)
 
 From the repo root, with hub already up (e.g. Compose on `:43123`):
 
@@ -91,7 +121,16 @@ journalctl -u heimdall-agent -f   # look for "host posture"
 
 ### Helm
 
-Keep host mounts enabled (default). Set agent env, e.g.:
+The simplest path — use `agent.hostPosture.enabled=true` (adds a `trivy-copy` initContainer automatically):
+
+```bash
+helm upgrade --install heimdall ./deploy/helm/heimdall \
+  --namespace heimdall --create-namespace \
+  --set agent.hostPosture.enabled=true \
+  --set agent.hostMounts.enabled=true
+```
+
+Or to set only env vars with a custom Trivy install:
 
 ```bash
 helm upgrade --install heimdall ./deploy/helm/heimdall \
@@ -100,7 +139,7 @@ helm upgrade --install heimdall ./deploy/helm/heimdall \
   --set agent.env.HEIMDALL_HOST_ROOT=/host
 ```
 
-Install Trivy **in the agent pod** (custom image / sidecar / init) or run `scan-host` from a node that can reach the hub — the chart’s default image is still distroless without Trivy.
+The chart’s default image is distroless without Trivy; `agent.hostPosture.enabled=true` handles copying it.
 
 ### Docker Compose
 

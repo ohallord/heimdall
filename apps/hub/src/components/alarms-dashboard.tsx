@@ -69,7 +69,7 @@ function IncidentRow({ incident }: { incident: Incident }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full flex-col gap-1.5 px-4 py-3 text-left hover:bg-[#f8fafb]"
+        className="flex w-full flex-col gap-1.5 px-4 py-3 text-left hover:bg-background"
       >
         <div className="flex flex-wrap items-center gap-2">
           <IncidentStatusBadge status={incident.status} />
@@ -543,7 +543,7 @@ export function AlarmsDashboard({
                     <button
                       type="button"
                       onClick={() => select(e.id)}
-                      className={`flex w-full flex-col gap-1 px-4 py-3 text-left text-sm hover:bg-[#f8fafb] ${
+                      className={`flex w-full flex-col gap-1 px-4 py-3 text-left text-sm hover:bg-background ${
                         active ? "bg-[#eef7f8]" : ""
                       }`}
                     >
@@ -740,7 +740,7 @@ export function AlarmsDashboard({
                 <p className="mb-2 font-mono text-xs uppercase text-muted">
                   Payload
                 </p>
-                <pre className="overflow-x-auto bg-[#f8fafb] p-3 font-mono text-xs leading-relaxed">
+                <pre className="overflow-x-auto bg-background p-3 font-mono text-xs leading-relaxed">
                   {JSON.stringify(selected.payload, null, 2)}
                 </pre>
               </div>

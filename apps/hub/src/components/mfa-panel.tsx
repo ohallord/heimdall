@@ -104,7 +104,7 @@ export function MfaPanel() {
         <div className="space-y-2 border border-signal p-4">
           <p className="text-sm font-semibold">Recovery codes</p>
           <p className="text-xs text-danger">Shown once. Store them somewhere safe; each works one time.</p>
-          <code className="block whitespace-pre-wrap border border-border bg-[#f8fafb] px-3 py-2 font-mono text-xs">
+          <code className="block whitespace-pre-wrap border border-border bg-background px-3 py-2 font-mono text-xs">
             {codes.join("\n")}
           </code>
           <button
@@ -125,7 +125,7 @@ export function MfaPanel() {
             <p className="text-xs text-muted">
               Add this key to your authenticator app, then enter the 6-digit code it shows.
             </p>
-            <code className="block break-all border border-border bg-[#f8fafb] px-3 py-2 font-mono text-xs">{totp.secret}</code>
+            <code className="block break-all border border-border bg-background px-3 py-2 font-mono text-xs">{totp.secret}</code>
             <a href={totp.uri} className="block break-all font-mono text-xs text-signal hover:underline">
               Open in authenticator
             </a>

@@ -28,7 +28,7 @@ Self-hosted monitoring for servers, Docker and Kubernetes. Uptime checks, securi
 
 -   **One service, not a stack**
 
-    Fleet health, security findings, uptime, logs, APM and alerting without wiring together Prometheus, Grafana, an uptime tool and a scanner. The hub and Postgres are the only things to run.
+    Fleet health (with NVIDIA GPU and S.M.A.R.T. disk health), security findings, uptime checks and public `/status` page, SLOs, disk-fill forecasts, logs, APM and alerting without wiring together Prometheus, Grafana, an uptime tool and a scanner. The hub and Postgres are the only things to run.
 
 -   **Outbound-only agents**
 
@@ -36,11 +36,11 @@ Self-hosted monitoring for servers, Docker and Kubernetes. Uptime checks, securi
 
 -   **Security next to health**
 
-    Trivy and OSV findings, host posture, GitHub and GitLab security alerts and optional Falco runtime events sit beside CPU, memory and uptime.
+    Trivy and OSV findings, one-flag host posture (`--with-trivy`), GitHub Dependabot and code scanning alerts, GitLab security alerts and optional Falco runtime events sit beside CPU, memory and uptime.
 
 -   **Alerts that reach you**
 
-    Sustain windows, auto-recovery, mute and quiet hours. Email, Slack, Discord, SMS, ntfy, Pushover, Telegram and PagerDuty.
+    Sustain windows, custom metric/log rules, anomaly and forecast alarms, SLO burn alerts, incident timelines, acknowledge, maintenance windows, escalation, auto-recovery, mute and quiet hours. Email, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty and webhooks.
 
 -   **Homelab to small fleet**
 

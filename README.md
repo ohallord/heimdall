@@ -17,19 +17,9 @@ I built this because I needed a single place to monitor my homelab. It started a
 
 ## Why Heimdall Monitoring
 
-- **One console instead of several tools.** Fleet health, security findings, uptime checks, log threats, APM and alerting in a single self-hosted service — no need to wire together Prometheus, Grafana, an uptime tool, a vulnerability scanner, and a SIEM.
+- **One console instead of several tools.** Fleet health (including NVIDIA GPU and S.M.A.R.T. disk health), security findings, uptime checks and public `/status` page, SLOs, disk-fill forecasts, log threats, APM and alerting in a single self-hosted service — no need to wire together Prometheus, Grafana, an uptime tool, a vulnerability scanner, and a SIEM.
 - **Outbound-only agents.** Agents dial out to the hub; your host firewalls stay closed. Hosts behind NAT work too.
-- **Security findings next to health.** Trivy and OSV findings, host posture, GitHub and GitLab security alerts, and optional Falco runtime events appear in the same console as CPU, memory and uptime.
-- **Homelab to small fleet.** Designed for one person or a small team managing tens of servers, not a cloud-scale platform.
-- **Docker Compose or Helm.** One guided installer covers both: the hub plus Postgres, with no message queue to operate.
-
-**Docs:** [ohallord.github.io/heimdall](https://ohallord.github.io/heimdall/) · [How it compares to Prometheus, Uptime Kuma, Beszel, Netdata and Datadog](https://ohallord.github.io/heimdall/user-guide/comparison/)
-
-## Why Heimdall Monitoring
-
-- **One console instead of several tools.** Fleet health, security findings, uptime checks, log threats, APM and alerting in a single self-hosted service — no need to wire together Prometheus, Grafana, an uptime tool, a vulnerability scanner, and a SIEM.
-- **Outbound-only agents.** Agents dial out to the hub; your host firewalls stay closed. Hosts behind NAT work too.
-- **Security findings next to health.** Trivy and OSV findings, host posture, GitHub and GitLab security alerts, and optional Falco runtime events appear in the same console as CPU, memory and uptime.
+- **Security findings next to health.** Trivy and OSV findings, one-flag host posture (`--with-trivy` / Helm `agent.hostPosture.enabled`), GitHub Dependabot and code scanning alerts, GitLab security alerts, and optional Falco runtime events appear in the same console as CPU, memory and uptime.
 - **Homelab to small fleet.** Designed for one person or a small team managing tens of servers, not a cloud-scale platform.
 - **Docker Compose or Helm.** One guided installer covers both: the hub plus Postgres, with no message queue to operate.
 
@@ -37,13 +27,13 @@ I built this because I needed a single place to monitor my homelab. It started a
 
 ## What it does
 
-- **Fleet:** servers, containers and Kubernetes clusters with problems-first status bands and 60-day metric history.
-- **Alerting:** per-rule sustain window, auto-recovery, mute and quiet hours. Channels: email, Slack, Discord, SMS, ntfy, Pushover, Telegram and PagerDuty.
-- **Uptime:** synthetic HTTP, TCP and TLS-certificate checks run by the hub.
-- **Security:** Trivy findings, host posture, scheduled GitHub and GitLab sync (paginated; findings closed upstream resolve here), runtime and network exposure.
-- **Observability:** OTLP metrics, logs and traces, with an APM service list and span waterfalls.
-- **Operations:** audit log of administrative changes, backup/restore, OIDC SSO, MFA (TOTP and passkeys), per-agent tokens.
-- **Integrations:** UniFi Alarm Manager webhooks and a read-only MCP endpoint for AI assistants.
+- **Fleet:** servers (compact Beszel-style host page with NVIDIA GPU and S.M.A.R.T. disk health), containers and Kubernetes clusters with problems-first status bands and 60-day metric history.
+- **Alerting:** per-rule sustain window, custom metric and log-text rules, anomaly & disk-fill forecast alarms, incident grouping & timelines, acknowledge, maintenance windows, one-step escalation, auto-recovery, mute, quiet hours, and a durable notification outbox with retry. Channels: email, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty and generic webhooks.
+- **Uptime & SLOs:** synthetic HTTP, keyword, TCP, TLS-certificate, DNS, ICMP ping and heartbeat checks run by the hub, 30-day availability, multi-window SLO error-budget burn alerts, and an optional public `/status` page.
+- **Security:** Trivy findings, one-flag host posture, scheduled GitHub (Dependabot & code scanning) and GitLab sync (paginated; findings closed upstream resolve here), runtime and network exposure.
+- **Observability:** OTLP metrics, logs and traces, with an APM service list, 30-day availability, and span waterfalls.
+- **Operations:** light/dark mode, user and alert-channel management in the console, audit log of administrative changes, backup/restore, OIDC SSO, MFA (TOTP and passkeys), per-agent tokens.
+- **Integrations:** UniFi Alarm Manager webhooks and a read-only MCP endpoint (11 tools, scoped tokens & OAuth) for AI assistants.
 
 ## Screenshots
 
@@ -176,7 +166,7 @@ Each agent dials the hub. Host firewalls stay closed for Heimdall. That matches 
 ## Known limits
 
 - OTLP: HTTP JSON only (metrics, logs, traces). No gRPC, no protobuf.
-- Default agent image is distroless and does not bundle Trivy; host posture needs a host Trivy binary.
+- Default agent image is distroless and does not bundle Trivy; enable host posture with `install-agent.sh --with-trivy` (bare-metal) or `agent.hostPosture.enabled=true` (Helm initContainer).
 - Compose sample agent keeps Kubernetes scrape **off**. Helm chart defaults K8s scrape **on** for in-cluster agents.
 - Public releases are squashed snapshot commits from the private repo; they are not a 1:1 private history mirror.
 - Guided installer modes claimed here: **Compose** (file generation + documented `docker compose up`) and **Helm values overlay**. Full in-cluster verification is left to your `helm`/`kubectl` environment. Bare-metal **hub** install is not automated; bare-metal **agent** install is.

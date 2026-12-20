@@ -19,6 +19,10 @@
 #                    https is required otherwise, except loopback or a single-label/*.svc name)
 #   DRY_RUN=1        Print actions without writing
 #   DESTDIR          Root prefix for every written path (tests)
+#   WITH_TRIVY=1     Download Trivy and enable host posture scanning (writes HEIMDALL_HOST_POSTURE=1)
+#   TRIVY_VERSION    Trivy version to install (default: 0.70.0)
+#   TRIVY_BIN        Trivy binary install path (default: ${INSTALL_DIR}/trivy)
+#   --with-trivy     CLI alias for WITH_TRIVY=1
 #   --uninstall      Stop + disable the unit; remove binary, unit, env file (PURGE=1 also state dir)
 set -euo pipefail
 
@@ -34,6 +38,9 @@ DOCKER="${DOCKER:-auto}"
 DRY_RUN="${DRY_RUN:-0}"
 DESTDIR="${DESTDIR:-}"
 PURGE="${PURGE:-0}"
+WITH_TRIVY="${WITH_TRIVY:-0}"
+TRIVY_VERSION="${TRIVY_VERSION:-0.70.0}"
+TRIVY_BIN="${TRIVY_BIN:-${INSTALL_DIR}/trivy}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 UNIT_SRC="${UNIT_SRC:-$ROOT/deploy/systemd/heimdall-agent.service}"
@@ -53,16 +60,22 @@ Environment:
   DRY_RUN=1              print steps only
   --uninstall            remove binary, unit and env (PURGE=1 also /var/lib/heimdall)
   ENABLE_K8S=true        for kubeconfig / in-cluster hosts that should scrape K8s
+  WITH_TRIVY=1           download Trivy and write HEIMDALL_HOST_POSTURE=1 to env file
+  --with-trivy           CLI alias for WITH_TRIVY=1
+  TRIVY_VERSION          Trivy release to download (default: 0.70.0)
 
 For agent + OpenTelemetry Collector (metrics + logs), prefer:
   ./scripts/install-baremetal.sh
 EOF
 }
 
-if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  usage
-  exit 0
-fi
+# Scan all positional args for flags before checking required env vars.
+for _arg in "$@"; do
+  case "$_arg" in
+    -h|--help)    usage; exit 0 ;;
+    --with-trivy) WITH_TRIVY=1 ;;
+  esac
+done
 
 run() {
   if [[ "$DRY_RUN" == "1" ]]; then
@@ -197,6 +210,11 @@ EOF
   if [[ "$ALLOW_INSECURE" == "1" ]]; then
     content+=$'\nHEIMDALL_ALLOW_INSECURE=1'
   fi
+  if [[ "$WITH_TRIVY" == "1" ]]; then
+    content+=$'\nHEIMDALL_HOST_POSTURE=1'
+    content+=$'\nHEIMDALL_TRIVY_BIN='"${TRIVY_BIN}"
+    content+=$'\nHEIMDALL_HOST_ROOT=${HEIMDALL_HOST_ROOT:-/}'
+  fi
   if [[ "$DRY_RUN" == "1" ]]; then
     echo "+ write ${ENV_FILE}"
     echo "$content" | sed -e "s/^\(HEIMDALL_BOOTSTRAP_TOKEN=\).*/\1***/" -e "s/^/  /"
@@ -205,6 +223,34 @@ EOF
   install -d -m 0755 "${DESTDIR}$(dirname "$ENV_FILE")"
   (umask 077; printf "%s\n" "$content" >"${DESTDIR}$ENV_FILE")
   chmod 0600 "${DESTDIR}$ENV_FILE"
+}
+
+install_trivy() {
+  local dest="${DESTDIR}${TRIVY_BIN}"
+  if [[ -x "$dest" ]]; then
+    echo "Trivy already at ${dest}, skipping download"
+    return
+  fi
+  local url="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+  if [[ "$DRY_RUN" == "1" ]]; then
+    echo "+ install_trivy: download ${url}"
+    echo "+ install_trivy: extract trivy → ${dest} (mode 0755)"
+    return
+  fi
+  local tmpdir
+  tmpdir="$(mktemp -d)"
+  trap 'rm -rf "$tmpdir"' EXIT
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$url" | tar -xz -C "$tmpdir" trivy
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO- "$url" | tar -xz -C "$tmpdir" trivy
+  else
+    echo "error: neither curl nor wget found; cannot download Trivy" >&2
+    exit 1
+  fi
+  run install -d -m 0755 "${DESTDIR}$(dirname "$TRIVY_BIN")"
+  run install -m 0755 "$tmpdir/trivy" "$dest"
+  echo "Installed Trivy ${TRIVY_VERSION} → ${dest}"
 }
 
 if ! BIN="$(resolve_binary)"; then
@@ -232,6 +278,9 @@ if [[ "$BIN" != "${INSTALL_DIR}/heimdall-agent" ]]; then
   run install -m 0755 "$BIN" "${DESTDIR}${INSTALL_DIR}/heimdall-agent"
 fi
 
+if [[ "$WITH_TRIVY" == "1" ]]; then
+  install_trivy
+fi
 write_env
 run install -d -m 0755 "${DESTDIR}$(dirname "$UNIT_DST")"
 run install -m 0644 "$UNIT_SRC" "${DESTDIR}$UNIT_DST"

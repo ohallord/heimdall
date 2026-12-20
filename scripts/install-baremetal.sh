@@ -41,6 +41,8 @@ Environment:
   LOG_UNITS                        comma-separated systemd units for journald
   LOG_PATHS                        comma-separated file globs for filelog
   HEIMDALL_ALLOW_INSECURE=1        accept a plain-http HUB_URL (install-agent.sh refuses it otherwise)
+  WITH_TRIVY=1                     download Trivy and enable host posture scans (passed to install-agent.sh)
+  TRIVY_VERSION                    Trivy release to download (default: 0.70.0)
   DRY_RUN=1                        print steps only
 USAGE
 }
@@ -69,6 +71,8 @@ agent_env=(
 [[ -n "${CLUSTER_ID:-}" ]] && agent_env+=("CLUSTER_ID=$CLUSTER_ID")
 [[ -n "${ENABLE_K8S:-}" ]] && agent_env+=("ENABLE_K8S=$ENABLE_K8S")
 [[ -n "${BINARY:-}" ]] && agent_env+=("BINARY=$BINARY")
+[[ -n "${WITH_TRIVY:-}" ]] && agent_env+=("WITH_TRIVY=$WITH_TRIVY")
+[[ -n "${TRIVY_VERSION:-}" ]] && agent_env+=("TRIVY_VERSION=$TRIVY_VERSION")
 env "${agent_env[@]}" "$ROOT/scripts/install-agent.sh"
 
 echo "==> Installing OpenTelemetry Collector (install-otelcol.sh)"
