@@ -21,6 +21,9 @@ spec:
         app.kubernetes.io/name: {{ include "heimdall.name" . }}
         app.kubernetes.io/component: agent
     spec:
+      {{- if and .Values.agent.gpu .Values.agent.gpu.nvidia }}
+      runtimeClassName: {{ .Values.agent.gpu.runtimeClassName | default "nvidia" | quote }}
+      {{- end }}
       securityContext:
         fsGroup: 65532 # distroless nonroot; makes the state volume writable
       {{- if .Values.agent.rbac.create }}
@@ -56,6 +59,12 @@ spec:
               value: {{ .Values.agent.enableK8s | quote }}
             - name: HEIMDALL_STATE_DIR
               value: {{ include "heimdall.agentState.dir" . | quote }}
+          {{- if and .Values.agent.gpu .Values.agent.gpu.nvidia }}
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "all"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: "utility"
+          {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp

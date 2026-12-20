@@ -124,6 +124,11 @@ agent:
     # under /host/… via mountPropagation: HostToContainer.
     hostRoot: "/"
     mountPath: "/host"
+  # NVIDIA GPU metrics: opt-in for nodes with the nvidia RuntimeClass.
+  # Injects nvidia-smi and libnvidia-ml without consuming an nvidia.com/gpu slot.
+  gpu:
+    nvidia: false
+    runtimeClassName: nvidia
 
 postgres:
   enabled: true

@@ -87,4 +87,10 @@ fi
 grep -qF 'http://192.168.5.8:43123' "$SNAP/scripts/test-install-host.sh" \
   || { echo "publish rewrote RFC1918 samples in scripts/test-install-host.sh" >&2; exit 1; }
 
+# Publish workdirs must not land on a tmpfs /tmp, and a killed --push must not
+# leak the clone. The script prefers /var/tmp when TMPDIR is unset and /tmp is tmpfs.
+grep -q 'tmpfs' "$ROOT/scripts/publish.sh" || { echo "publish.sh missing tmpfs TMPDIR guard" >&2; exit 1; }
+grep -q 'PUSH_WORK' "$ROOT/scripts/publish.sh" || { echo "publish.sh missing PUSH_WORK cleanup" >&2; exit 1; }
+grep -q 'sweep_stale_publish_dirs' "$ROOT/scripts/publish.sh" || { echo "publish.sh missing stale dir sweep" >&2; exit 1; }
+
 echo "test-publish-gates: ok"

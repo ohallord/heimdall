@@ -13,6 +13,30 @@ RUN_TESTS=1
 SNAPSHOT_DIR=""
 KEEP_SNAPSHOT=0
 ASSEMBLE_ONLY=0
+PUSH_WORK=""
+ASKPASS_FILE=""
+GL_DIR=""
+DIFF_DIR=""
+
+# /tmp is tmpfs on the homelab host. A killed publish left ~1GiB clones in RAM.
+# Prefer /var/tmp unless the caller already set TMPDIR.
+if [[ -z "${TMPDIR:-}" ]]; then
+  tmp_fstype="$(findmnt -n -o FSTYPE /tmp 2>/dev/null || true)"
+  if [[ "$tmp_fstype" == "tmpfs" && -d /var/tmp && -w /var/tmp ]]; then
+    export TMPDIR=/var/tmp
+  fi
+fi
+
+sweep_stale_publish_dirs() {
+  local root d
+  for root in /tmp /var/tmp "${TMPDIR:-}"; do
+    [[ -d "$root" ]] || continue
+    while IFS= read -r -d '' d; do
+      rm -rf -- "$d"
+    done < <(find "$root" -maxdepth 1 -type d -name 'heimdall-publish-push.*' -mmin +180 -print0 2>/dev/null)
+  done
+}
+sweep_stale_publish_dirs
 
 usage() {
   cat <<'EOF'
@@ -81,9 +105,14 @@ SNAPSHOT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/heimdall-publish.XXXXXX")"
 cleanup() {
   if [[ "$KEEP_SNAPSHOT" -eq 0 && -n "$SNAPSHOT_DIR" && -d "$SNAPSHOT_DIR" ]]; then
     rm -rf "$SNAPSHOT_DIR"
-  else
+  elif [[ -n "$SNAPSHOT_DIR" ]]; then
     log "snapshot kept at $SNAPSHOT_DIR"
   fi
+  [[ -n "$PUSH_WORK" && -d "$PUSH_WORK" ]] && rm -rf "$PUSH_WORK"
+  [[ -n "$ASKPASS_FILE" && -f "$ASKPASS_FILE" ]] && rm -f "$ASKPASS_FILE"
+  [[ -n "$GL_DIR" && -d "$GL_DIR" ]] && rm -rf "$GL_DIR"
+  [[ -n "$DIFF_DIR" && -d "$DIFF_DIR" ]] && rm -rf "$DIFF_DIR"
+  return 0
 }
 trap cleanup EXIT
 
@@ -389,7 +418,9 @@ rm -rf "$DIFF_DIR"
 publish_snapshot() {
   local work askpass sha name email
   work="$(mktemp -d "${TMPDIR:-/tmp}/heimdall-publish-push.XXXXXX")"
+  PUSH_WORK="$work"
   askpass="$(mktemp)"
+  ASKPASS_FILE="$askpass"
   cat >"$askpass" <<'EOF'
 #!/bin/sh
 case "$1" in
@@ -463,6 +494,8 @@ EOF
   fi
   rm -rf "$work"
   rm -f "$askpass"
+  PUSH_WORK=""
+  ASKPASS_FILE=""
   unset GIT_ASKPASS
 }
 
