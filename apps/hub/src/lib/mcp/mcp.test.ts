@@ -72,13 +72,13 @@ describe("heimdall mcp", () => {
     resetDbForTests();
   });
 
-  it("registers exactly the ten read-only tools (unscoped)", async () => {
+  it("registers exactly the eleven read-only tools (unscoped)", async () => {
     const names = await withClient(async (client) => {
       const listed = await client.listTools();
       return listed.tools.map((tool) => tool.name);
     });
     expect(names).toEqual([...HEIMDALL_MCP_TOOLS]);
-    expect(names).toHaveLength(10);
+    expect(names).toHaveLength(11);
   });
 
   it("scoped server (logs only) lists exactly heimdall_logs", async () => {
@@ -95,6 +95,14 @@ describe("heimdall mcp", () => {
       return listed.tools.map((tool) => tool.name);
     }, ["fleet"]);
     expect(names).toEqual(["heimdall_status", "heimdall_agents", "heimdall_agent"]);
+  });
+
+  it("scoped server (alerts only) lists heimdall_alerts, heimdall_findings, heimdall_incidents", async () => {
+    const names = await withClient(async (client) => {
+      const listed = await client.listTools();
+      return listed.tools.map((tool) => tool.name);
+    }, ["alerts"]);
+    expect(names).toEqual(["heimdall_alerts", "heimdall_findings", "heimdall_incidents"]);
   });
 
   it("agent tool result has no token, secret, or authorization field", async () => {
@@ -505,6 +513,50 @@ describe("heimdall mcp", () => {
     ) as { ok?: boolean; error?: string };
     expect(errParsed.ok).toBe(false);
     expect(errParsed.error).toContain("trace not found");
+  });
+
+  it("heimdall_incidents: empty DB → incidents:[]; non-empty → returns grouped incidents", async () => {
+    const { org } = await createOrgAndAdmin({
+      orgName: "IncidentsOrg",
+      adminName: "Admin",
+      email: "incidents46@example.com",
+      password: "CorrectHorse1",
+    });
+    const db = await getDb();
+    const agentId = `agt_${Date.now()}`;
+    await db.query(
+      `INSERT INTO agents (id, org_id, hostname, version) VALUES ($1, $2, 'inc-host-01', 'test')`,
+      [agentId, org.id],
+    );
+
+    // Empty DB → empty list
+    const emptyResult = await withClient((client) =>
+      client.callTool({ name: "heimdall_incidents", arguments: { includeTimeline: false } }),
+    );
+    const emptyParsed = JSON.parse(
+      (emptyResult.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok: boolean; total: number; incidents: unknown[] };
+    expect(emptyParsed.ok).toBe(true);
+    expect(emptyParsed.incidents).toHaveLength(0);
+
+    // Insert one open alert
+    await db.query(
+      `INSERT INTO alert_events (id, org_id, severity, message, payload_json, fingerprint, status)
+       VALUES ($1, $2, 'warning', 'test incident', $3, NULL, 'open')`,
+      [newId("evt"), org.id, JSON.stringify({ agentId })],
+    );
+
+    const result = await withClient((client) =>
+      client.callTool({ name: "heimdall_incidents", arguments: { status: "open", includeTimeline: false } }),
+    );
+    const parsed = JSON.parse(
+      (result.content as Array<{ type: string; text: string }>).find((p) => p.type === "text")?.text ?? "{}",
+    ) as { ok: boolean; total: number; incidents: Array<{ id: string; status: string; severity: string; entityKind: string }> };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.incidents).toHaveLength(1);
+    expect(parsed.incidents[0]?.status).toBe("open");
+    expect(parsed.incidents[0]?.severity).toBe("warning");
+    expect(parsed.incidents[0]?.entityKind).toBe("host");
   });
 
   it("HEIMDALL_MCP_TOKEN_SCOPES=logs,metrics: bearer auth gives scopes [logs, metrics]", () => {

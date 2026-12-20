@@ -4,6 +4,8 @@ import { areAlertsPaused } from "@/lib/alerts/pause";
 import { serializeAlertEvent } from "@/lib/alerts/serialize";
 import { getSession } from "@/lib/auth/session";
 import { isSetupComplete, listAlertEvents } from "@/lib/db/store";
+import { listIncidents } from "@/lib/incidents/store";
+import type { Incident } from "@/lib/incidents/group";
 import { can } from "@/lib/rbac/permissions";
 
 export const dynamic = "force-dynamic";
@@ -22,18 +24,26 @@ export default async function AlarmsPage({
 
   const params = await searchParams;
   const orgId = session.orgId!;
-  const [openRows, historyRows] = await Promise.all([
+
+  const isIncidentsTab = params.tab === "incidents";
+
+  const [openRows, historyRows, incidents] = await Promise.all([
     listAlertEvents(orgId, { limit: 100, status: "open_queue" }),
     listAlertEvents(orgId, { limit: 100 }),
+    isIncidentsTab
+      ? listIncidents(orgId, { hours: 168, limit: 50, includeTimeline: true })
+      : Promise.resolve([] as Incident[]),
   ]);
 
   const openEvents = openRows.map(serializeAlertEvent);
   const historyEvents = historyRows.map(serializeAlertEvent);
   const canWrite = can(session.role!, "alerts:write");
   const initialTab =
-    params.tab === "history" || params.status === "history"
-      ? "history"
-      : "open";
+    params.tab === "incidents"
+      ? "incidents"
+      : params.tab === "history" || params.status === "history"
+        ? "history"
+        : "open";
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
@@ -53,6 +63,7 @@ export default async function AlarmsPage({
       <AlarmsDashboard
         openEvents={openEvents}
         historyEvents={historyEvents}
+        incidents={incidents}
         selectedId={params.id}
         initialTab={initialTab}
         canWrite={canWrite}

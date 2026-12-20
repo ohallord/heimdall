@@ -7,6 +7,7 @@ import {
   heimdallAlerts,
   heimdallFindings,
   heimdallForecast,
+  heimdallIncidents,
   heimdallLogs,
   heimdallMetricHistory,
   heimdallStatus,
@@ -21,6 +22,7 @@ export const HEIMDALL_MCP_TOOLS = [
   "heimdall_agent",
   "heimdall_alerts",
   "heimdall_findings",
+  "heimdall_incidents",
   "heimdall_logs",
   "heimdall_metric_history",
   "heimdall_uptime",
@@ -127,6 +129,42 @@ export function createHeimdallMcpServer(scopes?: McpScope[] | null): McpServer {
         annotations: READ_ONLY,
       },
       async () => guardTool(() => heimdallFindings()),
+    );
+  }
+
+  if (allow("heimdall_incidents")) {
+    server.registerTool(
+      "heimdall_incidents",
+      {
+        description:
+          "Read-only grouped incident list derived from alert_events. Incidents cluster alerts for the same entity (host, service, check, or org) separated by less than 30 minutes of quiet time. Returns status, severity, entity, alert count, start/end times, and an optional chronological timeline including alert events, vuln findings, and log matches. Does not change state.",
+        inputSchema: {
+          status: z
+            .enum(["open", "resolved", "all"])
+            .optional()
+            .describe('Filter by incident status: "open", "resolved", or "all" (default "all")'),
+          hours: z
+            .number()
+            .int()
+            .min(1)
+            .max(720)
+            .optional()
+            .describe("Lookback window in hours (1–720, default 168)"),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(50)
+            .optional()
+            .describe("Max incidents to return (1–50, default 20)"),
+          includeTimeline: z
+            .boolean()
+            .optional()
+            .describe("Include chronological timeline per incident (default true)"),
+        },
+        annotations: READ_ONLY,
+      },
+      async (args) => guardTool(() => heimdallIncidents(args)),
     );
   }
 

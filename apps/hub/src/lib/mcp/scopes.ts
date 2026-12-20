@@ -6,7 +6,7 @@
  */
 export const SCOPE_GROUPS = {
   fleet: ["heimdall_status", "heimdall_agents", "heimdall_agent"],
-  alerts: ["heimdall_alerts", "heimdall_findings"],
+  alerts: ["heimdall_alerts", "heimdall_findings", "heimdall_incidents"],
   logs: ["heimdall_logs"],
   metrics: ["heimdall_metric_history"],
   uptime: ["heimdall_uptime"],

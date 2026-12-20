@@ -36,6 +36,7 @@ import { querySeriesHistory } from "@/lib/metrics/series-history";
 import { listUptimeChecks, toView } from "@/lib/uptime/store";
 import { forecastDisk } from "@/lib/forecast/disk";
 import { getTrace, listRecentTraces } from "@/lib/otel/traces";
+import { listIncidents } from "@/lib/incidents/store";
 
 /** Fleet and MCP lists stay short. Rule counts are not capped by the event page. */
 export const MCP_LIST_CAP = 20;
@@ -549,6 +550,46 @@ export async function heimdallForecast(args: { days?: number } = {}): Promise<Ca
   return toolOk({
     ok: true,
     mounts: redactPublic(mounts.slice(0, MCP_LIST_CAP)),
+  });
+}
+
+export async function heimdallIncidents(args: {
+  status?: string;
+  hours?: number;
+  limit?: number;
+  includeTimeline?: boolean;
+} = {}): Promise<CallToolResult> {
+  const org = await primaryOrg();
+  if (!org) return toolError("no primary org");
+
+  const rawStatus = args.status?.trim() ?? "all";
+  const status =
+    rawStatus === "open" || rawStatus === "resolved" ? rawStatus : "all";
+  const hours = args.hours != null
+    ? Math.min(720, Math.max(1, Math.round(args.hours)))
+    : 168;
+  const limit = args.limit != null
+    ? Math.min(50, Math.max(1, Math.round(args.limit)))
+    : 20;
+  const includeTimeline = args.includeTimeline !== false;
+
+  const incidents = await listIncidents(org.id, { status, hours, limit, includeTimeline });
+
+  return toolOk({
+    ok: true,
+    total: incidents.length,
+    incidents: incidents.map((inc) => ({
+      id: inc.id,
+      status: inc.status,
+      severity: inc.severity,
+      entityKind: inc.entityKind,
+      entityId: inc.entityId,
+      entityLabel: inc.entityLabel,
+      alertCount: inc.alertCount,
+      startedAt: inc.startedAt,
+      endedAt: inc.endedAt,
+      ...(includeTimeline ? { timeline: inc.timeline.slice(0, 50) } : {}),
+    })),
   });
 }
 
