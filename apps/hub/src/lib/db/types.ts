@@ -518,4 +518,6 @@ export type SqlClient = {
     params?: unknown[],
   ): Promise<QueryResult<T>>;
   end?(): Promise<void>;
+  /** Run `fn` on one connection while holding a cross-process lock. */
+  exclusive?<T>(fn: (session: SqlClient) => Promise<T>): Promise<T>;
 };

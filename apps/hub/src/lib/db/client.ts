@@ -23,11 +23,23 @@ function splitSqlStatements(sql: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-async function applySchema(client: SqlClient): Promise<void> {
+// Next.js gives instrumentation and route handlers separate module graphs, so
+// several getDb() instances apply the schema concurrently at boot; the
+// DROP/ADD CONSTRAINT pairs race unless serialized across connections.
+const SCHEMA_LOCK_KEY = 4_812_046_046;
+
+export async function applySchema(client: SqlClient): Promise<void> {
   if (schemaApplied) return;
-  const sql = readFileSync(schemaPath(), "utf8");
-  for (const statement of splitSqlStatements(sql)) {
-    await client.query(statement);
+  const statements = splitSqlStatements(readFileSync(schemaPath(), "utf8"));
+  const run = async (session: SqlClient) => {
+    for (const statement of statements) {
+      await session.query(statement);
+    }
+  };
+  if (client.exclusive) {
+    await client.exclusive(run);
+  } else {
+    await run(client);
   }
   schemaApplied = true;
 }
@@ -56,6 +68,24 @@ async function createPgClient(databaseUrl: string): Promise<SqlClient> {
     },
     async end() {
       await pool.end();
+    },
+    async exclusive<T>(fn: (session: SqlClient) => Promise<T>): Promise<T> {
+      const conn = await pool.connect();
+      try {
+        await conn.query("SELECT pg_advisory_lock($1)", [SCHEMA_LOCK_KEY]);
+        try {
+          return await fn({
+            async query<R = Record<string, unknown>>(text: string, params: unknown[] = []) {
+              const result = await conn.query(text, params);
+              return { rows: result.rows as R[], rowCount: result.rowCount ?? 0 };
+            },
+          });
+        } finally {
+          await conn.query("SELECT pg_advisory_unlock($1)", [SCHEMA_LOCK_KEY]);
+        }
+      } finally {
+        conn.release();
+      }
     },
   };
 }
