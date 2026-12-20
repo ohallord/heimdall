@@ -7,7 +7,7 @@ import { K8sCharts, NodeBadges } from "@/components/k8s-charts";
 import { HostTabs, type HostTab } from "@/components/host-tabs";
 import { HostOverview } from "@/components/host-overview";
 import { buildK8sView } from "@/lib/charts/k8s-cards";
-import { buildSeriesCards } from "@/lib/charts/series-cards";
+import { buildDetailSeriesCards } from "@/lib/charts/series-cards";
 import { listRecentSeriesNames } from "@/lib/metrics/series";
 import { getMetricsRetentionDays } from "@/lib/metrics/retention";
 import { bandDotClass, bandTextClass } from "@/lib/alerts/bands";
@@ -89,7 +89,7 @@ export default async function HostDetailPage({
     ? (JSON.parse(containerRow.containers_json) as ContainerMetric[])
     : [];
   const smartDevices = smartRow ? (JSON.parse(smartRow.data_json) as SmartDevice[]) : [];
-  const seriesCards = tab === "details" ? buildSeriesCards(recentSeriesNames) : [];
+  const seriesCards = tab === "details" ? buildDetailSeriesCards(recentSeriesNames) : [];
 
   const rules = session.orgId ? await listAlertRules(session.orgId) : [];
   const diskRule = findHostRule(rules, "disk_percent");
@@ -387,7 +387,7 @@ export default async function HostDetailPage({
       {tab === "details" ? (
         <section>
           <p className="mb-4 text-sm text-muted">
-            Per-interface and per-device drill-down charts. Each card fetches its own range.
+            Additional host signals not shown on Overview (processes, TCP connections, uptime).
           </p>
           {seriesCards.length === 0 ? (
             <p className="text-sm text-muted">No series data reported yet.</p>

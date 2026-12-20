@@ -75,3 +75,10 @@ export function buildSeriesCards(names: string[]): SeriesCardSpec[] {
   }
   return cards;
 }
+
+const DETAIL_CARD_IDS = new Set(["processes", "tcp", "uptime"]);
+
+/** Cards for the host Details tab — only signals not already shown on Overview. */
+export function buildDetailSeriesCards(names: string[]): SeriesCardSpec[] {
+  return buildSeriesCards(names).filter((c) => DETAIL_CARD_IDS.has(c.id));
+}

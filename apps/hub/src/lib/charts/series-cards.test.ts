@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSeriesCards } from "./series-cards";
+import { buildDetailSeriesCards, buildSeriesCards } from "./series-cards";
 import { formatValue } from "./chart-math";
 
 describe("buildSeriesCards", () => {
@@ -44,6 +44,27 @@ describe("buildSeriesCards", () => {
       `gpu_mem_used:${id}`,
     ]);
     expect(cards.find((c) => c.id === "gpu-power")!.kind).toBe("watts");
+  });
+});
+
+describe("buildDetailSeriesCards", () => {
+  it("keeps only Processes, TCP connections, and Uptime (omits network/disk/containers/gpu)", () => {
+    const cards = buildDetailSeriesCards([
+      "net_rx:br-120d93b2e548",
+      "net_tx:br-120d93b2e548",
+      "disk_read:dm-0",
+      "disk_write:dm-0",
+      "ctr_cpu:web",
+      "ctr_mem:web",
+      "gpu_util:GPU-0",
+      "temp:cpu",
+      "swap_used",
+      "proc_count",
+      "tcp_established",
+      "tcp_listen",
+      "uptime",
+    ]);
+    expect(cards.map((c) => c.id)).toEqual(["uptime", "processes", "tcp"]);
   });
 });
 
