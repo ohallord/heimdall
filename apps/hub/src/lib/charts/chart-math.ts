@@ -1,7 +1,7 @@
 // Pure helpers for the shared SVG area chart: units, ranges and geometry.
 
 export type HistoryPoint = { t: string; v: number };
-export type ValueKind = "percent" | "bytes" | "load" | "rate" | "count" | "celsius" | "duration" | "millicores";
+export type ValueKind = "percent" | "bytes" | "load" | "rate" | "count" | "celsius" | "duration" | "millicores" | "watts";
 
 export const RANGES = [
   { id: "1h", label: "1h", ms: 3600_000 },
@@ -66,6 +66,7 @@ export function formatValue(kind: ValueKind, v: number): string {
   if (kind === "rate") return `${formatBytesValue(v)}/s`;
   if (kind === "count") return String(Math.round(v));
   if (kind === "celsius") return `${v.toFixed(1)} °C`;
+  if (kind === "watts") return `${v.toFixed(1)} W`;
   if (kind === "duration") return formatDuration(v);
   if (kind === "millicores") return v >= 1000 ? `${(v / 1000).toFixed(2)} cores` : `${Math.round(v)}m`;
   return v.toFixed(2);

@@ -25,6 +25,19 @@ type HostSample struct {
 	TCPConnections *TCPStats         `json:"tcpConnections,omitempty"`
 	Temperatures   []TempSample      `json:"temperatures,omitempty"`
 	Containers     []ContainerSample `json:"containers,omitempty"`
+	GPUs           []GPUSample       `json:"gpus,omitempty"`
+}
+
+// GPUSample is one NVIDIA GPU reading from nvidia-smi.
+type GPUSample struct {
+	Index         int     `json:"index"`
+	UUID          string  `json:"uuid,omitempty"`
+	Name          string  `json:"name,omitempty"`
+	UtilPercent   float64 `json:"utilPercent"`
+	MemUsedBytes  int64   `json:"memUsedBytes"`
+	MemTotalBytes int64   `json:"memTotalBytes"`
+	TemperatureC  float64 `json:"temperatureC"`
+	PowerW        float64 `json:"powerW"`
 }
 
 type DiskSample struct {

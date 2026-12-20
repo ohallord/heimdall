@@ -48,6 +48,15 @@ const DEFS: Def[] = [
   { id: "temperature", title: "Temperature", kind: "celsius", match: prefixed("temp") },
   { id: "container-cpu", title: "Container CPU", kind: "percent", match: prefixed("ctr_cpu") },
   { id: "container-memory", title: "Container memory", kind: "bytes", match: prefixed("ctr_mem") },
+  { id: "gpu-util", title: "GPU utilisation", kind: "percent", match: prefixed("gpu_util") },
+  {
+    id: "gpu-memory",
+    title: "GPU memory",
+    kind: "bytes",
+    match: any(prefixed("gpu_mem_used", " used"), prefixed("gpu_mem_total", " total")),
+  },
+  { id: "gpu-temperature", title: "GPU temperature", kind: "celsius", match: prefixed("gpu_temp") },
+  { id: "gpu-power", title: "GPU power", kind: "watts", match: prefixed("gpu_power") },
 ];
 
 /** Cards for the series names a host has reported. Unknown keys are ignored; absent signals get no card. */

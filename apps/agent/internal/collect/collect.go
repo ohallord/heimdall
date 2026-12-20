@@ -108,6 +108,9 @@ func Collect(opts Options) (HostSample, error) {
 		sample.Temperatures = readTemperatures(sysRoot)
 	}
 	sample.Containers = readContainers(sock)
+	if opts.Reader == nil {
+		sample.GPUs = readGPUs(nil)
+	}
 	return sample, nil
 }
 

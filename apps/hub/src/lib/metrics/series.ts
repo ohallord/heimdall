@@ -11,6 +11,7 @@ import { k8sSeriesFromSummary } from "./k8s-series";
  *   k8s_node_{cpu,mem,pods}:<node> k8s_ns_{cpu,mem}:<ns> k8s_pod_{cpu,mem}:<ns>/<pod> (millicores, bytes, count)
  *   swap_used (bytes) uptime (s) proc_count tcp_established tcp_listen tcp_time_wait
  *   temp:<sensor> (C) ctr_cpu:<name> (%) ctr_mem:<name> (bytes)
+ *   gpu_util:<id> gpu_mem_used:<id> gpu_mem_total:<id> gpu_temp:<id> gpu_power:<id>
  */
 
 export type NetMetric = { iface: string; rxBytes: number; txBytes: number };
@@ -22,6 +23,16 @@ export type DiskIOMetric = {
   writeOps?: number;
 };
 export type TempMetric = { sensor: string; celsius: number };
+export type GPUMetric = {
+  index?: number;
+  uuid?: string;
+  name?: string;
+  utilPercent?: number;
+  memUsedBytes?: number;
+  memTotalBytes?: number;
+  temperatureC?: number;
+  powerW?: number;
+};
 export type TcpMetric = { established: number; listen: number; timeWait: number };
 
 export type SeriesInput = {
@@ -38,6 +49,7 @@ export type SeriesInput = {
   containers?: Array<
     Pick<ContainerMetric, "name" | "cpuPercent" | "memUsageBytes"> & { memUsedBytes?: number | null }
   >;
+  gpus?: GPUMetric[];
 };
 
 export type SeriesPoint = { series: string; value: number };
@@ -55,6 +67,7 @@ const FIXED = new Set([
 const KEYED = new Set([
   "net_rx", "net_tx", "disk_read", "disk_write", "temp", "ctr_cpu", "ctr_mem",
   "k8s_node_cpu", "k8s_node_mem", "k8s_node_pods", "k8s_ns_cpu", "k8s_ns_mem", "k8s_pod_cpu", "k8s_pod_mem",
+  "gpu_util", "gpu_mem_used", "gpu_mem_total", "gpu_temp", "gpu_power",
 ]);
 
 export function isKnownSeries(name: string): boolean {
@@ -121,8 +134,26 @@ export function seriesFromInput(input: SeriesInput): { gauges: SeriesPoint[]; co
     gauge(`ctr_cpu:${name}`, c.cpuPercent);
     gauge(`ctr_mem:${name}`, c.memUsageBytes ?? c.memUsedBytes);
   }
+  for (const g of list<GPUMetric>(input.gpus)) {
+    const id = gpuSeriesID(g);
+    if (!id) continue;
+    gauge(`gpu_util:${id}`, g.utilPercent, 0);
+    gauge(`gpu_mem_used:${id}`, g.memUsedBytes);
+    gauge(`gpu_mem_total:${id}`, g.memTotalBytes);
+    gauge(`gpu_temp:${id}`, g.temperatureC, -273.15);
+    gauge(`gpu_power:${id}`, g.powerW, 0);
+  }
   gauges.push(...k8sSeriesFromSummary(input.kubernetes));
   return { gauges, counters };
+}
+
+function gpuSeriesID(g: GPUMetric): string | null {
+  const uuid = key(g?.uuid);
+  if (uuid) return uuid;
+  if (typeof g?.index === "number" && Number.isInteger(g.index) && g.index >= 0) {
+    return String(g.index);
+  }
+  return null;
 }
 
 /** Store the optional signals of one sample. A payload without any of them writes nothing. */

@@ -33,11 +33,15 @@ func TestApplyHostSignalsSendsHubFieldNames(t *testing.T) {
 		ProcessCount:   ptr(8),
 		TCPConnections: &collect.TCPStats{Established: 1, Listen: 2, TimeWait: 3},
 		Temperatures:   []collect.TempSample{{Sensor: "cpu", Celsius: 40}},
+		GPUs: []collect.GPUSample{{
+			Index: 0, UUID: "GPU-abc", Name: "RTX", UtilPercent: 10,
+			MemUsedBytes: 100, MemTotalBytes: 200, TemperatureC: 50, PowerW: 75,
+		}},
 	}
 	var p handshake.MetricsPayload
 	applyHostSignals(&p, s)
 	m := bodyKeys(t, p)
-	for _, k := range []string{"net", "diskIO", "swapUsedBytes", "swapTotalBytes", "uptimeSeconds", "processCount", "tcpConnections", "temperatures"} {
+	for _, k := range []string{"net", "diskIO", "swapUsedBytes", "swapTotalBytes", "uptimeSeconds", "processCount", "tcpConnections", "temperatures", "gpus"} {
 		if _, ok := m[k]; !ok {
 			t.Errorf("missing key %s", k)
 		}
@@ -58,7 +62,7 @@ func TestApplyHostSignalsEmptyAddsNoKeys(t *testing.T) {
 	var p handshake.MetricsPayload
 	applyHostSignals(&p, collect.HostSample{})
 	m := bodyKeys(t, p)
-	for _, k := range []string{"net", "diskIO", "swapUsedBytes", "swapTotalBytes", "uptimeSeconds", "processCount", "tcpConnections", "temperatures"} {
+	for _, k := range []string{"net", "diskIO", "swapUsedBytes", "swapTotalBytes", "uptimeSeconds", "processCount", "tcpConnections", "temperatures", "gpus"} {
 		if _, ok := m[k]; ok {
 			t.Errorf("unexpected key %s", k)
 		}

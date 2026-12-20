@@ -9,7 +9,7 @@ import type {
   MountMetric,
 } from "@/lib/db/types";
 
-import type { DiskIOMetric, NetMetric, TcpMetric, TempMetric } from "@/lib/metrics/series";
+import type { DiskIOMetric, GPUMetric, NetMetric, TcpMetric, TempMetric } from "@/lib/metrics/series";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +66,7 @@ export async function POST(request: Request) {
     temperatures: Array.isArray(record.temperatures)
       ? (record.temperatures as TempMetric[])
       : undefined,
+    gpus: Array.isArray(record.gpus) ? (record.gpus as GPUMetric[]) : undefined,
     kubernetes:
       record.kubernetes && typeof record.kubernetes === "object"
         ? (record.kubernetes as K8sClusterMetric)

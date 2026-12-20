@@ -3,7 +3,7 @@ import { getDb, resetDbForTests } from "@/lib/db/client";
 import { mkOrgAgent } from "@/lib/rollups/test-helpers";
 import { ingestAgentMetrics } from "./ingest";
 import { resetPurgeCooldowns, maybePurgeOrgMetrics } from "./retention";
-import { seriesFromInput, seriesRetentionDays, listSeriesNames } from "./series";
+import { isKnownSeries, seriesFromInput, seriesRetentionDays, listSeriesNames } from "./series";
 import { querySeriesHistory } from "./series-history";
 import { runOrgRollups } from "@/lib/rollups";
 
@@ -40,6 +40,39 @@ describe("seriesFromInput", () => {
       tcp_established: 1, tcp_listen: 2, tcp_time_wait: 3,
       "temp:cpu": 51.5, "ctr_cpu:web": 12, "ctr_mem:web": 100,
     });
+  });
+  it("maps gpu samples to gpu_* gauge series by uuid or index", () => {
+    const r = seriesFromInput({
+      ...base,
+      gpus: [
+        {
+          index: 0,
+          uuid: "GPU-abc",
+          utilPercent: 12,
+          memUsedBytes: 100,
+          memTotalBytes: 200,
+          temperatureC: 55,
+          powerW: 80,
+        },
+        { index: 1, utilPercent: 5, memUsedBytes: 10, memTotalBytes: 20, temperatureC: 40, powerW: 9 },
+      ],
+    });
+    const g = Object.fromEntries(r.gauges.map((x) => [x.series, x.value]));
+    expect(g).toMatchObject({
+      "gpu_util:GPU-abc": 12,
+      "gpu_mem_used:GPU-abc": 100,
+      "gpu_mem_total:GPU-abc": 200,
+      "gpu_temp:GPU-abc": 55,
+      "gpu_power:GPU-abc": 80,
+      "gpu_util:1": 5,
+    });
+    for (const k of Object.keys(g)) {
+      if (k.startsWith("gpu_")) expect(isKnownSeries(k)).toBe(true);
+    }
+    expect(seriesRetentionDays("gpu_util:GPU-abc", 60)).toBe(60);
+  });
+  it("writes no gpu series when gpus omitted", () => {
+    expect(seriesFromInput(base).gauges.filter((x) => x.series.startsWith("gpu_"))).toEqual([]);
   });
   it("ignores malformed entries", () => {
     const r = seriesFromInput({

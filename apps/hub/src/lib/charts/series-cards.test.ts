@@ -23,6 +23,28 @@ describe("buildSeriesCards", () => {
   it("ignores unknown keys", () => {
     expect(buildSeriesCards(["weird", "net_rx:"])).toEqual([]);
   });
+  it("creates gpu cards when gpu series exist", () => {
+    const id = "GPU-abc";
+    const cards = buildSeriesCards([
+      `gpu_util:${id}`,
+      `gpu_mem_used:${id}`,
+      `gpu_mem_total:${id}`,
+      `gpu_temp:${id}`,
+      `gpu_power:${id}`,
+    ]);
+    expect(cards.map((c) => c.id)).toEqual([
+      "gpu-util",
+      "gpu-memory",
+      "gpu-temperature",
+      "gpu-power",
+    ]);
+    const mem = cards.find((c) => c.id === "gpu-memory")!;
+    expect(mem.series.map((s) => s.key).sort()).toEqual([
+      `gpu_mem_total:${id}`,
+      `gpu_mem_used:${id}`,
+    ]);
+    expect(cards.find((c) => c.id === "gpu-power")!.kind).toBe("watts");
+  });
 });
 
 describe("new value kinds", () => {
@@ -31,5 +53,6 @@ describe("new value kinds", () => {
     expect(formatValue("count", 12)).toBe("12");
     expect(formatValue("celsius", 51.26)).toBe("51.3 °C");
     expect(formatValue("duration", 90061)).toBe("1d 1h");
+    expect(formatValue("watts", 85.5)).toBe("85.5 W");
   });
 });

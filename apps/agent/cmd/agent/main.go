@@ -472,6 +472,13 @@ func applyHostSignals(payload *handshake.MetricsPayload, sample collect.HostSamp
 	for _, t := range sample.Temperatures {
 		payload.Temperatures = append(payload.Temperatures, handshake.TempMetric{Sensor: t.Sensor, Celsius: t.Celsius})
 	}
+	for _, g := range sample.GPUs {
+		payload.GPUs = append(payload.GPUs, handshake.GPUMetric{
+			Index: g.Index, UUID: g.UUID, Name: g.Name, UtilPercent: g.UtilPercent,
+			MemUsedBytes: g.MemUsedBytes, MemTotalBytes: g.MemTotalBytes,
+			TemperatureC: g.TemperatureC, PowerW: g.PowerW,
+		})
+	}
 	byName := make(map[string]collect.ContainerSample, len(sample.Containers))
 	for _, c := range sample.Containers {
 		byName[c.Name] = c

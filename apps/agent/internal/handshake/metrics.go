@@ -58,6 +58,17 @@ type TempMetric struct {
 	Celsius float64 `json:"celsius"`
 }
 
+type GPUMetric struct {
+	Index         int     `json:"index"`
+	UUID          string  `json:"uuid,omitempty"`
+	Name          string  `json:"name,omitempty"`
+	UtilPercent   float64 `json:"utilPercent"`
+	MemUsedBytes  int64   `json:"memUsedBytes"`
+	MemTotalBytes int64   `json:"memTotalBytes"`
+	TemperatureC  float64 `json:"temperatureC"`
+	PowerW        float64 `json:"powerW"`
+}
+
 type TcpMetric struct {
 	Established int `json:"established"`
 	Listen      int `json:"listen"`
@@ -230,6 +241,7 @@ type MetricsPayload struct {
 	ProcessCount   *int           `json:"processCount,omitempty"`
 	TCPConnections *TcpMetric     `json:"tcpConnections,omitempty"`
 	Temperatures   []TempMetric   `json:"temperatures,omitempty"`
+	GPUs           []GPUMetric    `json:"gpus,omitempty"`
 	Kubernetes       *K8sClusterMetric `json:"kubernetes,omitempty"`
 }
 
