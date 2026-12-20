@@ -5,7 +5,9 @@
  * Pure TS with no Node APIs, so the admin screen can preview runs client-side.
  */
 
-export const DEFAULT_SECURITY_SYNC_CRON = "0 8 * * *";
+export const DEFAULT_SECURITY_SYNC_CRON = "0 * * * *";
+/** The old default used before Phase 40. Rows still holding this exact value are migrated on startup. */
+export const LEGACY_SECURITY_SYNC_CRON = "0 8 * * *";
 
 export type CronSpec = {
   minute: Set<number>;

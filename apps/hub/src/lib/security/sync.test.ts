@@ -4,14 +4,14 @@ import { createOrgAndAdmin } from "@/lib/db/store";
 import type { NormalizedFinding } from "./types";
 
 const remote = vi.hoisted(() => ({
-  github: { findings: [] as NormalizedFinding[], warnings: [] as string[], fail: false },
+  github: { findings: [] as NormalizedFinding[], warnings: [] as string[], notices: [] as string[], fail: false },
   gitlab: { findings: [] as NormalizedFinding[], warnings: [] as string[] },
 }));
 
 vi.mock("./github", () => ({
   syncGitHubAccount: vi.fn(async () => {
     if (remote.github.fail) throw new Error("github dependabot 500: boom");
-    return { findings: remote.github.findings, warnings: remote.github.warnings };
+    return { findings: remote.github.findings, warnings: remote.github.warnings, notices: remote.github.notices };
   }),
 }));
 vi.mock("./gitlab", () => ({
@@ -62,7 +62,7 @@ describe("ingestSecurityScan remote reconciliation", () => {
     process.env.HEIMDALL_DB_DRIVER = "pglite";
     delete process.env.DATABASE_URL;
     resetDbForTests();
-    remote.github = { findings: [], warnings: [], fail: false };
+    remote.github = { findings: [], warnings: [], notices: [], fail: false };
     remote.gitlab = { findings: [], warnings: [] };
   });
 
@@ -101,5 +101,28 @@ describe("ingestSecurityScan remote reconciliation", () => {
     await upsertFindings(orgId, [finding("github", "GHSA-1")]);
     await ingestSecurityScan({ orgId, trivyReport: { Results: [] } });
     expect(await listFindings(orgId)).toHaveLength(1);
+  });
+
+  // Phase 40: notices (e.g. disabled-repos) should NOT block stale-finding resolution
+  it("stale findings still resolve when only the disabled-repos notice is present", async () => {
+    const orgId = await setup();
+    await upsertFindings(orgId, [
+      finding("github", "GHSA-STALE"),
+      finding("github", "GHSA-KEEP"),
+    ]);
+
+    // Sync returns GHSA-KEEP only, plus a notice (not a warning)
+    remote.github.findings = [finding("github", "GHSA-KEEP")];
+    remote.github.warnings = [];
+    remote.github.notices = ["github acme: Dependabot alerts disabled on 3 repos: a, b, c"];
+
+    const r = await ingestSecurityScan({ orgId, syncRemotes: true });
+    // No real warnings
+    expect(r.errors).toHaveLength(1); // notice appears in errors for display
+    expect(r.errors[0]).toMatch(/Dependabot alerts disabled/i);
+
+    // Stale finding was resolved despite the notice
+    const open = await listFindings(orgId);
+    expect(open.map((f) => f.external_id)).toEqual(["GHSA-KEEP"]);
   });
 });

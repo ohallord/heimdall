@@ -37,8 +37,11 @@ import {
   setEscalationSetting,
 } from "@/lib/alerts/escalation";
 import {
-  getCriticalFindingsToAlarms,
+  getMinSeverityForAlarms,
+  SEVERITY_ORDER,
   setCriticalFindingsToAlarms,
+  setMinSeverityForAlarms,
+  type FindingsAlarmMinSeverity,
 } from "@/lib/security/settings";
 
 export const dynamic = "force-dynamic";
@@ -75,7 +78,10 @@ const patchSchema = z
     metricsRetentionDays: z.number().finite().optional(),
     logsRetentionDays: z.number().finite().optional(),
     tracesRetentionDays: z.number().finite().optional(),
+    /** @deprecated Map to findingsAlarmMinSeverity: false→off, true→high. */
     criticalFindingsToAlarms: z.boolean().optional(),
+    /** Phase 40: minimum severity that opens an alarm. Supersedes criticalFindingsToAlarms. */
+    findingsAlarmMinSeverity: z.enum(SEVERITY_ORDER).optional(),
     alertSustainSeconds: z.number().int().min(0).max(MAX_ALERT_SUSTAIN_SECONDS).optional(),
     alertEscalation: z
       .object({
@@ -93,6 +99,7 @@ const patchSchema = z
       v.logsRetentionDays !== undefined ||
       v.tracesRetentionDays !== undefined ||
       v.criticalFindingsToAlarms !== undefined ||
+      v.findingsAlarmMinSeverity !== undefined ||
       v.alertSustainSeconds !== undefined ||
       v.alertEscalation !== undefined ||
       v.otelMetricFilter !== undefined ||
@@ -108,7 +115,7 @@ export async function GET() {
       metricsRetentionDays,
       logsRetentionDays,
       tracesRetentionDays,
-      criticalFindingsToAlarms,
+      findingsAlarmMinSeverity,
       alertSustainSeconds,
       alertEscalation,
       otelMetricFilter,
@@ -118,18 +125,21 @@ export async function GET() {
         getMetricsRetentionDays(orgId),
         getLogsRetentionDays(orgId),
         getTracesRetentionDays(orgId),
-        getCriticalFindingsToAlarms(orgId),
+        getMinSeverityForAlarms(orgId),
         getAlertSustainSeconds(orgId),
         getEscalationSetting(orgId),
         getOtelMetricFilter(orgId),
         getOtelSpanSampling(orgId),
         getDropTotals30d(orgId),
       ]);
+    // criticalFindingsToAlarms is derived for back-compat; new code should use findingsAlarmMinSeverity.
+    const criticalFindingsToAlarms = findingsAlarmMinSeverity !== "off";
     return NextResponse.json({
       metricsRetentionDays,
       logsRetentionDays,
       tracesRetentionDays,
       criticalFindingsToAlarms,
+      findingsAlarmMinSeverity,
       alertSustainSeconds,
       alertEscalation,
       otelMetricFilter,
@@ -153,7 +163,7 @@ async function patchHandler(request: Request) {
     let metricsRetentionDays = await getMetricsRetentionDays(orgId);
     let logsRetentionDays = await getLogsRetentionDays(orgId);
     let tracesRetentionDays = await getTracesRetentionDays(orgId);
-    let criticalFindingsToAlarms = await getCriticalFindingsToAlarms(orgId);
+    let findingsAlarmMinSeverity = await getMinSeverityForAlarms(orgId);
     let alertSustainSeconds = await getAlertSustainSeconds(orgId);
     let alertEscalation = await getEscalationSetting(orgId);
     let otelMetricFilter = await getOtelMetricFilter(orgId);
@@ -177,11 +187,17 @@ async function patchHandler(request: Request) {
         body.data.metricsRetentionDays,
       );
     }
-    if (body.data.criticalFindingsToAlarms !== undefined) {
-      criticalFindingsToAlarms = await setCriticalFindingsToAlarms(
+    if (body.data.findingsAlarmMinSeverity !== undefined) {
+      findingsAlarmMinSeverity = await setMinSeverityForAlarms(
+        orgId,
+        body.data.findingsAlarmMinSeverity as FindingsAlarmMinSeverity,
+      );
+    } else if (body.data.criticalFindingsToAlarms !== undefined) {
+      // Legacy back-compat: map boolean → min severity
+      findingsAlarmMinSeverity = await setCriticalFindingsToAlarms(
         orgId,
         body.data.criticalFindingsToAlarms,
-      );
+      ).then(() => getMinSeverityForAlarms(orgId));
     }
     if (body.data.alertSustainSeconds !== undefined) {
       alertSustainSeconds = await setAlertSustainSeconds(
@@ -215,11 +231,13 @@ async function patchHandler(request: Request) {
       target: orgId,
       detail: body.data,
     });
+    const criticalFindingsToAlarms = findingsAlarmMinSeverity !== "off";
     return NextResponse.json({
       metricsRetentionDays,
       logsRetentionDays,
       tracesRetentionDays,
       criticalFindingsToAlarms,
+      findingsAlarmMinSeverity,
       alertSustainSeconds,
       alertEscalation,
       otelMetricFilter,

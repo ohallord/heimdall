@@ -16,6 +16,7 @@ kubectl -n heimdall logs deploy/heimdall-hub --since=1h | grep '\[security-sync\
 | `github advisories <org>: 403/404` | PAT lacks org security-advisory read | Optional; Dependabot findings still count |
 | `gitlab project or namespace not found: <path>` | No project, user or group at that path, or token lacks `read_api` | Fix the path or token scope |
 | `gitlab <group>/<project>: …` | One project in a user/group namespace failed (often no Ultimate security features) | Per project; others still sync |
+| `github <owner>: Dependabot alerts disabled on N repos: a, b, c…` | Personal account repos with Dependabot turned off at the repo level | Informational; findings from enabled repos still sync and stale findings still resolve. Enable Dependabot on the listed repos if desired. |
 
 URL-form names (`https://github.com/acme`, `https://gitlab.com/grp/app.git`) are accepted and stripped
 to `acme` / `grp/app`.
@@ -32,10 +33,18 @@ org/path (or split it across remotes) if you see it. A `next` link that points a
 
 0 findings with 0 warnings is a real result: no open alerts on the connected remotes.
 
+## Findings alarm threshold
+
+**Dashboard → Settings → Security findings → Alarms** (or `PATCH /api/v1/org/settings` with `findingsAlarmMinSeverity`). Options: `off`, `low`, `medium`, `high` (default), `critical`. Findings at or above the threshold open an Alarm with a stable fingerprint on first ingest, on reopen after resolution, and when severity is raised into the alarming range. Muting/dismissing the alarm suppresses re-notify.
+
+Alarm severity mapping: a `critical` finding opens a `critical` alarm; `high` / `medium` / `low` open a `warning` alarm.
+
+Back-compat: the old `criticalFindingsToAlarms: false` stored value maps to `off`; `true` or absent maps to `high`. The old boolean is still accepted in `PATCH /api/v1/org/settings` and silently mapped.
+
 ## Schedule
 
-The hub also runs the remote sync on a per-org crontab schedule. **Default: `0 8 * * *`** (daily at
-08:00), enabled. Edit it on **Dashboard → Settings → Scheduled security sync** (admins edit; other roles see it read-only): cron expression
+The hub also runs the remote sync on a per-org crontab schedule. **Default: `0 * * * *`** (hourly at
+minute 0), enabled. (Pre-Phase-40 installs that still have `0 8 * * *` are automatically migrated to `0 * * * *` on first startup.) Edit it on **Dashboard → Settings → Scheduled security sync** (admins edit; other roles see it read-only): cron expression
 (5 fields: minute hour day month weekday), enable toggle, the next three runs, and the last run's
 time, status (`ok` / `warnings` / `error`), findings written and warnings.
 
@@ -53,7 +62,7 @@ kubectl -n heimdall logs deploy/heimdall-hub --since=24h | grep '\[security-sync
 ```
 
 Expect `scheduler started tz=…` at boot and one line per run:
-`[security-sync] org=<id> scheduled run (0 8 * * *) status=ok written=N warnings=0 duration=…ms`.
+`[security-sync] org=<id> scheduled run (0 * * * *) status=ok written=N warnings=0 duration=…ms`.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |

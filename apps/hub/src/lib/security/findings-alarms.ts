@@ -10,7 +10,11 @@ import {
 } from "@/lib/db/store";
 import type { VulnFindingRow } from "@/lib/db/types";
 import { newId } from "@/lib/ids";
-import { getCriticalFindingsToAlarms } from "./settings";
+import {
+  findingMeetsThreshold,
+  findingToAlarmSeverity,
+  getMinSeverityForAlarms,
+} from "./settings";
 
 export function findingAlertFingerprint(input: {
   orgId: string;
@@ -43,8 +47,9 @@ async function hasActiveFingerprintAlarm(
 }
 
 /**
- * Raise an Alarm for a newly ingested critical finding when the org setting
- * is enabled. No-ops for non-critical, muted fingerprints, or existing open alarms.
+ * Raise an Alarm for a finding that meets the org's minimum-severity threshold.
+ * Also handles reopened findings and severity-raised findings.
+ * No-ops for sub-threshold, muted fingerprints, or existing open alarms.
  */
 export async function maybeRaiseFindingAlarm(
   orgId: string,
@@ -61,11 +66,9 @@ export async function maybeRaiseFindingAlarm(
     | "package_name"
   >,
 ): Promise<{ raised: boolean; eventId?: string; suppressed?: boolean }> {
-  if (finding.severity !== "critical") {
+  const minSeverity = await getMinSeverityForAlarms(orgId);
+  if (!findingMeetsThreshold(finding.severity, minSeverity)) {
     return { raised: false };
-  }
-  if (!(await getCriticalFindingsToAlarms(orgId))) {
-    return { raised: false, suppressed: true };
   }
 
   const fingerprint = findingAlertFingerprint({
@@ -83,6 +86,7 @@ export async function maybeRaiseFindingAlarm(
     return { raised: false, suppressed: true };
   }
 
+  const alarmSeverity = findingToAlarmSeverity(finding.severity);
   const eventId = newId("evt");
   const message = `${finding.severity} ${finding.source}: ${finding.title}`.slice(
     0,
@@ -92,7 +96,7 @@ export async function maybeRaiseFindingAlarm(
     id: eventId,
     orgId,
     ruleId: null,
-    severity: "critical",
+    severity: alarmSeverity,
     message,
     fingerprint,
     payload: {
@@ -115,12 +119,13 @@ export async function maybeRaiseFindingAlarm(
     channels,
     prefs,
     payload: {
-      subject: `Critical finding: ${finding.title}`.slice(0, 200),
+      subject: `${finding.severity} finding: ${finding.title}`.slice(0, 200),
       message: message.slice(0, 500),
-      severity: "critical",
+      severity: alarmSeverity,
       deepLink: alertDeepLink(eventId),
       fields: [
         { label: "Source", value: finding.source },
+        { label: "Severity", value: finding.severity },
         ...(finding.cve ? [{ label: "CVE", value: finding.cve }] : []),
         ...(finding.resource
           ? [{ label: "Resource", value: finding.resource }]
@@ -132,7 +137,6 @@ export async function maybeRaiseFindingAlarm(
           ? [{ label: "Agent", value: finding.agent_id }]
           : []),
         { label: "Finding", value: finding.id },
-        { label: "Severity", value: "critical" },
       ],
     },
   });

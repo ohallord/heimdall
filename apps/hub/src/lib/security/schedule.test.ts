@@ -10,6 +10,7 @@ import { DEFAULT_SECURITY_SYNC_CRON } from "./cron";
 import {
   getSecuritySyncSchedule,
   hubTimeZone,
+  migrateSecuritySyncCronDefault,
   runDueSecuritySyncs,
   saveSecuritySyncSchedule,
 } from "./schedule";
@@ -35,10 +36,11 @@ describe("security sync schedule", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults to enabled, daily at 08:00 in the hub time zone", async () => {
+  it("defaults to enabled, hourly at minute 0 in the hub time zone (Phase 40)", async () => {
     await makeOrg("org_a");
     const s = await getSecuritySyncSchedule("org_a", new Date("2026-11-14T07:00:00Z"));
     expect(s.cron).toBe(DEFAULT_SECURITY_SYNC_CRON);
+    expect(DEFAULT_SECURITY_SYNC_CRON).toBe("0 * * * *");
     expect(s.enabled).toBe(true);
     expect(s.timeZone).toBe("UTC");
     expect(s.nextRunAt).toBe("2026-11-14T08:00:00.000Z");
@@ -128,5 +130,76 @@ describe("security sync schedule", () => {
     await makeOrg("org_new");
     expect(await runDueSecuritySyncs(new Date("2026-11-14T07:00:00Z"))).toEqual([]);
     expect(await runDueSecuritySyncs(new Date("2026-11-14T08:00:30Z"))).toEqual(["org_new"]);
+  });
+});
+
+describe("migrateSecuritySyncCronDefault", () => {
+  beforeEach(() => {
+    process.env.HEIMDALL_DB_DRIVER = "pglite";
+    delete process.env.DATABASE_URL;
+    process.env.HEIMDALL_TZ = "UTC";
+    resetDbForTests();
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    delete process.env.HEIMDALL_TZ;
+    vi.restoreAllMocks();
+  });
+
+  it("migrates old default cron 0 8 * * * to new default 0 * * * *", async () => {
+    const db = await getDb();
+    // Insert an org with the old default cron
+    await makeOrg("org_migrate");
+    await db.query(
+      `INSERT INTO security_sync_schedules (org_id, cron, enabled) VALUES ($1, '0 8 * * *', true)
+       ON CONFLICT (org_id) DO UPDATE SET cron = '0 8 * * *'`,
+      ["org_migrate"],
+    );
+
+    await migrateSecuritySyncCronDefault(new Date("2026-12-19T10:00:00Z"));
+
+    const row = await db.query<{ cron: string; next_run_at: string | null }>(
+      `SELECT cron, next_run_at FROM security_sync_schedules WHERE org_id = $1`,
+      ["org_migrate"],
+    );
+    expect(row.rows[0]!.cron).toBe("0 * * * *");
+    // next_run_at should be recomputed
+    expect(row.rows[0]!.next_run_at).not.toBeNull();
+  });
+
+  it("does not change a customised cron", async () => {
+    const db = await getDb();
+    await makeOrg("org_custom");
+    await db.query(
+      `INSERT INTO security_sync_schedules (org_id, cron, enabled) VALUES ($1, '0 6 * * *', true)
+       ON CONFLICT (org_id) DO UPDATE SET cron = '0 6 * * *'`,
+      ["org_custom"],
+    );
+
+    await migrateSecuritySyncCronDefault(new Date("2026-12-19T10:00:00Z"));
+
+    const row = await db.query<{ cron: string }>(
+      `SELECT cron FROM security_sync_schedules WHERE org_id = $1`,
+      ["org_custom"],
+    );
+    expect(row.rows[0]!.cron).toBe("0 6 * * *");
+  });
+
+  it("does not change a row that already has the new default", async () => {
+    const db = await getDb();
+    await makeOrg("org_new_default");
+    await db.query(
+      `INSERT INTO security_sync_schedules (org_id, cron, enabled) VALUES ($1, '0 * * * *', true)
+       ON CONFLICT (org_id) DO UPDATE SET cron = '0 * * * *'`,
+      ["org_new_default"],
+    );
+
+    await migrateSecuritySyncCronDefault(new Date("2026-12-19T10:00:00Z"));
+
+    const row = await db.query<{ cron: string }>(
+      `SELECT cron FROM security_sync_schedules WHERE org_id = $1`,
+      ["org_new_default"],
+    );
+    expect(row.rows[0]!.cron).toBe("0 * * * *");
   });
 });

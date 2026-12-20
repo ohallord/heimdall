@@ -11,8 +11,8 @@ import {
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
 describe("cron parsing", () => {
-  it("defaults to daily at 08:00", () => {
-    expect(DEFAULT_SECURITY_SYNC_CRON).toBe("0 8 * * *");
+  it("defaults to hourly at minute 0 (Phase 40)", () => {
+    expect(DEFAULT_SECURITY_SYNC_CRON).toBe("0 * * * *");
     expect(validateCron(DEFAULT_SECURITY_SYNC_CRON)).toBeNull();
   });
 

@@ -33,8 +33,11 @@ vi.mock("@/lib/otel/ingest", () => ({
   getDropTotals30d: async () => [{ reason: "metric_virtual_iface", dropped: 5 }],
 }));
 vi.mock("@/lib/security/settings", () => ({
+  SEVERITY_ORDER: ["off", "low", "medium", "high", "critical"],
   getCriticalFindingsToAlarms: async () => true,
   setCriticalFindingsToAlarms: async () => true,
+  getMinSeverityForAlarms: async () => "high",
+  setMinSeverityForAlarms: async (_o: string, v: string) => v,
 }));
 
 function patch(body: unknown) {

@@ -5,31 +5,65 @@ import {
   type OrgSettingsJson,
 } from "@/lib/metrics/retention";
 
-/** Default on: critical findings raise Alarms. */
+/** Ordered severity levels from least to most severe. */
+export const SEVERITY_ORDER = ["off", "low", "medium", "high", "critical"] as const;
+export type FindingsAlarmMinSeverity = (typeof SEVERITY_ORDER)[number];
+
+export const DEFAULT_FINDINGS_ALARM_MIN_SEVERITY: FindingsAlarmMinSeverity = "high";
+
+/** Legacy default: critical-only was equivalent to 'high' (high + critical both alarm). */
 export const DEFAULT_CRITICAL_FINDINGS_TO_ALARMS = true;
 
-export function criticalFindingsToAlarmsEnabled(
+/**
+ * Derive FindingsAlarmMinSeverity from stored settings.
+ * - `findingsAlarmMinSeverity` wins if present and valid.
+ * - Otherwise back-compat: `criticalFindingsToAlarms: false` → 'off', true/absent → 'high'.
+ */
+export function minSeverityFromSettings(
   settings: OrgSettingsJson,
+): FindingsAlarmMinSeverity {
+  const stored = settings.findingsAlarmMinSeverity;
+  if (stored && (SEVERITY_ORDER as readonly string[]).includes(stored)) {
+    return stored as FindingsAlarmMinSeverity;
+  }
+  // Back-compat
+  if (settings.criticalFindingsToAlarms === false) return "off";
+  return DEFAULT_FINDINGS_ALARM_MIN_SEVERITY;
+}
+
+/** True when finding severity meets or exceeds the threshold. 'off' always returns false. */
+export function findingMeetsThreshold(
+  severity: string,
+  min: FindingsAlarmMinSeverity,
 ): boolean {
-  if (settings.criticalFindingsToAlarms === false) return false;
-  if (settings.criticalFindingsToAlarms === true) return true;
-  return DEFAULT_CRITICAL_FINDINGS_TO_ALARMS;
+  if (min === "off") return false;
+  const minIdx = SEVERITY_ORDER.indexOf(min);
+  const sevIdx = SEVERITY_ORDER.indexOf(severity as FindingsAlarmMinSeverity);
+  if (minIdx < 0 || sevIdx < 0) return false;
+  return sevIdx >= minIdx;
 }
 
-export async function getCriticalFindingsToAlarms(
+/** Map a finding severity to the alarm severity vocabulary ('critical' | 'warning'). */
+export function findingToAlarmSeverity(severity: string): "critical" | "warning" {
+  return severity === "critical" ? "critical" : "warning";
+}
+
+export async function getMinSeverityForAlarms(
   orgId: string,
-): Promise<boolean> {
+): Promise<FindingsAlarmMinSeverity> {
   const row = await getOrgSettings(orgId);
-  return criticalFindingsToAlarmsEnabled(parseSettingsJson(row.settings_json));
+  return minSeverityFromSettings(parseSettingsJson(row.settings_json));
 }
 
-export async function setCriticalFindingsToAlarms(
+export async function setMinSeverityForAlarms(
   orgId: string,
-  enabled: boolean,
-): Promise<boolean> {
+  min: FindingsAlarmMinSeverity,
+): Promise<FindingsAlarmMinSeverity> {
   const row = await getOrgSettings(orgId);
   const settings = parseSettingsJson(row.settings_json);
-  settings.criticalFindingsToAlarms = enabled;
+  settings.findingsAlarmMinSeverity = min;
+  // Keep criticalFindingsToAlarms in sync for back-compat readers
+  settings.criticalFindingsToAlarms = min !== "off";
   const db = await getDb();
   await db.query(
     `UPDATE org_settings
@@ -37,5 +71,32 @@ export async function setCriticalFindingsToAlarms(
      WHERE org_id = $1`,
     [orgId, JSON.stringify(settings)],
   );
+  return min;
+}
+
+// ---------------------------------------------------------------------------
+// Legacy API surface kept for back-compat callers
+// ---------------------------------------------------------------------------
+
+/** @deprecated Use getMinSeverityForAlarms instead. */
+export function criticalFindingsToAlarmsEnabled(
+  settings: OrgSettingsJson,
+): boolean {
+  return minSeverityFromSettings(settings) !== "off";
+}
+
+/** @deprecated Use getMinSeverityForAlarms instead. */
+export async function getCriticalFindingsToAlarms(
+  orgId: string,
+): Promise<boolean> {
+  return (await getMinSeverityForAlarms(orgId)) !== "off";
+}
+
+/** @deprecated Use setMinSeverityForAlarms instead. Maps false→off, true→high. */
+export async function setCriticalFindingsToAlarms(
+  orgId: string,
+  enabled: boolean,
+): Promise<boolean> {
+  await setMinSeverityForAlarms(orgId, enabled ? DEFAULT_FINDINGS_ALARM_MIN_SEVERITY : "off");
   return enabled;
 }

@@ -9,6 +9,11 @@ import type {
 import { newId } from "@/lib/ids";
 import { openConnection, sealJson } from "@/lib/db/secrets";
 import { maybeRaiseFindingAlarm } from "./findings-alarms";
+import { SEVERITY_ORDER, type FindingsAlarmMinSeverity } from "./settings";
+
+function severityRank(severity: string | null): number {
+  return SEVERITY_ORDER.indexOf(severity as FindingsAlarmMinSeverity);
+}
 import type { NormalizedFinding } from "./types";
 
 export async function upsertSecurityConnection(input: {
@@ -154,6 +159,8 @@ export async function upsertFindingsDetailed(
       agentId,
     });
     const isNew = !prior;
+    const priorStatus = prior?.status ?? null;
+    const priorSeverity = prior?.severity ?? null;
     // Throwaway id on conflict — natural key UPSERT keeps the existing PK.
     const id = newId("vuln");
 
@@ -199,7 +206,10 @@ export async function upsertFindingsDetailed(
     );
     written += 1;
 
-    if (isNew) {
+    const isReopened = !isNew && priorStatus === "resolved";
+    const isSeverityRaised =
+      !isNew && priorStatus === "open" && severityRank(f.severity) > severityRank(priorSeverity);
+    if (isNew || isReopened || isSeverityRaised) {
       const row = await findFindingByNaturalKey(orgId, {
         source: f.source,
         externalId: f.externalId,

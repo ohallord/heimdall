@@ -1,5 +1,11 @@
 import { getDb } from "@/lib/db/client";
-import { DEFAULT_SECURITY_SYNC_CRON, isValidTimeZone, nextCronRun, validateCron } from "./cron";
+import {
+  DEFAULT_SECURITY_SYNC_CRON,
+  LEGACY_SECURITY_SYNC_CRON,
+  isValidTimeZone,
+  nextCronRun,
+  validateCron,
+} from "./cron";
 import { ingestSecurityScan } from "./sync";
 
 export type SecuritySyncRunStatus = "running" | "ok" | "warnings" | "error";
@@ -183,6 +189,32 @@ async function runOne(orgId: string, cron: string): Promise<void> {
   );
 }
 
+/**
+ * Phase 40: migrate existing `security_sync_schedules` rows that still use the old
+ * daily default (`0 8 * * *`) to the new hourly default (`0 * * * *`).
+ * Rows the owner customised (any other cron) are left untouched.
+ */
+export async function migrateSecuritySyncCronDefault(now: Date = new Date()): Promise<number> {
+  const db = await getDb();
+  const tz = hubTimeZone();
+  const result = await db.query<{ org_id: string }>(
+    `UPDATE security_sync_schedules
+     SET cron = $1,
+         next_run_at = $2::timestamptz,
+         time_zone = $3,
+         updated_at = NOW()
+     WHERE cron = $4
+     RETURNING org_id`,
+    [DEFAULT_SECURITY_SYNC_CRON, computeNext(DEFAULT_SECURITY_SYNC_CRON, now, tz), tz, LEGACY_SECURITY_SYNC_CRON],
+  );
+  if (result.rowCount && result.rowCount > 0) {
+    console.log(
+      `[security-sync] migrated ${result.rowCount} schedule(s) from ${LEGACY_SECURITY_SYNC_CRON} to ${DEFAULT_SECURITY_SYNC_CRON}`,
+    );
+  }
+  return result.rowCount ?? 0;
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 let busy = false;
 
@@ -200,6 +232,10 @@ export function startSecuritySyncScheduler(intervalMs = 60_000): void {
       busy = false;
     }
   };
+  // Run cron migration once at startup before the first tick.
+  migrateSecuritySyncCronDefault().catch((err) =>
+    console.error("[security-sync] cron migration failed", err),
+  );
   timer = setInterval(tick, intervalMs);
   timer.unref?.();
   setTimeout(tick, 30_000).unref?.();

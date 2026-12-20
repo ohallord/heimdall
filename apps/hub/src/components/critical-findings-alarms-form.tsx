@@ -2,14 +2,32 @@
 
 import { useState } from "react";
 
+type FindingsAlarmMinSeverity = "off" | "low" | "medium" | "high" | "critical";
+
+const SEVERITY_OPTIONS: { value: FindingsAlarmMinSeverity; label: string }[] = [
+  { value: "off", label: "Off (never raise alarms)" },
+  { value: "low", label: "Low and above" },
+  { value: "medium", label: "Medium and above" },
+  { value: "high", label: "High and above (default)" },
+  { value: "critical", label: "Critical only" },
+];
+
 export function CriticalFindingsAlarmsForm({
-  initialEnabled,
+  initialMinSeverity,
   canEdit,
 }: {
-  initialEnabled: boolean;
+  /** Phase 40: min-severity value from GET /api/v1/org/settings. */
+  initialMinSeverity?: FindingsAlarmMinSeverity;
+  /** @deprecated Use initialMinSeverity. Back-compat: false → 'off', true → 'high'. */
+  initialEnabled?: boolean;
   canEdit: boolean;
 }) {
-  const [enabled, setEnabled] = useState(initialEnabled);
+  const deriveInitial = (): FindingsAlarmMinSeverity => {
+    if (initialMinSeverity) return initialMinSeverity;
+    return "high";
+  };
+
+  const [minSeverity, setMinSeverity] = useState<FindingsAlarmMinSeverity>(deriveInitial());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +42,7 @@ export function CriticalFindingsAlarmsForm({
       const res = await fetch("/api/v1/org/settings", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ criticalFindingsToAlarms: enabled }),
+        body: JSON.stringify({ findingsAlarmMinSeverity: minSeverity }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -34,11 +52,12 @@ export function CriticalFindingsAlarmsForm({
             : JSON.stringify(data.error ?? res.statusText),
         );
       }
-      setEnabled(Boolean(data.criticalFindingsToAlarms));
+      const saved: FindingsAlarmMinSeverity = data.findingsAlarmMinSeverity ?? "high";
+      setMinSeverity(saved);
       setMessage(
-        data.criticalFindingsToAlarms
-          ? "Critical findings will open Alarms."
-          : "Critical findings will not open Alarms.",
+        saved === "off"
+          ? "Findings will not open Alarms."
+          : `Findings at severity ${saved} and above will open Alarms.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "save failed");
@@ -52,22 +71,29 @@ export function CriticalFindingsAlarmsForm({
       <div className="border border-border bg-surface">
         <div className="border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide">
-            Critical findings → Alarms
+            Findings → Alarms
           </h2>
           <p className="mt-1 text-xs text-muted">
-            When enabled, newly ingested critical findings open an Alarm with a
-            stable fingerprint (mute/dismiss apply).
+            Raise alarms for newly ingested findings at or above a severity threshold.
+            Alarms use a stable fingerprint so muting or dismissing one suppresses
+            re-notification until the finding reopens or its severity increases.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4 px-4 py-4">
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={enabled}
+            Raise alarms for findings at or above:
+            <select
+              value={minSeverity}
               disabled={!canEdit || busy}
-              onChange={(e) => setEnabled(e.target.checked)}
-            />
-            Raise Alarms for new critical findings
+              onChange={(e) => setMinSeverity(e.target.value as FindingsAlarmMinSeverity)}
+              className="border border-border bg-background px-2 py-1 text-sm disabled:opacity-50"
+            >
+              {SEVERITY_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </label>
           {canEdit ? (
             <button

@@ -36,6 +36,9 @@ export async function ingestSecurityScan(
 ): Promise<ScanIngestResult> {
   const collected: NormalizedFinding[] = [];
   const errors: string[] = [];
+  // Informational notices (e.g. disabled-repos) are surfaced to the user but do NOT
+  // mark a kind dirty, so stale-finding resolution is never blocked by them.
+  const notices: string[] = [];
   // Remote kinds whose every enabled connection synced cleanly; only those are reconciled.
   const cleanKinds = new Set<"github" | "gitlab">();
   const dirtyKinds = new Set<string>();
@@ -84,6 +87,8 @@ export async function ingestSecurityScan(
           const r = await syncGitHubAccount({ token, name, apiBaseUrl });
           collected.push(...r.findings);
           errors.push(...r.warnings.map((w) => `${conn.kind}:${conn.name}: ${w}`));
+          // Notices do not mark the kind dirty.
+          notices.push(...r.notices);
         } else if (conn.kind === "gitlab") {
           const path =
             (typeof config.projectPath === "string" && config.projectPath) || conn.name;
@@ -100,6 +105,10 @@ export async function ingestSecurityScan(
       else if (conn.kind === "github" || conn.kind === "gitlab") cleanKinds.add(conn.kind);
     }
   }
+
+  // Append notices after dirty-kind tracking so they appear in the result for the user
+  // without affecting stale-finding resolution.
+  errors.push(...notices);
 
   for (const e of errors) console.warn(`[security-sync] org=${input.orgId} ${e}`);
   const written = await upsertFindings(input.orgId, collected);

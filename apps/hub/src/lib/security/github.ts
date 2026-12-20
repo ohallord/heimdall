@@ -21,6 +21,8 @@ type DependabotAlert = {
     vulnerable_version_range?: string;
     first_patched_version?: { identifier?: string } | null;
   };
+  /** Present in org-level Dependabot alerts (`/orgs/{org}/dependabot/alerts`). */
+  repository?: { full_name?: string };
 };
 
 type CodeScanningAlert = {
@@ -67,9 +69,15 @@ export function parseGitHubDependabotAlerts(
     const externalId = ghsa || (a.number != null ? `dependabot-${a.number}` : "");
     if (!externalId) continue;
     const pkg = a.dependency?.package?.name;
-    const resource =
-      a.dependency?.manifest_path ||
-      `${orgFallback}/${pkg || "dependency"}`;
+    const repo = a.repository?.full_name;
+    const manifestPath = a.dependency?.manifest_path;
+    // Org-level API includes repository.full_name; prefix manifest_path with it
+    // so each repo's findings get distinct dedupe keys (Phase 40).
+    // Personal per-repo callers have no repository field; they add their own prefix
+    // after this call. Fall back to orgFallback when neither is present.
+    const resource = repo && manifestPath
+      ? `${repo}/${manifestPath}`
+      : manifestPath || `${repo ?? orgFallback}/${pkg || "dependency"}`;
     findings.push({
       source: "github",
       externalId,
@@ -293,11 +301,30 @@ export async function fetchGitHubOrgAdvisories(input: {
 
 const githubGet = githubGetPaged;
 
+/** 404 or 403 "not enabled" / "disabled" – feature simply absent. */
 function featureOff(err: unknown): boolean {
   return (
     err instanceof ScmHttpError &&
     (err.status === 404 || (err.status === 403 && /disabled|not enabled/i.test(err.message)))
   );
+}
+
+/** Explicitly disabled at the repo level (403 "disabled"). Distinguish from a simple 404. */
+function isDependabotDisabled(err: unknown): boolean {
+  return (
+    err instanceof ScmHttpError &&
+    err.status === 403 &&
+    /disabled/i.test(err.message)
+  );
+}
+
+const DISABLED_REPOS_CAP = 20;
+
+function aggregateDisabledNotice(owner: string, repos: string[]): string {
+  const capped = repos.slice(0, DISABLED_REPOS_CAP);
+  const rest = repos.length - capped.length;
+  const list = capped.join(", ") + (rest > 0 ? `, and ${rest} more` : "");
+  return `github ${owner}: Dependabot alerts disabled on ${repos.length} repos: ${list}`;
 }
 
 type RepoRow = { full_name?: string; owner?: { login?: string }; archived?: boolean };
@@ -348,9 +375,10 @@ async function codeScanningFindings(
  */
 export async function syncGitHubAccount(
   opts: FetchOpts & { name: string },
-): Promise<{ findings: NormalizedFinding[]; warnings: string[] }> {
+): Promise<{ findings: NormalizedFinding[]; warnings: string[]; notices: string[] }> {
   const name = normalizeScmPath("github", opts.name);
   const warnings: string[] = [];
+  const notices: string[] = [];
   opts = { ...opts, onWarning: (m) => warnings.push(m) };
   try {
     const alerts = await fetchGitHubDependabotAlerts({ ...opts, org: name });
@@ -369,12 +397,13 @@ export async function syncGitHubAccount(
       // Org advisories may require extra permissions; Dependabot still counts.
       warnings.push(`github advisories ${name}: ${err instanceof Error ? err.message : "failed"}`);
     }
-    return { findings, warnings };
+    return { findings, warnings, notices };
   } catch (err) {
     if (!(err instanceof ScmHttpError && err.status === 404)) throw err;
   }
 
   const findings: NormalizedFinding[] = [];
+  const disabledRepos: string[] = [];
   for (const repo of await fetchGitHubOwnerRepos({ ...opts, owner: name })) {
     try {
       const alerts = await githubGet(
@@ -387,7 +416,13 @@ export async function syncGitHubAccount(
         findings.push(f);
       }
     } catch (err) {
-      if (!featureOff(err)) warnings.push(err instanceof Error ? err.message : `github dependabot ${repo} failed`);
+      if (isDependabotDisabled(err)) {
+        // Collect silently; we'll emit one aggregated notice below.
+        disabledRepos.push(repo);
+      } else if (!featureOff(err)) {
+        warnings.push(err instanceof Error ? err.message : `github dependabot ${repo} failed`);
+      }
+      // 404 stays silent (repo has no Dependabot endpoint)
     }
     const scanning = await codeScanningFindings(
       opts,
@@ -398,5 +433,8 @@ export async function syncGitHubAccount(
     findings.push(...scanning.findings);
     if (scanning.warning) warnings.push(scanning.warning);
   }
-  return { findings, warnings };
+  if (disabledRepos.length > 0) {
+    notices.push(aggregateDisabledNotice(name, disabledRepos));
+  }
+  return { findings, warnings, notices };
 }

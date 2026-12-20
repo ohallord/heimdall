@@ -26,8 +26,14 @@ export type OrgSettingsJson = {
   logsRetentionDays?: number;
   /** Retention for otel_spans (Phase 29), 1–60 days, default 7. */
   tracesRetentionDays?: number;
-  /** When true (default), new critical findings open Alarms. */
+  /** When true (default), new critical findings open Alarms. Superseded by findingsAlarmMinSeverity (Phase 40). */
   criticalFindingsToAlarms?: boolean;
+  /**
+   * Phase 40: minimum finding severity that opens an Alarm.
+   * 'off' | 'low' | 'medium' | 'high' (default) | 'critical'
+   * Back-compat: criticalFindingsToAlarms=false → 'off'; true/absent → 'high'.
+   */
+  findingsAlarmMinSeverity?: string;
   /** Seconds a breach must last before an alert opens (0 = immediately). Default 120. */
   alertSustainSeconds?: number;
   /** Phase 37 one-step escalation: channel to re-notify and minutes to wait for an ack. */
