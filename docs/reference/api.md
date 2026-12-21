@@ -22,7 +22,8 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/v1/health` | `{"status":"ok","service":"heimdall-hub","time":…}` |
+| GET | `/api/v1/health` | `{"status":"ok","service":"heimdall-hub","time":…}` — shallow; used by liveness/readiness probes |
+| GET | `/api/v1/health/ready` | Deep health: DB round trip + scheduler tick freshness. `{"status":"ok"\|"degraded","db","outbox","uptime","version","time"}`. 200 when ok, 503 when degraded. See [Phase 47](../phases/phase-47-outbound-heartbeat/README.md) |
 | GET | `/api/v1/setup/status` | Wizard progress |
 | GET | `/install.sh` | Host installer with the hub URL baked in |
 | GET | `/downloads/<name>` | Agent binaries, installers, `SHA256SUMS` (only names listed in the manifest are served) |

@@ -175,6 +175,15 @@ export async function drainOutbox(options: DrainOptions = {}): Promise<DrainResu
 
 const g = globalThis as { __heimdallOutboxTimer?: ReturnType<typeof setInterval> };
 
+// Last time the outbox dispatcher interval fired; used by deepHealth() (Phase 47).
+let _outboxLastTickAt: Date | null = null;
+let _outboxIntervalMs = 10_000;
+
+/** Returns the last tick time and interval for the outbox dispatcher (Phase 47 deep health). */
+export function outboxLastTick(): { lastTickAt: Date | null; intervalMs: number } {
+  return { lastTickAt: _outboxLastTickAt, intervalMs: _outboxIntervalMs };
+}
+
 /** Drain now without blocking the caller (used right after enqueue so the common case is immediate). */
 export function drainOutboxSoon(): void {
   void drainOutbox().catch((err) => {
@@ -185,8 +194,10 @@ export function drainOutboxSoon(): void {
 /** Periodic drain from instrumentation.ts: picks up retries and anything left by a previous process. */
 export function startOutboxDispatcher(intervalMs = 10_000): void {
   if (g.__heimdallOutboxTimer) return;
+  _outboxIntervalMs = intervalMs;
   let ticks = 0;
   g.__heimdallOutboxTimer = setInterval(() => {
+    _outboxLastTickAt = new Date();
     drainOutboxSoon();
     // Roughly hourly: drop delivered rows past the keep window.
     if (++ticks % Math.ceil(3_600_000 / intervalMs) === 0) {

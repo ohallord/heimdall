@@ -237,10 +237,21 @@ export async function runDueUptimeChecks(now: Date = new Date(), deps: MonitorDe
 let timer: ReturnType<typeof setInterval> | null = null;
 let busy = false;
 
+// Last time the uptime scheduler interval fired; used by deepHealth() (Phase 47).
+let _uptimeLastTickAt: Date | null = null;
+let _uptimeIntervalMs = 15_000;
+
+/** Returns the last tick time and interval for the uptime scheduler (Phase 47 deep health). */
+export function uptimeLastTick(): { lastTickAt: Date | null; intervalMs: number } {
+  return { lastTickAt: _uptimeLastTickAt, intervalMs: _uptimeIntervalMs };
+}
+
 /** Poll every 15s from instrumentation. Overlapping passes in one process are skipped. */
 export function startUptimeScheduler(intervalMs = 15_000): void {
   if (timer) return;
+  _uptimeIntervalMs = intervalMs;
   const tick = async () => {
+    _uptimeLastTickAt = new Date();
     if (busy) return;
     busy = true;
     try {

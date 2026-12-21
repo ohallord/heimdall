@@ -120,7 +120,7 @@ function LoginInner() {
         </div>
       </header>
       {error ? (
-        <p className="border border-danger/40 bg-white px-3 py-2 text-sm text-danger">
+        <p className="border border-danger/40 bg-surface px-3 py-2 text-sm text-danger">
           {error}
         </p>
       ) : null}
@@ -232,6 +232,16 @@ function LoginInner() {
           </form>
         </div>
       )}
+      <footer className="text-center font-mono text-xs text-muted">
+        <a
+          href="https://ohallord.github.io/heimdall/"
+          target="_blank"
+          rel="noreferrer"
+          className="underline hover:text-foreground"
+        >
+          Documentation
+        </a>
+      </footer>
     </main>
   );
 }

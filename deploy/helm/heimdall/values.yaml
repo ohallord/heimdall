@@ -84,6 +84,14 @@ hub:
     # Empty (default) = all tools. Example: "logs,metrics" to restrict to those two groups.
     # OAuth tokens carry scopes in their scp claim; this env var only affects the static bearer.
     HEIMDALL_MCP_TOKEN_SCOPES: ""
+    # Outbound dead man's switch heartbeat (Phase 47). Optional.
+    # Set to a Healthchecks.io (or compatible) URL. The hub sends GET <url> each tick when healthy,
+    # GET <url>/fail when degraded. The URL is a secret — store it in a Kubernetes Secret and pass
+    # via hub.extraEnv referencing the Secret, or use --set-string hub.env.HEIMDALL_HEARTBEAT_URL.
+    # Never commit a live URL in values.yaml.
+    HEIMDALL_HEARTBEAT_URL: ""
+    # Tick interval in seconds. Default 60, minimum 30.
+    HEIMDALL_HEARTBEAT_INTERVAL_S: ""
 
 agent:
   enabled: true

@@ -77,6 +77,8 @@ Rate limits are per hub process and held in memory. Format: `max/windowSeconds`.
 | `HEIMDALL_DIST_DIR` | `./dist` (`/app/dist` in the image) | Agent binaries and installers served at `/downloads` and `/install.sh` |
 | `HEIMDALL_DISABLE_PURGE_JOB` | unset | `1` disables the 6-hourly retention purge |
 | `HEIMDALL_DISABLE_ROLLUP_JOB` | unset | `1` disables the hourly rollup job (and the rule that raw rows are only purged once rolled up). Disk forecasts then fall back to raw samples |
+| `HEIMDALL_HEARTBEAT_URL` | unset | Outbound dead man's switch URL (Phase 47). When set the hub sends `GET <url>` each tick when healthy and `GET <url>/fail` when degraded (Healthchecks.io convention). **Secret** — keep in a Kubernetes Secret or `.env`; never commit a live value. See [Get alerted when the hub itself is down](../user-guide/how-to.md#get-alerted-when-the-hub-itself-is-down) |
+| `HEIMDALL_HEARTBEAT_INTERVAL_S` | `60` | Heartbeat tick interval in seconds. Minimum `30`. Only relevant when `HEIMDALL_HEARTBEAT_URL` is set |
 | `HEIMDALL_OTEL_NARROW_WRITE` | on | `0` sends new OTel metric points to the legacy `otel_metric_samples` table instead of the narrow series and day-partitioned points tables. Rollback switch only; readers always see both |
 | `HEIMDALL_HOST_SAMPLE_JSON` | off | `1` keeps writing `disks_json` and `mounts_json` into every `agent_metric_samples` row (and no `agent_mount_points`). Default stores `'[]'` there and the per-mount percents in `agent_mount_points`; the full JSON stays in `agent_metric_latest`. Rollback switch only |
 | `HEIMDALL_ROLLUP_CHUNK_HOURS` | `24` | Raw hours rolled up per org, per kind, per run (1 to 336). Raise it to backfill faster; each run holds no long lock |

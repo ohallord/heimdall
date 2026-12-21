@@ -51,6 +51,12 @@ services:
       HEIMDALL_MCP_ALLOWED_HOSTS: "${HEIMDALL_MCP_ALLOWED_HOSTS:-}"
       HEIMDALL_RP_ID: localhost
       HEIMDALL_ORIGIN: http://127.0.0.1:43123
+      # Outbound dead man's switch heartbeat (Phase 47). Optional.
+      # Set HEIMDALL_HEARTBEAT_URL in .env to a Healthchecks.io (or compatible) ping URL.
+      # The hub sends GET <url> each tick when healthy, GET <url>/fail when degraded.
+      # The URL is a secret — do not commit it; keep it in .env only.
+      HEIMDALL_HEARTBEAT_URL: "${HEIMDALL_HEARTBEAT_URL:-}"
+      HEIMDALL_HEARTBEAT_INTERVAL_S: "${HEIMDALL_HEARTBEAT_INTERVAL_S:-}"
       # Password must be URL-safe (openssl rand -hex output is).
       DATABASE_URL: "postgres://heimdall:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/heimdall?sslmode=disable"
       PORT: "43123"

@@ -8,6 +8,7 @@ Short recipes for common tasks. Each one says which role it needs.
 - Observability: [Ship logs and metrics with OTel](#ship-journald-logs-and-host-metrics-with-opentelemetry) · [Send traces](#send-application-traces) · [Receive UniFi alarms](#receive-unifi-alarms)
 - Accounts and access: [Enroll MFA](#enroll-mfa) · [Add SSO (OIDC)](#add-single-sign-on-oidc) · [Manage enrollment tokens](#manage-enrollment-tokens) · [Lock down the bootstrap token](#lock-down-the-bootstrap-token)
 - Data: [Back up and restore](#back-up-and-restore) · [Change retention](#change-data-retention) · [Reach LAN services from the hub](#let-the-hub-reach-services-on-your-lan)
+- Hub health: [Get alerted when the hub itself is down](#get-alerted-when-the-hub-itself-is-down)
 
 ---
 
@@ -292,3 +293,80 @@ HEIMDALL_ALLOW_PRIVATE_HOSTS=gitlab.lan,keycloak.lan,203.0.113.20
 ```
 
 Helm: `--set-string hub.extraEnv.HEIMDALL_ALLOW_PRIVATE_HOSTS=gitlab.lan`.
+
+---
+
+## Hub health
+
+### Get alerted when the hub itself is down
+
+*Admin.* The hub sends every alert, so a dead hub is silent by default. This how-to wires up an **outbound dead man's switch** using [Healthchecks.io](https://healthchecks.io) (free tier) so a watchdog outside the box pages you when the hub stops checking in.
+
+**How it works**
+
+The hub calls `GET /api/v1/health/ready` internally on each tick. That endpoint does a live DB round trip and checks that the outbox dispatcher and uptime scheduler are running. When everything is healthy it pings `HEIMDALL_HEARTBEAT_URL`. When anything is degraded it pings `HEIMDALL_HEARTBEAT_URL/fail`. If the hub crashes or loses network, no ping arrives at all — Healthchecks.io treats that as failure after the grace period.
+
+**Step 1 — Create the check on Healthchecks.io**
+
+1. Create a free account at [healthchecks.io](https://healthchecks.io).
+2. **New check → Simple ping**, name it `heimdall-hub`, set **Period** to `1 minute` and **Grace** to `3 minutes`.
+3. Copy the ping URL (looks like `https://hc-ping.com/<uuid>`).
+
+**Step 2 — Attach a notification channel**
+
+In Healthchecks.io → **Integrations**, add ntfy, Pushover, Slack, email, or any supported channel. The check will fire it when the hub goes Down.
+
+**Step 3 — Set the environment variable**
+
+The ping URL is a secret — it authenticates the check. Keep it out of version control.
+
+*Helm:*
+```bash
+# Store in a Secret, then reference it; or use --set-string for quick tests (not for production).
+kubectl -n heimdall create secret generic heimdall-heartbeat \
+  --from-literal=url=https://hc-ping.com/<uuid>
+
+# In values.yaml, reference the Secret via hub.extraEnv (valueFrom secretKeyRef).
+# Or for a quick test only:
+helm upgrade heimdall heimdall/heimdall \
+  --set-string hub.env.HEIMDALL_HEARTBEAT_URL=https://hc-ping.com/<uuid>
+```
+
+*Docker Compose:*
+```bash
+# Add to .env (never commit a live URL):
+HEIMDALL_HEARTBEAT_URL=https://hc-ping.com/<uuid>
+```
+
+Restart the hub after setting the variable. You should see `[heartbeat] scheduler started, interval 60s` in the hub logs (the URL itself is never logged).
+
+**Step 4 — Verify**
+
+```bash
+curl -fsS https://<hub>/api/v1/health/ready
+# → {"status":"ok","db":"ok","outbox":"ok","uptime":"ok","version":"...","time":"..."}
+```
+
+The Healthchecks.io check should show **Up** with a ping in the last 2 minutes.
+
+**To test the alarm:** scale the hub to zero replicas (Kubernetes) or stop the container (Compose) for longer than the 3-minute grace. Healthchecks.io moves the check to **Down** and fires your notification channel.
+
+**Optional second layer — Home Assistant**
+
+Add a RESTful binary sensor in `configuration.yaml`:
+
+```yaml
+binary_sensor:
+  - platform: rest
+    name: Heimdall hub
+    resource: https://<hub>/api/v1/health/ready
+    value_template: "{{ value_json.status == 'ok' }}"
+    scan_interval: 60
+```
+
+Then add a Companion app push automation on `binary_sensor.heimdall_hub` going to `off` for a local alert even when Healthchecks.io is unreachable.
+
+**Caveats**
+
+- Single-replica only today. With multiple replicas each sends its own heartbeat; the last one wins and the check stays Up even if one replica is degraded. Leader-election is out of scope for now.
+- The `HEIMDALL_HEARTBEAT_URL` env var is not stored in the DB and does not appear in org backups.

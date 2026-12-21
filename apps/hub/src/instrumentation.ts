@@ -56,6 +56,14 @@ export async function register() {
       .catch((err) => console.error("[predictive] scheduler failed to start", err));
   }
 
+  // Outbound dead man's switch heartbeat (Phase 47). Only started when HEIMDALL_HEARTBEAT_URL is set.
+  // The URL is never logged; see apps/hub/src/lib/health/heartbeat.ts.
+  if (process.env.HEIMDALL_HEARTBEAT_URL) {
+    import("@/lib/health/heartbeat")
+      .then(({ startHeartbeatScheduler }) => startHeartbeatScheduler())
+      .catch((err) => console.error("[heartbeat] scheduler failed to start", err));
+  }
+
   if (process.env.HEIMDALL_DISABLE_PURGE_JOB === "1") return;
   const { purgeAllOrgs } = await import("@/lib/metrics/retention");
   const run = () =>
