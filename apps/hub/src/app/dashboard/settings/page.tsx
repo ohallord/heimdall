@@ -139,7 +139,7 @@ export default async function SettingsPage() {
   const canEditSchedule = Boolean(session.role && can(session.role, "settings:write"));
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
           Settings

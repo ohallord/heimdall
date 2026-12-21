@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
+import { ScrollTable } from "@/components/scroll-table";
 import { getSession } from "@/lib/auth/session";
 import { isSetupComplete } from "@/lib/db/store";
 import { forecastDisk, type MountForecast } from "@/lib/forecast/disk";
@@ -45,7 +46,7 @@ export default async function ForecastPage() {
   const mounts = session.orgId ? await forecastDisk(session.orgId) : [];
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">Forecast</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">Disk fill</h1>
@@ -54,10 +55,11 @@ export default async function ForecastPage() {
           shrinking show no date. Low confidence means under 7 days of data or an uneven trend; treat the date as a hint.
         </p>
       </header>
-      <section className="overflow-x-auto border border-border bg-surface">
+      <section className="border border-border bg-surface">
         {mounts.length === 0 ? (
           <EmptyState>No mount history yet. Hourly rollups appear after the first complete hour.</EmptyState>
         ) : (
+          <ScrollTable>
           <table className="w-full text-left text-sm">
             <thead className="font-mono text-xs uppercase tracking-wide text-muted">
               <tr>
@@ -77,6 +79,7 @@ export default async function ForecastPage() {
               ))}
             </tbody>
           </table>
+          </ScrollTable>
         )}
       </section>
     </main>

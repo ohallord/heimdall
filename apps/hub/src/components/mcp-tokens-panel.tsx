@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SCOPE_GROUPS } from "@/lib/mcp/scopes";
+import { ScrollTable } from "@/components/scroll-table";
 
 const ALL_SCOPES = Object.keys(SCOPE_GROUPS) as Array<keyof typeof SCOPE_GROUPS>;
 
@@ -210,7 +211,7 @@ export function McpTokensPanel({
       {error && !showForm && <p className="text-xs text-red-500">{error}</p>}
 
       {/* Token table */}
-      <div className="overflow-x-auto">
+      <ScrollTable>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted">
@@ -274,7 +275,7 @@ export function McpTokensPanel({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollTable>
     </section>
   );
 }

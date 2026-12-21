@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiErrorMessage } from "@/lib/api-error";
 import type { UptimeCheckView } from "@/lib/uptime/store";
+import { ScrollTable } from "@/components/scroll-table";
 
 const STATUS_CLASS: Record<string, string> = { up: "text-ok", down: "text-danger" };
 
@@ -122,13 +123,13 @@ export function UptimePanel({
     }
   }
 
-  const input = "border border-border bg-background px-2 py-1 text-sm";
+  const input = "border border-border bg-background px-2 py-1 text-base sm:text-sm";
 
   return (
     <div className="flex flex-col gap-6">
       {error ? <p className="text-sm text-danger">{error}</p> : null}
 
-      <div className="overflow-x-auto border border-border bg-surface">
+      <ScrollTable className="border border-border bg-surface">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
             <tr>
@@ -203,7 +204,7 @@ export function UptimePanel({
             ) : null}
           </tbody>
         </table>
-      </div>
+      </ScrollTable>
 
       {canWrite ? (
         <form onSubmit={add} className="flex flex-col gap-3 border border-border bg-surface p-4">

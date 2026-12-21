@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrollTable } from "@/components/scroll-table";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
 import { getSession } from "@/lib/auth/session";
@@ -44,7 +45,7 @@ export default async function NetworkPage() {
   const networkPolicy = exposure?.summary.networkPolicy;
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
           Network
@@ -85,6 +86,7 @@ export default async function NetworkPage() {
                       <p className="font-mono text-xs uppercase tracking-wide text-muted">
                         {dev.deviceKey}
                       </p>
+                      <ScrollTable>
                       <table className="mt-2 w-full text-left text-sm">
                         <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                           <tr>
@@ -120,6 +122,7 @@ export default async function NetworkPage() {
                           ))}
                         </tbody>
                       </table>
+                      </ScrollTable>
                     </div>
                   ))}
                 </div>
@@ -150,6 +153,7 @@ export default async function NetworkPage() {
               : "No Kubernetes summaries yet. Enable the agent with K8s collection (docs/network-security.md)."}
           </EmptyState>
         ) : (
+          <ScrollTable>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
               <tr>
@@ -184,6 +188,7 @@ export default async function NetworkPage() {
               })}
             </tbody>
           </table>
+          </ScrollTable>
         )}
         {networkPolicy?.withoutPolicy &&
         networkPolicy.withoutPolicy.length > 0 ? (
@@ -210,6 +215,7 @@ export default async function NetworkPage() {
             encoding (docs/otel.md).
           </EmptyState>
         ) : (
+          <ScrollTable>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
               <tr>
@@ -241,6 +247,7 @@ export default async function NetworkPage() {
               ))}
             </tbody>
           </table>
+          </ScrollTable>
         )}
       </section>
     </main>

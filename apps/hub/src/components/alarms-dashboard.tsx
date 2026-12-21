@@ -433,7 +433,7 @@ export function AlarmsDashboard({
                 setBulkDays(Number(e.target.value));
                 setBulkConfirm(false);
               }}
-              className="border border-border bg-surface px-2 py-2 text-xs font-mono"
+              className="border border-border bg-surface px-2 py-2 text-base sm:text-xs font-mono"
             >
               <option value={1}>1 day</option>
               <option value={7}>7 days</option>
@@ -506,7 +506,7 @@ export function AlarmsDashboard({
       ) : null}
 
       {tab !== "incidents" ? (
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <section className="border border-border bg-surface">
           <div className="border-b border-border px-4 py-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide">
@@ -630,7 +630,7 @@ export function AlarmsDashboard({
                     : ""}
                 </dd>
                 <dt className="font-mono text-xs uppercase text-muted">When</dt>
-                <dd className="font-mono text-xs">
+                <dd className="break-all font-mono text-xs">
                   {new Date(selected.createdAt).toISOString()}
                 </dd>
                 <dt className="font-mono text-xs uppercase text-muted">

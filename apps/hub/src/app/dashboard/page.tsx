@@ -4,6 +4,7 @@ import { ContainersTable } from "@/components/containers-table";
 import { EmptyState } from "@/components/empty-state";
 import { K8sPodsTable } from "@/components/k8s-pods-table";
 import { BootstrapWarning } from "@/components/bootstrap-warning";
+import { ScrollTable } from "@/components/scroll-table";
 import { getSession } from "@/lib/auth/session";
 import { listAgents } from "@/lib/agents";
 import { AgentActions } from "@/components/agent-actions";
@@ -147,7 +148,7 @@ export default async function DashboardPage({
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
           {org?.name ?? "Heimdall"}
@@ -274,7 +275,7 @@ export default async function DashboardPage({
         </ul>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <Tile label="Agents" value={String(agents.length)} tone="signal" />
         <Tile label="Online" value={String(onlineCount)} tone="ok" />
         <Tile
@@ -330,6 +331,7 @@ export default async function DashboardPage({
             and use “Add a server” for a one-line install command.
           </EmptyState>
         ) : (
+          <ScrollTable>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
               <tr>
@@ -472,6 +474,7 @@ export default async function DashboardPage({
               })}
             </tbody>
           </table>
+          </ScrollTable>
         )}
       </section>
 

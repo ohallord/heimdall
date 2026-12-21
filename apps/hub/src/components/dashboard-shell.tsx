@@ -17,9 +17,9 @@ export function DashboardShell({
   logoutAction?: () => Promise<void>;
 }) {
   return (
-    <div className="min-h-screen">
+    <div className="min-h-dvh pb-safe">
       <header className="border-b border-border bg-surface/90 backdrop-blur-xs">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 py-4">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-safe py-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex items-center gap-3">
               <BrandMark size={40} variant="light" />
@@ -39,7 +39,7 @@ export function DashboardShell({
                 <form action={logoutAction}>
                   <button
                     type="submit"
-                    className="border border-border px-3 py-1.5 text-sm text-muted hover:border-signal hover:text-signal"
+                    className="flex min-h-11 items-center border border-border px-3 py-1.5 text-sm text-muted hover:border-signal hover:text-signal sm:min-h-0"
                   >
                     Sign out
                   </button>

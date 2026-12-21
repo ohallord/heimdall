@@ -21,8 +21,12 @@ services:
       retries: 10
 
   hub:
-    # Explicit tag so deploy-cluster can retag to heimdall-hub:<gitsha>.
-    image: heimdall-hub:latest
+    # Default: build locally.  To use the public GHCR image instead, set
+    #   HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.0
+    # in .env and comment out the build: block (or set COMPOSE_PROFILES=pull).
+    # deploy-cluster.sh always passes IMAGE_HUB=heimdall-hub:<gitsha> so it
+    # keeps building locally regardless of this default.
+    image: ${HEIMDALL_HUB_IMAGE:-heimdall-hub:latest}
     build:
       context: ../../apps/hub
       dockerfile: Dockerfile
@@ -68,8 +72,9 @@ services:
         condition: service_healthy
 
   agent:
-    # Explicit local tag (no public registry yet). Wizard snippets use this name.
-    image: heimdall-agent:latest
+    # Default: build locally.  To use the public GHCR image, set
+    #   HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.0 in .env.
+    image: ${HEIMDALL_AGENT_IMAGE:-heimdall-agent:latest}
     build:
       context: ../../apps/agent
       dockerfile: Dockerfile
@@ -118,7 +123,7 @@ services:
   # replace image with a custom build that includes it).
   agent-posture:
     profiles: ["with-trivy"]
-    image: heimdall-agent:latest
+    image: ${HEIMDALL_AGENT_IMAGE:-heimdall-agent:latest}
     build:
       context: ../../apps/agent
       dockerfile: Dockerfile

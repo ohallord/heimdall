@@ -7,6 +7,7 @@ import {
   podHealthTone,
   sortPodsForDisplay,
 } from "@/lib/metrics/k8s-pods-display";
+import { ScrollTable } from "@/components/scroll-table";
 
 const toneClass: Record<ReturnType<typeof podHealthTone>, string> = {
   ok: "text-ok",
@@ -36,6 +37,7 @@ export function K8sPodsTable({
     return <p className="px-4 py-6 text-sm text-muted">{emptyMessage}</p>;
   }
   return (
+    <ScrollTable>
     <table className="w-full text-left text-sm">
       <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
         <tr>
@@ -81,5 +83,6 @@ export function K8sPodsTable({
         })}
       </tbody>
     </table>
+    </ScrollTable>
   );
 }

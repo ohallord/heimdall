@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ScrollTable } from "@/components/scroll-table";
 
 export type HostRuleEdit = {
   id: string;
@@ -82,6 +83,7 @@ export function HostThresholdForm({ initial }: { initial: HostRuleEdit[] }) {
             last before alerting; blank uses the org-wide window.
           </p>
         </div>
+        <ScrollTable>
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
             <tr>
@@ -153,6 +155,7 @@ export function HostThresholdForm({ initial }: { initial: HostRuleEdit[] }) {
             ))}
           </tbody>
         </table>
+        </ScrollTable>
       </div>
 
       {error ? <p className="text-sm text-danger">{error}</p> : null}

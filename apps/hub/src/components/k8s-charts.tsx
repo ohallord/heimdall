@@ -233,7 +233,7 @@ function PodDrillDown({ agentId, pods, retentionDays }: { agentId: string; pods:
     <Panel title="Pod usage" selector={selector} error={error}>
       <select
         aria-label="pod"
-        className="mb-3 w-full border border-border bg-surface px-2 py-1 font-mono text-xs"
+        className="mb-3 w-full border border-border bg-surface px-2 py-1 font-mono text-base sm:text-xs"
         value={sel}
         onChange={(e) => setSel(Number(e.target.value))}
       >

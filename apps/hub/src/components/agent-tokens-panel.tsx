@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ScrollTable } from "@/components/scroll-table";
 
 export type EnrollmentTokenView = {
   id: string;
@@ -314,6 +315,7 @@ export function AgentTokensPanel({
             No {showAll ? "" : "active "}enrollment tokens. Use “Add a server” to create one.
           </p>
         ) : (
+          <ScrollTable>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border font-mono text-xs uppercase text-muted">
               <tr>
@@ -375,6 +377,7 @@ export function AgentTokensPanel({
               })}
             </tbody>
           </table>
+          </ScrollTable>
         )}
       </div>
 

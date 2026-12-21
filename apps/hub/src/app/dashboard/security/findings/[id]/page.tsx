@@ -51,15 +51,15 @@ export default async function FindingDetailPage({
         : "text-muted";
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
           Security · finding
         </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+        <h1 className="mt-2 break-words text-3xl font-semibold tracking-tight">
           {finding.title}
         </h1>
-        <p className="mt-2 font-mono text-xs text-muted">
+        <p className="mt-2 break-all font-mono text-xs text-muted">
           {finding.id} · {finding.source} ·{" "}
           <span className={severityClass}>{finding.severity}</span> ·{" "}
           {finding.status}

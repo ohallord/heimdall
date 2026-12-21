@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
+import { ScrollTable } from "@/components/scroll-table";
 import { Sparkline } from "@/components/sparkline";
 import { getSession } from "@/lib/auth/session";
 import { isSetupComplete } from "@/lib/db/store";
@@ -78,7 +79,7 @@ export default async function ServiceDetailPage({
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
           <Link href="/dashboard/services" className="hover:underline">
@@ -134,6 +135,7 @@ export default async function ServiceDetailPage({
                 Operations
               </h2>
             </div>
+            <ScrollTable>
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                 <tr>
@@ -183,6 +185,7 @@ export default async function ServiceDetailPage({
                 ))}
               </tbody>
             </table>
+            </ScrollTable>
           </section>
 
           <section className="border border-border bg-surface">
@@ -194,7 +197,7 @@ export default async function ServiceDetailPage({
                 ) : null}
               </h2>
               <nav
-                className="flex gap-1 font-mono text-xs"
+                className="flex flex-wrap gap-1 font-mono text-xs"
                 aria-label="Trace filters"
               >
                 <FilterLink

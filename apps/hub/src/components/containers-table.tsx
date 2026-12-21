@@ -9,6 +9,7 @@ import {
   isHeimdallStackContainer,
   truncateImageRef,
 } from "@/lib/metrics/containers-display";
+import { ScrollTable } from "@/components/scroll-table";
 
 export type ContainersTableRow = ContainerMetric & {
   agentId?: string;
@@ -62,6 +63,7 @@ export function ContainersTable({
           Show stopped
         </label>
       </div>
+      <ScrollTable>
       <table className="w-full text-left text-sm">
         <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
           <tr>
@@ -152,6 +154,7 @@ export function ContainersTable({
           )}
         </tbody>
       </table>
+      </ScrollTable>
     </div>
   );
 }

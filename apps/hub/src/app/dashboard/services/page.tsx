@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
+import { ScrollTable } from "@/components/scroll-table";
 import { TraceWindowLinks, TracesTable } from "@/components/traces-table";
 import { getSession } from "@/lib/auth/session";
 import { isSetupComplete } from "@/lib/db/store";
@@ -86,7 +87,7 @@ export default async function ServicesPage({
   const rows = [...byName.values()];
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
           Observe
@@ -126,6 +127,7 @@ export default async function ServicesPage({
             docs/otel.md).
           </EmptyState>
         ) : (
+          <ScrollTable>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
               <tr>
@@ -144,6 +146,7 @@ export default async function ServicesPage({
               ))}
             </tbody>
           </table>
+          </ScrollTable>
         )}
       </section>
 

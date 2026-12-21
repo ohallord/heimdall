@@ -11,7 +11,7 @@ export type MaintenanceWindowView = {
   scopeHost: string | null;
 };
 
-const inputCls = "border border-border bg-surface px-2 py-1 font-mono text-xs";
+const inputCls = "border border-border bg-surface px-2 py-1 font-mono text-base sm:text-xs";
 
 export function MaintenancePanel({
   initial,

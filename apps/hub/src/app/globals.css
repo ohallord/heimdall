@@ -89,6 +89,19 @@
   }
 }
 
+/* ---------------------------------------------------------------------------
+ * Safe-area utilities for notched / Dynamic Island iPhones.
+ * Use px-safe on the shell header inner div and dashboard main containers.
+ * Use pb-safe on the page shell outer wrapper.
+ * ---------------------------------------------------------------------------*/
+.px-safe {
+  padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
+}
+.pb-safe {
+  padding-bottom: max(0px, env(safe-area-inset-bottom, 0px));
+}
+
 body {
   color: var(--foreground);
   background:

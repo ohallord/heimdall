@@ -65,7 +65,7 @@ export function DashboardNav({ openAlarmsCount = 0 }: { openAlarmsCount?: number
 
   return (
     <nav
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs uppercase tracking-wide"
+      className="flex overflow-x-auto whitespace-nowrap items-center gap-x-3 gap-y-1 font-mono text-xs uppercase tracking-wide"
       aria-label="Operator console"
     >
       {ITEMS.map((item) => {
@@ -78,11 +78,11 @@ export function DashboardNav({ openAlarmsCount = 0 }: { openAlarmsCount?: number
           <Link
             key={item.label}
             href={item.href}
-            className={
+            className={`inline-flex min-h-11 items-center sm:min-h-0 ${
               active
                 ? "text-signal underline decoration-signal/40 underline-offset-4"
                 : "text-muted hover:text-foreground"
-            }
+            }`}
             aria-current={active ? "page" : undefined}
           >
             {item.label}

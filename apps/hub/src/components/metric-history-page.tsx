@@ -42,7 +42,7 @@ export async function MetricHistoryPageShell(input: {
     initial && !("error" in initial) ? initial.points : [];
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
           Servers · history

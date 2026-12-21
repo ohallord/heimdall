@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
+import { ScrollTable } from "@/components/scroll-table";
 import {
   TRACE_WINDOWS,
   formatMs,
@@ -29,7 +30,7 @@ export function TraceWindowLinks({
             key={key}
             href={`${basePath}?${q.toString()}`}
             aria-current={active ? "page" : undefined}
-            className={`border px-2 py-1 uppercase ${
+            className={`flex min-h-11 items-center border px-2 py-1 uppercase sm:min-h-0 ${
               active
                 ? "border-signal text-signal"
                 : "border-border text-muted hover:border-signal"
@@ -52,6 +53,7 @@ export function TracesTable({
 }) {
   if (traces.length === 0) return <EmptyState>{empty}</EmptyState>;
   return (
+    <ScrollTable>
     <table className="w-full text-left text-sm">
       <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
         <tr>
@@ -92,5 +94,6 @@ export function TracesTable({
         ))}
       </tbody>
     </table>
+    </ScrollTable>
   );
 }

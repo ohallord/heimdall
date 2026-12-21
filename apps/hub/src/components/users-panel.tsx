@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { call } from "./settings-api";
+import { ScrollTable } from "@/components/scroll-table";
 
 export type UserView = {
   id: string;
@@ -147,6 +148,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserView[]; curren
         </div>
       ) : null}
 
+      <ScrollTable>
       <table className="w-full text-left text-sm">
         <thead className="border-b border-border font-mono text-xs uppercase text-muted">
           <tr>
@@ -170,7 +172,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserView[]; curren
                   disabled={busy !== null}
                   aria-label={`Role for ${u.email}`}
                   onChange={(e) => void patch(u, { role: e.target.value }, "role")}
-                  className="border border-border bg-background px-2 py-1 font-mono text-xs"
+                  className="border border-border bg-background px-2 py-1 font-mono text-base sm:text-xs"
                 >
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -206,6 +208,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserView[]; curren
           ))}
         </tbody>
       </table>
+      </ScrollTable>
     </section>
   );
 }

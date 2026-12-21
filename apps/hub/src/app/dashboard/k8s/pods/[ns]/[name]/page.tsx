@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ScrollTable } from "@/components/scroll-table";
 import { getSession } from "@/lib/auth/session";
 import { isSetupComplete } from "@/lib/db/store";
 import type { K8sClusterMetric, K8sPodMetric } from "@/lib/db/types";
@@ -77,7 +78,7 @@ export default async function PodDetailPage({
     : "/dashboard#kubernetes";
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
           Kubernetes · pod
@@ -169,6 +170,7 @@ function ConditionsSection({ pod }: { pod: K8sPodMetric }) {
           No conditions in this sample (older agent or empty status).
         </p>
       ) : (
+        <ScrollTable>
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
             <tr>
@@ -192,6 +194,7 @@ function ConditionsSection({ pod }: { pod: K8sPodMetric }) {
             ))}
           </tbody>
         </table>
+        </ScrollTable>
       )}
     </Section>
   );
@@ -206,6 +209,7 @@ function ContainersSection({ pod }: { pod: K8sPodMetric }) {
           No container statuses in this sample.
         </p>
       ) : (
+        <ScrollTable>
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
             <tr>
@@ -224,7 +228,7 @@ function ContainersSection({ pod }: { pod: K8sPodMetric }) {
                 className="border-b border-border last:border-0 font-mono text-xs"
               >
                 <td className="px-4 py-2">{c.name}</td>
-                <td className="px-4 py-2 text-muted">{c.image || "—"}</td>
+                <td className="max-w-[14rem] truncate px-4 py-2 text-muted" title={c.image || ""}>{c.image || "—"}</td>
                 <td className="px-4 py-2">{c.state || "—"}</td>
                 <td className="px-4 py-2">{c.ready ? "yes" : "no"}</td>
                 <td className="px-4 py-2">{c.restarts}</td>
@@ -233,6 +237,7 @@ function ContainersSection({ pod }: { pod: K8sPodMetric }) {
             ))}
           </tbody>
         </table>
+        </ScrollTable>
       )}
     </Section>
   );
@@ -284,6 +289,7 @@ function EventsSection({ pod }: { pod: K8sPodMetric }) {
           events get/list/watch.
         </p>
       ) : (
+        <ScrollTable>
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
             <tr>
@@ -311,6 +317,7 @@ function EventsSection({ pod }: { pod: K8sPodMetric }) {
             ))}
           </tbody>
         </table>
+        </ScrollTable>
       )}
     </Section>
   );

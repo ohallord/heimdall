@@ -24,7 +24,7 @@ export function HostTabs({
 
   return (
     <nav
-      className="mb-6 flex gap-0 border-b border-border"
+      className="mb-6 flex gap-0 overflow-x-auto whitespace-nowrap border-b border-border"
       aria-label="Host page tabs"
       role="tablist"
     >

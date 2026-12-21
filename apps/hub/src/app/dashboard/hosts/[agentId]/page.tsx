@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
+import { ScrollTable } from "@/components/scroll-table";
 import { ContainersTable } from "@/components/containers-table";
 import { K8sPodsTable } from "@/components/k8s-pods-table";
 import { SeriesCard } from "@/components/series-card";
@@ -99,7 +100,7 @@ export default async function HostDetailPage({
     : [];
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-10">
       {/* Header */}
       <header className="border-b border-border pb-6">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-signal">
@@ -221,6 +222,7 @@ export default async function HostDetailPage({
             {filesystems.length === 0 ? (
               <p className="px-4 py-6 text-sm text-muted">No filesystem samples yet.</p>
             ) : (
+              <ScrollTable>
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                   <tr>
@@ -264,6 +266,7 @@ export default async function HostDetailPage({
                   })}
                 </tbody>
               </table>
+              </ScrollTable>
             )}
           </section>
 
@@ -277,6 +280,7 @@ export default async function HostDetailPage({
                   {smartRow ? `Collected ${new Date(smartRow.collected_at).toISOString()}` : ""}
                 </p>
               </div>
+              <ScrollTable>
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                   <tr>
@@ -309,6 +313,7 @@ export default async function HostDetailPage({
                   ))}
                 </tbody>
               </table>
+              </ScrollTable>
             </section>
           ) : null}
         </>
@@ -354,6 +359,7 @@ export default async function HostDetailPage({
               </p>
             </div>
           ) : (
+            <ScrollTable>
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                 <tr>
@@ -397,6 +403,7 @@ export default async function HostDetailPage({
                 ))}
               </tbody>
             </table>
+            </ScrollTable>
           )}
         </section>
       ) : null}

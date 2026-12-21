@@ -2,6 +2,33 @@
 
 Heimdall ships three first-class install paths: **Helm** (Kubernetes), **Docker Compose** (dev / small fleets), and **standalone** (binary + systemd). License is Apache-2.0. The public tree is the allowlisted snapshot on GitHub.
 
+## Public container images
+
+Starting from v0.1.0, signed multi-arch images are published to GHCR:
+
+```
+ghcr.io/ohallord/heimdall-hub:<version>
+ghcr.io/ohallord/heimdall-agent:<version>
+```
+
+Both images support `linux/amd64` and `linux/arm64`. No authentication is required to pull.
+
+```bash
+# Pull
+docker pull ghcr.io/ohallord/heimdall-hub:0.1.0
+
+# Verify cosign keyless signature
+cosign verify \
+  --certificate-identity-regexp 'https://github.com/ohallord/heimdall/.github/workflows/images.yml@.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/ohallord/heimdall-hub:0.1.0
+```
+
+**Tags:** `X.Y.Z` (immutable), `X.Y`, `X` (skipped while major is 0), `latest`, `sha-<short>`.  
+**Retention:** semver releases and `latest` are kept forever; `sha-*` builds are pruned to the newest 20 and deleted after 30 days; untagged manifests are deleted after 7 days.  
+**Support window:** latest patch of the current minor and previous minor; both are scanned daily for fixable CVEs. CVE fixes ship as a new patch release — existing exact tags are never re-pushed.  
+**Compose override:** add `HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.0` and `HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.0` to `deploy/docker/.env` to pull instead of build.
+
 ## Install matrix
 
 | Path | When to use | Hub | Agent |

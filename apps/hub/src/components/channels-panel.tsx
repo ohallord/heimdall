@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { call } from "./settings-api";
+import { ScrollTable } from "@/components/scroll-table";
 
 export type ChannelView = {
   id: string;
@@ -242,6 +243,7 @@ export function ChannelsPanel({
       {channels.length === 0 ? (
         <p className="text-xs text-muted">No channels yet. Add one to receive alerts.</p>
       ) : (
+        <ScrollTable>
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border font-mono text-xs uppercase text-muted">
             <tr>
@@ -303,6 +305,7 @@ export function ChannelsPanel({
             ))}
           </tbody>
         </table>
+        </ScrollTable>
       )}
     </section>
   );

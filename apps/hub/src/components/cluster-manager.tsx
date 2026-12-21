@@ -8,6 +8,7 @@ import {
   k8sApiLabel,
 } from "@/lib/metrics/k8s-status";
 import type { K8sClusterMetric } from "@/lib/db/types";
+import { ScrollTable } from "@/components/scroll-table";
 
 export type ClusterView = {
   clusterId: string;
@@ -132,6 +133,7 @@ export function ClusterManager({
             <code className="font-mono text-xs">default</code>).
           </p>
         ) : (
+          <ScrollTable>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
               <tr>
@@ -178,6 +180,7 @@ export function ClusterManager({
               })}
             </tbody>
           </table>
+          </ScrollTable>
         )}
       </section>
 

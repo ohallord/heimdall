@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ScrollTable } from "@/components/scroll-table";
 
 type Entry = {
   id: string;
@@ -114,7 +115,7 @@ export function AuditLogPanel() {
         </label>
       </header>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      <div className="overflow-x-auto">
+      <ScrollTable>
         <table className="w-full text-left text-sm">
           <thead className="text-xs uppercase tracking-wide text-muted">
             <tr>
@@ -146,7 +147,7 @@ export function AuditLogPanel() {
             ) : null}
           </tbody>
         </table>
-      </div>
+      </ScrollTable>
       {cursor ? (
         <button
           type="button"

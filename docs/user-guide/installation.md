@@ -6,7 +6,7 @@ Installing Heimdall has three parts:
 2. **Finish the first-run wizard** in the browser.
 3. **Add servers.** Run one command on each host.
 
-> Heimdall has no public image registry yet. Hub and agent images are built from this repository. The Compose file and `scripts/deploy-cluster.sh` do that for you.
+> **Public images** are available on GHCR: `ghcr.io/ohallord/heimdall-hub` and `ghcr.io/ohallord/heimdall-agent`. Both images are signed with [Sigstore cosign](https://docs.sigstore.dev/cosign/). See [Pulling public images](#pulling-public-images) below.
 
 ## Requirements
 
@@ -238,6 +238,58 @@ In the console, the host should show a green dot under **Fleet → Servers**, wi
 - [ ] After all agents are enrolled, the bootstrap token is **disabled** in Settings → Agents
 - [ ] Once no agent shows a `legacy token` badge, the hub runs with `HEIMDALL_LEGACY_TOKENS=off`
 - [ ] A redacted configuration backup has been exported from **Admin → Backup**
+
+## Pulling public images
+
+Starting from v0.1.0, hub and agent images are published to GHCR:
+
+```
+ghcr.io/ohallord/heimdall-hub:<version>
+ghcr.io/ohallord/heimdall-agent:<version>
+```
+
+Both images are built for `linux/amd64` and `linux/arm64`.
+
+### Pull and verify
+
+```bash
+# Pull (no authentication required for public images)
+docker pull ghcr.io/ohallord/heimdall-hub:0.1.0
+docker pull ghcr.io/ohallord/heimdall-agent:0.1.0
+
+# Verify the cosign signature (requires cosign installed)
+cosign verify \
+  --certificate-identity-regexp 'https://github.com/ohallord/heimdall/.github/workflows/images.yml@.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/ohallord/heimdall-hub:0.1.0
+```
+
+### Use with Docker Compose
+
+Add to your `.env`:
+
+```bash
+HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.0
+HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.0
+```
+
+Then `docker compose up` will pull instead of build. Remove the `build:` block from
+your compose override file if you do not want compose to rebuild on `--build`.
+
+### Available tags
+
+| Tag | Meaning |
+| --- | --- |
+| `0.1.0` | Exact release (immutable; never overwritten) |
+| `0.1` | Latest patch of the 0.1 minor |
+| `latest` | Latest non-prerelease |
+| `sha-<short>` | Per-commit build (retained for 30 days / 20 builds) |
+
+### Support window
+
+The latest patch of the **current minor** and the **previous minor** are actively scanned for
+CVEs. If fixable CRITICAL or HIGH CVEs are found, a new patch release will be cut — the existing
+exact tag is never re-pushed.
 
 ## Next steps
 
