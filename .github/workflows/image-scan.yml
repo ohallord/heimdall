@@ -1,0 +1,228 @@
+name: Container image CVE scan
+
+on:
+  schedule:
+    # Daily at 06:30 UTC
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # -------------------------------------------------------------------
+  # Resolve the two support-window tags: latest patch of newest minor
+  # and latest patch of previous minor.
+  # -------------------------------------------------------------------
+  resolve-tags:
+    name: Resolve supported release tags
+    runs-on: ubuntu-latest
+    if: github.repository == 'ohallord/heimdall'
+    outputs:
+      tags: ${{ steps.resolve.outputs.tags }}
+      all_semver_tags: ${{ steps.resolve.outputs.all_semver_tags }}
+    steps:
+      - name: Resolve support-window and all semver tags
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Fetch all published releases sorted newest first (semver only, no drafts/prereleases).
+          RELEASES=$(gh api repos/ohallord/heimdall/releases \
+            --paginate \
+            --jq '[.[] | select(.draft == false and .prerelease == false) | .tag_name] | .[]')
+
+          # Build sorted list of semver tags (strip 'v' prefix, then sort).
+          SORTED=$(echo "$RELEASES" | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n -r)
+
+          if [[ -z "$SORTED" ]]; then
+            echo "No published releases found; nothing to scan."
+            echo 'tags=[]' >> "$GITHUB_OUTPUT"
+            echo 'all_semver_tags=[]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Latest patch of newest minor.
+          NEWEST=$(echo "$SORTED" | head -1)
+          CUR_MINOR=$(echo "$NEWEST" | cut -d. -f1-2)
+
+          # Latest patch of previous minor (first tag with a different minor).
+          PREV_TAG=""
+          while IFS= read -r tag; do
+            MINOR=$(echo "$tag" | cut -d. -f1-2)
+            if [[ "$MINOR" != "$CUR_MINOR" ]]; then
+              PREV_TAG="$tag"
+              break
+            fi
+          done <<< "$SORTED"
+
+          SUPPORT_TAGS=("$NEWEST")
+          [[ -n "$PREV_TAG" ]] && SUPPORT_TAGS+=("$PREV_TAG")
+
+          ALL_SEMVER=$(echo "$SORTED" | awk '{printf "\"%s\",",$0}' | sed 's/,$//')
+          SUPPORT=$(printf '"%s",' "${SUPPORT_TAGS[@]}" | sed 's/,$//')
+
+          echo "Supported tags: ${SUPPORT_TAGS[*]}"
+          echo "tags=[${SUPPORT}]" >> "$GITHUB_OUTPUT"
+          echo "all_semver_tags=[${ALL_SEMVER}]" >> "$GITHUB_OUTPUT"
+
+  # -------------------------------------------------------------------
+  # Daily actionable scan: SARIF + open/update CVE issue if fixable
+  # CRITICAL/HIGH are found. Matrix: image × supported tag.
+  # -------------------------------------------------------------------
+  scan:
+    name: Scan ${{ matrix.image }}:${{ matrix.tag }}
+    needs: resolve-tags
+    if: needs.resolve-tags.outputs.tags != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+      issues: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [heimdall-hub, heimdall-agent]
+        tag: ${{ fromJson(needs.resolve-tags.outputs.tags) }}
+
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trivy scan — SARIF
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/ohallord/${{ matrix.image }}:${{ matrix.tag }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"  # don't fail — we report via SARIF and issue
+
+      - name: Upload SARIF to Security tab
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-${{ matrix.image }}-${{ matrix.tag }}
+
+      - name: Check for fixable findings and open/update issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ matrix.image }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          set -euo pipefail
+
+          # Re-run Trivy in table mode to capture output for the issue body.
+          docker pull "ghcr.io/ohallord/${IMAGE}:${TAG}" >/dev/null 2>&1 || true
+
+          FINDINGS=$(docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:latest image \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            --format table \
+            --exit-code 0 \
+            "ghcr.io/ohallord/${IMAGE}:${TAG}" 2>&1 || true)
+
+          # Check if there are actual findings (non-empty beyond headers).
+          if ! echo "$FINDINGS" | grep -qE '(CRITICAL|HIGH)'; then
+            echo "No fixable CRITICAL/HIGH CVEs in ${IMAGE}:${TAG}"
+            exit 0
+          fi
+
+          CVE_IDS=$(echo "$FINDINGS" | grep -oE 'CVE-[0-9]{4}-[0-9]+' | sort -u | tr '\n' ',' | sed 's/,$//')
+
+          TITLE="[image-cve] ${IMAGE}:${TAG} has fixable CRITICAL/HIGH CVEs"
+
+          BODY_FILE=$(mktemp)
+          printf '%s\n' \
+            "## Container image CVE report" \
+            "" \
+            "Image: ghcr.io/ohallord/${IMAGE}:${TAG}" \
+            "CVEs: ${CVE_IDS}" \
+            "Severity: CRITICAL / HIGH (fixable only)" \
+            "" \
+            "### Trivy findings" \
+            "" \
+            '```' \
+            "${FINDINGS}" \
+            '```' \
+            "" \
+            "### Fix procedure" \
+            "" \
+            "Cut a new patch release from the private repo (vX.Y.Z+1). Do not re-push the existing exact tag. The images workflow will rebuild and push on the new release." \
+            "" \
+            "Generated by the image-scan workflow. Updated automatically on each daily scan." \
+            > "$BODY_FILE"
+
+          # Deduplicate: update the existing open issue if title matches.
+          EXISTING=$(gh issue list \
+            --label image-cve \
+            --state open \
+            --search "\"${TITLE}\"" \
+            --json number \
+            --jq '.[0].number' 2>/dev/null || echo "")
+
+          if [[ -n "$EXISTING" ]]; then
+            gh issue comment "$EXISTING" --body-file "$BODY_FILE"
+            echo "Updated issue #${EXISTING}"
+          else
+            gh issue create \
+              --title "$TITLE" \
+              --body-file "$BODY_FILE" \
+              --label image-cve
+            echo "Created new CVE issue"
+          fi
+          rm -f "$BODY_FILE"
+
+  # -------------------------------------------------------------------
+  # Weekly report-only scan over all retained semver tags (exit-code 0,
+  # SARIF only — no issue creation). Runs only on the weekly schedule.
+  # -------------------------------------------------------------------
+  weekly-report:
+    name: Weekly report ${{ matrix.image }}:${{ matrix.tag }}
+    needs: resolve-tags
+    if: github.event_name == 'schedule' && needs.resolve-tags.outputs.all_semver_tags != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [heimdall-hub, heimdall-agent]
+        tag: ${{ fromJson(needs.resolve-tags.outputs.all_semver_tags) }}
+
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trivy scan — report only (SARIF)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/ohallord/${{ matrix.image }}:${{ matrix.tag }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload SARIF (weekly report)
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-${{ matrix.image }}-${{ matrix.tag }}-weekly

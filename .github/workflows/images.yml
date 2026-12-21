@@ -1,0 +1,148 @@
+name: Publish container images
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and push (e.g. v0.1.0)"
+        required: true
+        type: string
+
+# Least-privilege default; jobs escalate only what they need.
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build, scan, and push images
+    runs-on: ubuntu-latest
+    # Only run from the public mirror; Origin does not run GitHub Actions.
+    if: github.repository == 'ohallord/heimdall'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write  # cosign keyless signing
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: heimdall-hub
+            context: apps/hub
+            build_contexts: |
+              agent=apps/agent
+              scripts=scripts
+              deploy=deploy
+            build_args: |
+              AGENT_VERSION=${{ github.event.release.tag_name || inputs.tag }}
+          - image: heimdall-agent
+            context: apps/agent
+            build_contexts: ""
+            build_args: ""
+
+    steps:
+      - name: Resolve tag
+        id: tag
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::tag '$TAG' is not vX.Y.Z[-pre]"; exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "semver=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # A backfill of an older release must not move `latest` backwards.
+          newest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [[ "$TAG" == "$newest" ]]; then echo "latest=true"; else echo "latest=false"; fi >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up QEMU (multi-arch)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/ohallord/${{ matrix.image }}
+          tags: |
+            # vX.Y.Z → exact X.Y.Z tag (never overwrite)
+            type=semver,pattern={{version}},value=${{ steps.tag.outputs.tag }}
+            # X.Y
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.tag.outputs.tag }}
+            # Bare major: skip while major==0
+            type=semver,pattern={{major}},value=${{ steps.tag.outputs.tag }},enable=${{ !startsWith(steps.tag.outputs.semver, '0.') }}
+            # latest: only for the newest non-prerelease release
+            type=raw,value=latest,enable=${{ steps.tag.outputs.latest == 'true' && !contains(steps.tag.outputs.semver, '-') }}
+            # sha-<short>
+            type=sha,prefix=sha-,format=short
+          labels: |
+            org.opencontainers.image.source=https://github.com/ohallord/heimdall
+
+      # --- Step 1: Build amd64 locally for Trivy scan ---
+      - name: Build ${{ matrix.image }} (amd64, local)
+        id: build_local
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          push: false
+          load: true
+          platforms: linux/amd64
+          tags: ${{ matrix.image }}:scan
+          build-contexts: ${{ matrix.build_contexts }}
+          build-args: ${{ matrix.build_args }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: Trivy scan ${{ matrix.image }} (gate — CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}:scan
+          format: table
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+      # --- Step 2: Build + push multi-arch ---
+      - name: Build and push ${{ matrix.image }} (multi-arch)
+        id: build_push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-contexts: ${{ matrix.build_contexts }}
+          build-args: ${{ matrix.build_args }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      # --- Step 3: Cosign keyless sign by digest ---
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign ${{ matrix.image }} by digest
+        env:
+          DIGEST: ${{ steps.build_push.outputs.digest }}
+        run: |
+          cosign sign --yes \
+            "ghcr.io/ohallord/${{ matrix.image }}@${DIGEST}"

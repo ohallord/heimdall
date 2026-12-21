@@ -74,6 +74,10 @@ SNAP="$(printf '%s\n' "$out4" | sed -n 's/^assembled snapshot at //p' | tail -1)
 [[ -n "$SNAP" && -d "$SNAP" ]] || { echo "assemble-only did not report the snapshot dir" >&2; exit 1; }
 cmp -s "$ROOT/.publish/gitleaks.toml" "$SNAP/.gitleaks.toml" || { echo "snapshot .gitleaks.toml missing/differs" >&2; exit 1; }
 [[ -f "$SNAP/.github/dependabot.yml" ]] || { echo "snapshot missing .github/dependabot.yml" >&2; exit 1; }
+# Phase 47: three new workflow files must ship in the public snapshot.
+[[ -f "$SNAP/.github/workflows/images.yml" ]] || { echo "snapshot missing .github/workflows/images.yml" >&2; exit 1; }
+[[ -f "$SNAP/.github/workflows/image-scan.yml" ]] || { echo "snapshot missing .github/workflows/image-scan.yml" >&2; exit 1; }
+[[ -f "$SNAP/.github/workflows/registry-cleanup.yml" ]] || { echo "snapshot missing .github/workflows/registry-cleanup.yml" >&2; exit 1; }
 if grep -rqF "heimdall-dev-""session-secret" "$SNAP" --exclude-dir=node_modules; then
   echo "snapshot ships the dev session secret" >&2; exit 1
 fi

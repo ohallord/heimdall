@@ -1,0 +1,59 @@
+name: GHCR registry cleanup
+
+on:
+  schedule:
+    # Weekly on Sunday at 02:00 UTC.  Cron runs are always dry-run until
+    # the owner explicitly sets `apply: true` on a workflow_dispatch.
+    - cron: "0 2 * * 0"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Actually delete (default false = dry-run)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    name: Clean ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    if: github.repository == 'ohallord/heimdall'
+    permissions:
+      packages: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [heimdall-hub, heimdall-agent]
+
+    steps:
+      # --- Job 1a: delete sha-* beyond newest 20 and older than 30 days ---
+      - name: Prune old sha-* tags — ${{ matrix.package }}
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          owner: ohallord
+          package: ${{ matrix.package }}
+          # Only target sha-* tags; semver and 'latest' are never touched.
+          delete-tags: "sha-*"
+          keep-n-tagged: 20
+          older-than: "30 days"
+          dry-run: ${{ github.event_name == 'schedule' || inputs.apply != true }}
+          validate: true
+
+      # --- Job 1b: delete untagged images older than 7 days ---
+      # The action safely skips untagged per-arch children and attestations
+      # that are still referenced by a tagged multi-arch manifest.
+      - name: Prune old untagged images — ${{ matrix.package }}
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          owner: ohallord
+          package: ${{ matrix.package }}
+          delete-untagged: true
+          older-than: "7 days"
+          dry-run: ${{ github.event_name == 'schedule' || inputs.apply != true }}
+          validate: true
