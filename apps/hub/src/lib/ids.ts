@@ -40,3 +40,8 @@ export function newBootstrapToken(): string {
 export function newHeartbeatToken(): string {
   return `hdb_${customAlphabet("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", 40)()}`;
 }
+
+/** Named MCP client token (`hmcp_` + 32 random bytes, base64url). Returned once; only its hash is stored. */
+export function newMcpToken(): string {
+  return `hmcp_${randomBytes(32).toString("base64url")}`;
+}

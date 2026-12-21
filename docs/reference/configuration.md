@@ -28,8 +28,9 @@ Heimdall is configured through environment variables. Settings stored in the dat
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `HEIMDALL_MCP_TOKEN` | unset | Bearer for `POST /mcp`. Unset: only `localhost`, `127.0.0.1`, and `::1`. Generate with `openssl rand -hex 32`. Do not commit it. See [MCP exposure](../runbooks/mcp-exposure.md) |
-| `HEIMDALL_MCP_ALLOWED_HOSTS` | unset | Comma-separated Host allowlist used when the token is set. List the LAN host and the public host. Empty allowlist accepts any Host |
+| `HEIMDALL_MCP_TOKEN` | unset | Shared bearer for `POST /mcp`. Unset: only `localhost`, `127.0.0.1`, and `::1` (unless a named `hmcp_` token is used). Generate with `openssl rand -hex 32`. Do not commit it. See [MCP exposure](../runbooks/mcp-exposure.md) |
+| `HEIMDALL_MCP_TOKEN_SCOPES` | unset | Comma-separated scope list for the static bearer (`fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `traces`). Unset = all tools |
+| `HEIMDALL_MCP_ALLOWED_HOSTS` | unset | Comma-separated Host allowlist enforced for all MCP auth paths (static token, named tokens, and OAuth). Localhost is always included. Empty = accept any Host |
 
 ### Agents and tokens
 

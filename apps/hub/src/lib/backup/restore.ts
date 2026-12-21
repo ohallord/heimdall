@@ -13,6 +13,7 @@ export type RestoreResult = {
   rules: number;
   remotes: number;
   oidcProviders: number;
+  mcpTokens: number;
 };
 
 export async function restoreOrgBackup(input: {
@@ -132,5 +133,31 @@ export async function restoreOrgBackup(input: {
     oidcProviders += 1;
   }
 
-  return { clusters, channels, rules, remotes, oidcProviders };
+  // Phase 48: restore MCP token metadata (hash only, never plaintext).
+  // Tokens restored this way cannot be used by clients (the plaintext is unknown),
+  // but the rows preserve the name/scopes/status history.
+  let mcpTokens = 0;
+  for (const t of input.backup.mcpTokens ?? []) {
+    if (!t.tokenHash || !t.name || !t.scopes) continue;
+    await db.query(
+      `INSERT INTO mcp_tokens (id, org_id, name, token_hash, token_hint, scopes,
+         created_at, last_used_at, revoked_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (org_id, name) DO NOTHING`,
+      [
+        newId("mcp"),
+        input.orgId,
+        t.name,
+        t.tokenHash,
+        t.tokenHint,
+        t.scopes,
+        t.createdAt,
+        t.lastUsedAt ?? null,
+        t.revokedAt ?? null,
+      ],
+    );
+    mcpTokens += 1;
+  }
+
+  return { clusters, channels, rules, remotes, oidcProviders, mcpTokens };
 }

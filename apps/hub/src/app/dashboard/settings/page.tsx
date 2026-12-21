@@ -3,6 +3,7 @@ import { ChannelsPanel } from "@/components/channels-panel";
 import { MfaPanel } from "@/components/mfa-panel";
 import { UsersPanel } from "@/components/users-panel";
 import { AgentTokensPanel } from "@/components/agent-tokens-panel";
+import { McpTokensPanel } from "@/components/mcp-tokens-panel";
 import { OtelFilterForm } from "@/components/otel-filter-form";
 import { OtelSpanSamplingForm } from "@/components/otel-span-sampling-form";
 import { AlertSustainForm } from "@/components/alert-sustain-form";
@@ -32,6 +33,7 @@ import {
   listAlertRules,
   listUsersByOrg,
   listAgentsPersistent,
+  listMcpTokens,
 } from "@/lib/db/store";
 import { ensureHostMetricRules } from "@/lib/metrics/ingest";
 import {
@@ -89,7 +91,9 @@ export default async function SettingsPage() {
     ? await getTracesRetentionDays(session.orgId)
     : DEFAULT_TRACES_RETENTION_DAYS;
   const canWriteAgents = Boolean(session.role && can(session.role, "agents:write"));
+  const canWriteMcp = Boolean(session.role && can(session.role, "settings:write"));
   const tokenRows = session.orgId ? await listAgentTokens(session.orgId) : [];
+  const mcpTokenRows = canWriteMcp && session.orgId ? await listMcpTokens(session.orgId) : [];
   const bootstrap = await bootstrapStatus();
   const canManageBootstrap =
     session.role === "admin" && (await ensureBootstrapOrg()).id === session.orgId;
@@ -165,6 +169,20 @@ export default async function SettingsPage() {
           expiresAt: t.expires_at ? new Date(t.expires_at).toISOString() : null,
           maxUses: t.max_uses,
           useCount: t.use_count,
+          revokedAt: t.revoked_at ? new Date(t.revoked_at).toISOString() : null,
+        }))}
+      />
+
+      <McpTokensPanel
+        canWrite={canWriteMcp}
+        envTokenActive={Boolean(process.env.HEIMDALL_MCP_TOKEN)}
+        tokens={mcpTokenRows.map((t) => ({
+          id: t.id,
+          name: t.name,
+          hint: t.token_hint,
+          scopes: t.scopes,
+          createdAt: new Date(t.created_at).toISOString(),
+          lastUsedAt: t.last_used_at ? new Date(t.last_used_at).toISOString() : null,
           revokedAt: t.revoked_at ? new Date(t.revoked_at).toISOString() : null,
         }))}
       />

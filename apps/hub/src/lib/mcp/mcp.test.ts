@@ -179,7 +179,7 @@ describe("heimdall mcp", () => {
   });
 
   it("bearer check: unset token rejects a non-local host; wrong bearer is 401; correct bearer passes", async () => {
-    const unset = authorizeMcpRequest(new Request("http://hub.example/mcp"));
+    const unset = await authorizeMcpRequest(new Request("http://hub.example/mcp"));
     expect(unset.ok).toBe(false);
     if (!unset.ok) {
       expect(unset.response.status).toBe(401);
@@ -223,19 +223,19 @@ describe("heimdall mcp", () => {
     expect(body.result?.serverInfo?.name).toBe("heimdall");
 
     process.env.HEIMDALL_MCP_ALLOWED_HOSTS = "hub.lan";
-    const deniedHost = authorizeMcpRequest(
+    const deniedHost = await authorizeMcpRequest(
       new Request("http://evil.example/mcp", {
         headers: { authorization: "Bearer correct-token-value" },
       }),
     );
     expect(deniedHost.ok).toBe(false);
-    const allowedHost = authorizeMcpRequest(
+    const allowedHost = await authorizeMcpRequest(
       new Request("http://hub.lan:43123/mcp", {
         headers: { authorization: "Bearer correct-token-value" },
       }),
     );
     expect(allowedHost.ok).toBe(true);
-    const localStill = authorizeMcpRequest(
+    const localStill = await authorizeMcpRequest(
       new Request("http://127.0.0.1/mcp", {
         headers: { authorization: "Bearer correct-token-value" },
       }),
@@ -243,7 +243,7 @@ describe("heimdall mcp", () => {
     expect(localStill.ok).toBe(true);
 
     process.env.HEIMDALL_MCP_ALLOWED_HOSTS = "";
-    const anyHost = authorizeMcpRequest(
+    const anyHost = await authorizeMcpRequest(
       new Request("http://evil.example/mcp", {
         headers: { authorization: "Bearer correct-token-value" },
       }),
@@ -559,10 +559,10 @@ describe("heimdall mcp", () => {
     expect(parsed.incidents[0]?.entityKind).toBe("host");
   });
 
-  it("HEIMDALL_MCP_TOKEN_SCOPES=logs,metrics: bearer auth gives scopes [logs, metrics]", () => {
+  it("HEIMDALL_MCP_TOKEN_SCOPES=logs,metrics: bearer auth gives scopes [logs, metrics]", async () => {
     process.env.HEIMDALL_MCP_TOKEN = "my-static-token";
     process.env.HEIMDALL_MCP_TOKEN_SCOPES = "logs,metrics";
-    const result = authorizeMcpRequest(
+    const result = await authorizeMcpRequest(
       new Request("http://127.0.0.1/mcp", {
         headers: { authorization: "Bearer my-static-token" },
       }),
@@ -574,9 +574,9 @@ describe("heimdall mcp", () => {
     delete process.env.HEIMDALL_MCP_TOKEN_SCOPES;
   });
 
-  it("localhost (no token) auth gives null scopes (all tools)", () => {
+  it("localhost (no token) auth gives null scopes (all tools)", async () => {
     delete process.env.HEIMDALL_MCP_TOKEN;
-    const result = authorizeMcpRequest(new Request("http://localhost/mcp"));
+    const result = await authorizeMcpRequest(new Request("http://localhost/mcp"));
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.scopes).toBeNull();

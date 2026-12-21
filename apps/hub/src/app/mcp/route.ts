@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * Auth runs before the transport. Session cookies are not consulted.
  */
 export async function POST(request: Request): Promise<Response> {
-  const auth = authorizeMcpRequest(request);
+  const auth = await authorizeMcpRequest(request);
   if (!auth.ok) return auth.response;
 
   const server = createHeimdallMcpServer(auth.scopes);

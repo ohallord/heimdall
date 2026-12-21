@@ -60,6 +60,21 @@ CREATE TABLE IF NOT EXISTS agent_tokens (
   revoked_at TIMESTAMPTZ
 );
 
+-- Phase 48: per-client named MCP tokens (mirrors agent_tokens).
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_hint TEXT NOT NULL,
+  scopes TEXT NOT NULL,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_used_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ,
+  UNIQUE (org_id, name)
+);
+
 -- Multi-cluster registry (activated in Phase 8 UX).
 CREATE TABLE IF NOT EXISTS clusters (
   id TEXT PRIMARY KEY,

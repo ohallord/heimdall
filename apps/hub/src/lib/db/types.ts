@@ -81,6 +81,19 @@ export type AgentTokenRow = {
   use_count: number;
 };
 
+export type McpTokenRow = {
+  id: string;
+  org_id: string;
+  name: string;
+  token_hash: string;
+  token_hint: string;
+  scopes: string;
+  created_by: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+};
+
 export type AlertChannelKind =
   | "smtp"
   | "slack"

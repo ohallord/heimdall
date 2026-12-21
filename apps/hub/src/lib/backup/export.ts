@@ -1,4 +1,4 @@
-import { listAgentsPersistent, listAlertChannels, listAlertRules, listUsersByOrg } from "@/lib/db/store";
+import { listAgentsPersistent, listAlertChannels, listAlertRules, listUsersByOrg, listMcpTokens } from "@/lib/db/store";
 import { listClusters, getOrgSettings } from "@/lib/clusters/store";
 import { listOidcProviders } from "@/lib/oidc/store";
 import { listSecurityConnections } from "@/lib/security/store";
@@ -55,6 +55,16 @@ export type BackupPayload = {
     version: string;
     clusterId: string;
   }>;
+  /** Phase 48: MCP token metadata. token_hash is SHA-256; plaintext is never included. */
+  mcpTokens?: Array<{
+    name: string;
+    tokenHash: string;
+    tokenHint: string;
+    scopes: string;
+    createdAt: string;
+    lastUsedAt: string | null;
+    revokedAt: string | null;
+  }>;
 };
 
 /** Keys whose values are credentials. Webhook URLs (Slack/Discord) embed their secret too. */
@@ -88,7 +98,7 @@ export async function buildOrgBackup(input: {
   includeSecrets?: boolean;
 }): Promise<BackupPayload> {
   const includeSecrets = Boolean(input.includeSecrets);
-  const [clusters, settings, users, channels, rules, remotes, oidc, agents] =
+  const [clusters, settings, users, channels, rules, remotes, oidc, agents, mcpTokens] =
     await Promise.all([
       listClusters(input.orgId),
       getOrgSettings(input.orgId),
@@ -98,6 +108,7 @@ export async function buildOrgBackup(input: {
       listSecurityConnections(input.orgId),
       listOidcProviders(input.orgId),
       listAgentsPersistent(input.orgId),
+      listMcpTokens(input.orgId),
     ]);
 
   return {
@@ -157,6 +168,16 @@ export async function buildOrgBackup(input: {
       hostname: a.hostname,
       version: a.version,
       clusterId: a.cluster_id,
+    })),
+    // Hashes only — plaintext is never included.
+    mcpTokens: mcpTokens.map((t) => ({
+      name: t.name,
+      tokenHash: t.token_hash,
+      tokenHint: t.token_hint,
+      scopes: t.scopes,
+      createdAt: t.created_at,
+      lastUsedAt: t.last_used_at ?? null,
+      revokedAt: t.revoked_at ?? null,
     })),
   };
 }

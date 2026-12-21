@@ -1,4 +1,5 @@
 import { safeEqual } from "@/lib/http-guard/compare";
+import { findMcpTokenByHash, touchMcpTokenLastUsed } from "@/lib/db/store";
 import { accessTokenOk, accessTokenScopes, wwwAuthenticate } from "@/lib/mcp/oauth";
 import { type McpScope, parseScopes } from "@/lib/mcp/scopes";
 
@@ -59,34 +60,57 @@ function allowedHosts(env: NodeJS.ProcessEnv): Set<string> | null {
 /**
  * Bearer check for `/mcp`. Dashboard session cookies are ignored.
  *
- * - Token unset: only localhost / 127.0.0.1 / ::1.  `scopes` is null (all).
- * - Token set (static bearer match): `scopes` from `HEIMDALL_MCP_TOKEN_SCOPES`.
- * - Token set (OAuth access token): `scopes` from the token's `scp` claim.
- * - `HEIMDALL_MCP_ALLOWED_HOSTS` is a Host allowlist when non-empty.
+ * Auth order:
+ * 1. Host allowlist (`HEIMDALL_MCP_ALLOWED_HOSTS`) — always enforced when set.
+ * 2. Bearer starts with `hmcp_`: DB lookup; not found or revoked → 401; scopes from row.
+ *    `last_used_at` touched at most once per minute.  Works from non-local hosts even
+ *    when `HEIMDALL_MCP_TOKEN` is unset.
+ * 3. OAuth access token (stateless, 1 h).
+ * 4. Static bearer (`HEIMDALL_MCP_TOKEN`), scopes from `HEIMDALL_MCP_TOKEN_SCOPES`.
+ * 5. No bearer + no static token: localhost only, null scopes (all tools).
  */
-export function authorizeMcpRequest(
+export async function authorizeMcpRequest(
   request: Request,
   env: NodeJS.ProcessEnv = process.env,
-): McpAuthResult {
-  const expected = (env.HEIMDALL_MCP_TOKEN ?? "").trim();
+): Promise<McpAuthResult> {
   const hostname = requestHostname(request);
 
-  if (!expected) {
-    if (!isLocalHost(hostname)) return { ok: false, response: unauthorized(request) };
-    return { ok: true, scopes: null };
+  // Step 1: host allowlist (always applied when set).
+  const allow = allowedHosts(env);
+  if (allow && !allow.has(hostname)) {
+    return { ok: false, response: unauthorized(request) };
   }
 
-  const allow = allowedHosts(env);
-  if (allow && !allow.has(hostname)) return { ok: false, response: unauthorized(request) };
-
   const presented = presentedBearer(request);
+
+  // Step 2: named MCP token (hmcp_ prefix).
+  if (presented.startsWith("hmcp_")) {
+    const row = await findMcpTokenByHash(presented);
+    if (!row) return { ok: false, response: unauthorized(request) };
+    // Fire-and-forget touch (throttled inside the function).
+    void touchMcpTokenLastUsed(row.id);
+    return { ok: true, scopes: parseScopes(row.scopes) };
+  }
+
+  // Step 3: OAuth access token.
   if (presented && accessTokenOk(presented)) {
     return { ok: true, scopes: accessTokenScopes(presented) };
   }
-  if (!presented || !safeEqual(presented, expected)) {
+
+  // Step 4: static bearer token.
+  const expected = (env.HEIMDALL_MCP_TOKEN ?? "").trim();
+  if (expected) {
+    if (!presented || !safeEqual(presented, expected)) {
+      return { ok: false, response: unauthorized(request) };
+    }
+    return { ok: true, scopes: parseScopes(env.HEIMDALL_MCP_TOKEN_SCOPES) };
+  }
+
+  // Step 5: no token configured — localhost only, all scopes.
+  if (!isLocalHost(hostname)) {
     return { ok: false, response: unauthorized(request) };
   }
-  return { ok: true, scopes: parseScopes(env.HEIMDALL_MCP_TOKEN_SCOPES) };
+  return { ok: true, scopes: null };
 }
 
 export function unauthorized(request: Request): Response {

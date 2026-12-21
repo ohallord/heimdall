@@ -10,6 +10,8 @@ export type AuditAction =
   | "agent_token.create"
   | "agent_token.revoke"
   | "agent_token.replace"
+  | "mcp_token.create"
+  | "mcp_token.revoke"
   | "bootstrap_token.rotate"
   | "bootstrap_token.disable"
   | "bootstrap_token.revert"

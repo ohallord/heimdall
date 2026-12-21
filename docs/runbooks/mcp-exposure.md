@@ -21,9 +21,19 @@ The LAN keeps using the hub URL for the dashboard, agents, and `/api/v1`. This r
 
 The owner runs `scripts/expose-mcp.py`. CI must not.
 
-## Token and scopes
+## Credential options (Phase 48)
 
-Generate a token and set it on the hub. Do not commit it.
+There are three ways to authenticate `/mcp`:
+
+### 1. Named per-client tokens (recommended for new clients)
+
+Go to **Settings → MCP tokens** (admin only) and click **Create token**. Enter a name (e.g. `home-assistant-yellow`) and select scopes. The token is shown once (`hmcp_…`). Give it to the client.
+
+Named tokens can be revoked individually. They work from any host (subject to `HEIMDALL_MCP_ALLOWED_HOSTS`) even when `HEIMDALL_MCP_TOKEN` is unset. Each token's `last_used_at` is updated at most once per minute.
+
+### 2. Static environment token (existing clients)
+
+Generate a shared bearer and set it on the hub. Do not commit it.
 
 ```bash
 openssl rand -hex 32
@@ -31,6 +41,10 @@ openssl rand -hex 32
 
 - Helm: `hub.env.HEIMDALL_MCP_TOKEN` (stored in the chart Secret as `mcp-token`, empty by default so an upgrade does not invent one) or `hub.mcp.existingSecret`. Also set `hub.env.HEIMDALL_MCP_ALLOWED_HOSTS`. Helm `--set-string` splits on commas, so put the allowlist in a values file or escape the commas (`hub.lan\,mcp.example.com`).
 - Compose / `.env`: `HEIMDALL_MCP_TOKEN` and `HEIMDALL_MCP_ALLOWED_HOSTS`.
+
+### 3. OAuth tokens (Grok, Claude)
+
+See the OAuth section below.
 
 ### Restricting a token to specific tool groups (Phase 42)
 

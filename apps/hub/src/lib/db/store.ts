@@ -8,13 +8,14 @@ import type {
   AlertEventRow,
   AlertEventStatus,
   AlertRuleRow,
+  McpTokenRow,
   NotificationPrefsRow,
   Organization,
   Role,
   User,
 } from "./types";
 import type { MutePresetMinutes } from "@/lib/alerts/fingerprint";
-import { newAgentSecret, newAgentToken, newId } from "@/lib/ids";
+import { newAgentSecret, newAgentToken, newId, newMcpToken } from "@/lib/ids";
 import { safeEqual } from "@/lib/http-guard/compare";
 import { matchesBootstrapToken } from "@/lib/agents/bootstrap";
 import { openChannel, openUser, sealJson, sealText } from "./secrets";
@@ -1382,4 +1383,81 @@ export async function removeWebAuthnCredential(userId: string, id: string): Prom
     [userId, id],
   );
   return r.rows.length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 48: named MCP tokens
+// ---------------------------------------------------------------------------
+
+export async function createMcpToken(input: {
+  orgId: string;
+  name: string;
+  scopes: string;
+  createdBy?: string | null;
+}): Promise<{ row: McpTokenRow; token: string }> {
+  const db = await getDb();
+  const token = newMcpToken();
+  const id = newId("mcp");
+  const tokenHash = hashToken(token);
+  // 4-char hint from the random part (after "hmcp_")
+  const hint = token.slice(-4);
+
+  await db.query(
+    `INSERT INTO mcp_tokens (id, org_id, name, token_hash, token_hint, scopes, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [id, input.orgId, input.name, tokenHash, hint, input.scopes, input.createdBy ?? null],
+  );
+  const row = (
+    await db.query<McpTokenRow>(`SELECT * FROM mcp_tokens WHERE id = $1`, [id])
+  ).rows[0];
+  return { row, token };
+}
+
+export async function listMcpTokens(orgId: string): Promise<McpTokenRow[]> {
+  const db = await getDb();
+  return (
+    await db.query<McpTokenRow>(
+      `SELECT * FROM mcp_tokens WHERE org_id = $1 ORDER BY created_at DESC`,
+      [orgId],
+    )
+  ).rows;
+}
+
+export async function revokeMcpToken(id: string, orgId: string): Promise<boolean> {
+  const db = await getDb();
+  const r = await db.query(
+    `UPDATE mcp_tokens SET revoked_at = COALESCE(revoked_at, NOW())
+     WHERE id = $1 AND org_id = $2 RETURNING id`,
+    [id, orgId],
+  );
+  return r.rows.length > 0;
+}
+
+/** Look up a named MCP token by its plaintext value.  Returns null if not found or revoked. */
+export async function findMcpTokenByHash(token: string): Promise<McpTokenRow | null> {
+  const db = await getDb();
+  const result = await db.query<McpTokenRow>(
+    `SELECT * FROM mcp_tokens WHERE token_hash = $1 AND revoked_at IS NULL LIMIT 1`,
+    [hashToken(token)],
+  );
+  return result.rows[0] ?? null;
+}
+
+/**
+ * Update `last_used_at` on a named MCP token, but at most once per 60 seconds.
+ * Fire-and-forget: never throws.
+ */
+export async function touchMcpTokenLastUsed(id: string): Promise<void> {
+  try {
+    const db = await getDb();
+    await db.query(
+      `UPDATE mcp_tokens
+       SET last_used_at = NOW()
+       WHERE id = $1
+         AND (last_used_at IS NULL OR last_used_at < NOW() - INTERVAL '60 seconds')`,
+      [id],
+    );
+  } catch {
+    // best-effort — a touch failure must not break the request
+  }
 }
