@@ -20,7 +20,7 @@ export type DeepHealthDeps = {
   uptimeLastTick?: () => { lastTickAt: Date | null; intervalMs: number };
 };
 
-const VERSION = process.env.npm_package_version ?? "0.1.0";
+const VERSION = process.env.npm_package_version ?? "0.1.1";
 const DB_TIMEOUT_MS = 2_000;
 
 async function checkDb(getDbFn: () => Promise<SqlClient>): Promise<ComponentStatus> {

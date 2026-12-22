@@ -49,7 +49,7 @@ export function createHeimdallMcpServer(scopes?: McpScope[] | null): McpServer {
     scopes && scopes.length > 0 ? SCOPED_INSTRUCTIONS(scopes) : INSTRUCTIONS;
 
   const server = new McpServer(
-    { name: "heimdall", version: "0.1.0" },
+    { name: "heimdall", version: "0.1.1" },
     { instructions },
   );
 

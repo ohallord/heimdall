@@ -111,12 +111,29 @@ jobs:
         run: |
           docker run --rm --entrypoint sh heimdall/hub:ci -c \
             "cd /app/dist && sha256sum -c SHA256SUMS && grep -q heimdall-agent-linux-amd64 SHA256SUMS && grep -q heimdall-agent-linux-arm64 SHA256SUMS && grep -q install-host.sh SHA256SUMS"
+      - name: Trivy scan hub image (gate — CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: heimdall/hub:ci
+          format: table
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
       - name: Build agent image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/agent
           push: false
+          load: true
           tags: heimdall/agent:ci
+      - name: Trivy scan agent image (gate — CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: heimdall/agent:ci
+          format: table
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
 
   helm:
     runs-on: ubuntu-latest

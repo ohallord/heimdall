@@ -53,14 +53,14 @@ export function EscalationForm({
           cancels it. Applies to new alerts.
         </p>
       </div>
-      <div className="flex flex-wrap items-end gap-3 px-4 py-3">
-        <label className="flex flex-col gap-1 text-xs">
+      <div className="flex flex-wrap items-end gap-3 px-4 py-3 min-w-0">
+        <label className="flex flex-col gap-1 text-xs min-w-0 flex-1">
           Escalate to
           <select
             disabled={!canEdit}
             value={channelId}
             onChange={(e) => setChannelId(e.target.value)}
-            className="border border-border bg-surface px-2 py-1 font-mono text-xs"
+            className="w-full max-w-full min-w-0 border border-border bg-surface px-2 py-1 font-mono text-base sm:text-xs"
           >
             <option value="">Off</option>
             {channels.map((c) => (
@@ -79,7 +79,7 @@ export function EscalationForm({
             disabled={!canEdit}
             value={delay}
             onChange={(e) => setDelay(Number(e.target.value))}
-            className="w-24 border border-border bg-surface px-2 py-1 font-mono text-xs"
+            className="w-24 border border-border bg-surface px-2 py-1 font-mono text-base sm:text-xs"
           />
         </label>
         {canEdit ? (

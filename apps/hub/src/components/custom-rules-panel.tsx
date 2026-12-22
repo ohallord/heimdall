@@ -126,7 +126,7 @@ export function CustomRulesPanel({
     }
   }
 
-  const field = "border border-border bg-background px-3 py-2 text-sm disabled:opacity-50";
+  const field = "border border-border bg-background px-3 py-2 text-base sm:text-sm disabled:opacity-50";
 
   return (
     <div className="border border-border bg-surface">

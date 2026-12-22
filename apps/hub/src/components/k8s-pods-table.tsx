@@ -7,6 +7,7 @@ import {
   podHealthTone,
   sortPodsForDisplay,
 } from "@/lib/metrics/k8s-pods-display";
+import { DataCards } from "@/components/data-cards";
 import { ScrollTable } from "@/components/scroll-table";
 
 const toneClass: Record<ReturnType<typeof podHealthTone>, string> = {
@@ -37,52 +38,89 @@ export function K8sPodsTable({
     return <p className="px-4 py-6 text-sm text-muted">{emptyMessage}</p>;
   }
   return (
-    <ScrollTable>
-    <table className="w-full text-left text-sm">
-      <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
-        <tr>
-          <th className="px-4 py-2 font-medium">Namespace</th>
-          <th className="px-4 py-2 font-medium">Name</th>
-          <th className="px-4 py-2 font-medium">Phase</th>
-          <th className="px-4 py-2 font-medium">Ready</th>
-          <th className="px-4 py-2 font-medium">Restarts</th>
-          <th className="px-4 py-2 font-medium">Reason</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((p) => {
-          const tone = podHealthTone(p);
-          return (
-            <tr
-              key={`${p.namespace}/${p.name}`}
-              className="border-b border-border last:border-0"
-            >
-              <td className="px-4 py-2 font-mono text-xs text-muted">
-                {p.namespace}
-              </td>
-              <td className="px-4 py-2 font-mono text-xs">
-                <Link
-                  href={podDetailHref(p.namespace, p.name, agentId)}
-                  className="text-signal underline"
-                >
-                  {p.name}
-                </Link>
-              </td>
-              <td className={`px-4 py-2 font-mono text-xs ${toneClass[tone]}`}>
+    <>
+      <DataCards
+        rows={rows}
+        keyFn={(p) => `${p.namespace}/${p.name}`}
+        hrefFn={(p) => podDetailHref(p.namespace, p.name, agentId)}
+        fields={[
+          {
+            label: "Phase",
+            status: true,
+            value: (p) => (
+              <span className={`font-mono text-xs ${toneClass[podHealthTone(p)]}`}>
                 {p.phase}
-              </td>
-              <td className="px-4 py-2 font-mono text-xs">
-                {formatPodReady(p.ready)}
-              </td>
-              <td className="px-4 py-2 font-mono text-xs">{p.restarts}</td>
-              <td className="px-4 py-2 font-mono text-xs text-muted">
-                {p.reason || "—"}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-    </ScrollTable>
+              </span>
+            ),
+          },
+          {
+            label: "Name",
+            primary: true,
+            value: (p) => p.name,
+          },
+          {
+            label: "Namespace",
+            value: (p) => p.namespace,
+          },
+          {
+            label: "Ready",
+            value: (p) => formatPodReady(p.ready),
+          },
+          {
+            label: "Restarts",
+            value: (p) => p.restarts,
+          },
+        ]}
+      />
+      <div className="hidden md:block">
+        <ScrollTable>
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
+              <tr>
+                <th className="px-4 py-2 font-medium">Namespace</th>
+                <th className="px-4 py-2 font-medium">Name</th>
+                <th className="px-4 py-2 font-medium">Phase</th>
+                <th className="px-4 py-2 font-medium">Ready</th>
+                <th className="px-4 py-2 font-medium">Restarts</th>
+                <th className="px-4 py-2 font-medium">Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => {
+                const tone = podHealthTone(p);
+                return (
+                  <tr
+                    key={`${p.namespace}/${p.name}`}
+                    className="border-b border-border last:border-0"
+                  >
+                    <td className="px-4 py-2 font-mono text-xs text-muted">
+                      {p.namespace}
+                    </td>
+                    <td className="px-4 py-2 font-mono text-xs">
+                      <Link
+                        href={podDetailHref(p.namespace, p.name, agentId)}
+                        className="text-signal underline"
+                      >
+                        {p.name}
+                      </Link>
+                    </td>
+                    <td className={`px-4 py-2 font-mono text-xs ${toneClass[tone]}`}>
+                      {p.phase}
+                    </td>
+                    <td className="px-4 py-2 font-mono text-xs">
+                      {formatPodReady(p.ready)}
+                    </td>
+                    <td className="px-4 py-2 font-mono text-xs">{p.restarts}</td>
+                    <td className="px-4 py-2 font-mono text-xs text-muted">
+                      {p.reason || "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </ScrollTable>
+      </div>
+    </>
   );
 }

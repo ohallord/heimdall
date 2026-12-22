@@ -91,7 +91,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserView[]; curren
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-64 border border-border bg-background px-3 py-2 text-sm"
+              className="w-64 border border-border bg-background px-3 py-2 text-base sm:text-sm"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -101,7 +101,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserView[]; curren
               maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-48 border border-border bg-background px-3 py-2 text-sm"
+              className="w-48 border border-border bg-background px-3 py-2 text-base sm:text-sm"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -109,7 +109,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserView[]; curren
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as (typeof ROLES)[number])}
-              className="border border-border bg-background px-3 py-2 text-sm"
+              className="border border-border bg-background px-3 py-2 text-base sm:text-sm"
             >
               {ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -148,7 +148,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserView[]; curren
         </div>
       ) : null}
 
-      <ScrollTable>
+      <ScrollTable stickyFirstColumn>
       <table className="w-full text-left text-sm">
         <thead className="border-b border-border font-mono text-xs uppercase text-muted">
           <tr>

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiErrorMessage } from "@/lib/api-error";
 import type { UptimeCheckView } from "@/lib/uptime/store";
+import { DataCards } from "@/components/data-cards";
 import { ScrollTable } from "@/components/scroll-table";
 
 const STATUS_CLASS: Record<string, string> = { up: "text-ok", down: "text-danger" };
@@ -129,7 +130,57 @@ export function UptimePanel({
     <div className="flex flex-col gap-6">
       {error ? <p className="text-sm text-danger">{error}</p> : null}
 
-      <ScrollTable className="border border-border bg-surface">
+      <DataCards
+        rows={checks}
+        keyFn={(c) => c.id}
+        fields={[
+          {
+            label: "Status",
+            status: true,
+            value: (c) =>
+              !c.enabled ? (
+                <span className="font-mono text-xs text-muted">paused</span>
+              ) : c.lastStatus ? (
+                <span className={`font-mono text-xs ${STATUS_CLASS[c.lastStatus] ?? ""}`}>
+                  {c.lastStatus}
+                </span>
+              ) : (
+                <span className="font-mono text-xs text-muted">pending</span>
+              ),
+          },
+          {
+            label: "Check",
+            primary: true,
+            value: (c) => (
+              <>
+                {c.name}
+                <span className="ml-1 font-mono text-[10px] text-muted">
+                  {c.kind}
+                  {c.target ? ` · ${c.target}` : ""}
+                </span>
+              </>
+            ),
+          },
+          {
+            label: "Latency",
+            value: (c) => c.lastLatencyMs != null ? `${c.lastLatencyMs} ms` : "—",
+          },
+          {
+            label: "30d avail",
+            value: (c) =>
+              availability[c.id] != null
+                ? `${(availability[c.id]! * 100).toFixed(2)}%`
+                : "—",
+          },
+          {
+            label: "Every",
+            value: (c) => `${c.intervalSeconds}s`,
+          },
+        ]}
+        emptyMessage="No checks yet."
+      />
+      <div className="hidden md:block border border-border bg-surface">
+      <ScrollTable>
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
             <tr>
@@ -205,6 +256,7 @@ export function UptimePanel({
           </tbody>
         </table>
       </ScrollTable>
+      </div>
 
       {canWrite ? (
         <form onSubmit={add} className="flex flex-col gap-3 border border-border bg-surface p-4">

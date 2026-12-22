@@ -124,7 +124,7 @@ export function RemotesForm({
               Kind
             </span>
             <select
-              className="w-full border border-border px-3 py-2 text-sm"
+              className="w-full border border-border px-3 py-2 text-base sm:text-sm"
               value={kind}
               onChange={(e) => setKind(e.target.value as "github" | "gitlab")}
             >
@@ -137,7 +137,7 @@ export function RemotesForm({
               Display name
             </span>
             <input
-              className="w-full border border-border px-3 py-2 text-sm"
+              className="w-full border border-border px-3 py-2 text-base sm:text-sm"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={kind === "github" ? "acme-corp" : "group/project"}
@@ -149,7 +149,7 @@ export function RemotesForm({
                 Org slug
               </span>
               <input
-                className="w-full border border-border px-3 py-2 font-mono text-sm"
+                className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
                 value={org}
                 onChange={(e) => setOrg(e.target.value)}
                 required
@@ -161,7 +161,7 @@ export function RemotesForm({
                 Project path
               </span>
               <input
-                className="w-full border border-border px-3 py-2 font-mono text-sm"
+                className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
                 value={projectPath}
                 onChange={(e) => setProjectPath(e.target.value)}
                 placeholder="group/project"
@@ -174,7 +174,7 @@ export function RemotesForm({
               Token
             </span>
             <input
-              className="w-full border border-border px-3 py-2 font-mono text-sm"
+              className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
               type="password"
               value={token}
               onChange={(e) => setToken(e.target.value)}
@@ -186,7 +186,7 @@ export function RemotesForm({
               API base URL (optional)
             </span>
             <input
-              className="w-full border border-border px-3 py-2 font-mono text-sm"
+              className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
               value={apiBaseUrl}
               onChange={(e) => setApiBaseUrl(e.target.value)}
               placeholder={

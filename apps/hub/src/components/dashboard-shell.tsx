@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { DashboardNav } from "@/components/dashboard-nav";
+import { MobileTabBar } from "@/components/mobile-tab-bar";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export function DashboardShell({
@@ -17,7 +18,7 @@ export function DashboardShell({
   logoutAction?: () => Promise<void>;
 }) {
   return (
-    <div className="min-h-dvh pb-safe">
+    <div className="min-h-dvh pb-20 md:pb-safe">
       <header className="border-b border-border bg-surface/90 backdrop-blur-xs">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-safe py-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -33,7 +34,7 @@ export function DashboardShell({
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-2">
               <ThemeToggle />
               {logoutAction ? (
                 <form action={logoutAction}>
@@ -47,10 +48,16 @@ export function DashboardShell({
               ) : null}
             </div>
           </div>
-          <DashboardNav openAlarmsCount={openAlarmsCount ?? 0} />
+          <div className="hidden md:flex">
+            <DashboardNav openAlarmsCount={openAlarmsCount ?? 0} />
+          </div>
         </div>
       </header>
       {children}
+      <MobileTabBar
+        openAlarmsCount={openAlarmsCount ?? 0}
+        logoutAction={logoutAction}
+      />
     </div>
   );
 }

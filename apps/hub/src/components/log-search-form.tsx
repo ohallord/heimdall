@@ -43,7 +43,7 @@ export function LogSearchForm({
           Search text
         </span>
         <input
-          className="w-full border border-border bg-surface px-3 py-2 text-sm outline-hidden focus:border-signal"
+          className="w-full border border-border bg-surface px-3 py-2 text-base sm:text-sm outline-hidden focus:border-signal"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="password, xmrig, /dev/tcp…"
@@ -54,7 +54,7 @@ export function LogSearchForm({
           Rule
         </span>
         <select
-          className="w-full border border-border bg-surface px-3 py-2 text-sm outline-hidden focus:border-signal"
+          className="w-full border border-border bg-surface px-3 py-2 text-base sm:text-sm outline-hidden focus:border-signal"
           value={rule}
           onChange={(e) => setRule(e.target.value)}
         >
@@ -71,7 +71,7 @@ export function LogSearchForm({
           Range
         </span>
         <select
-          className="w-full border border-border bg-surface px-3 py-2 text-sm outline-hidden focus:border-signal"
+          className="w-full border border-border bg-surface px-3 py-2 text-base sm:text-sm outline-hidden focus:border-signal"
           value={range}
           onChange={(e) => setRange(e.target.value as "7d" | "all")}
         >

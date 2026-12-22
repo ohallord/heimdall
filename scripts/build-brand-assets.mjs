@@ -45,6 +45,24 @@ async function rasterExact(svgPath, outPath, width, height) {
     .toFile(outPath);
 }
 
+// Brand teal (--signal light) used as the maskable icon background.
+const TEAL = { r: 0, g: 125, b: 121, alpha: 1 };
+
+async function rasterMaskable(svgPath, outPath, totalSize) {
+  assertSvgSafe(svgPath);
+  // Safe zone: icon fills centre 80%; 10% padding each side.
+  const iconSize = Math.round(totalSize * 0.8);
+  const pad = Math.round((totalSize - iconSize) / 2);
+  const resized = await sharp(svgPath, { density: 300 })
+    .resize(iconSize, iconSize, { fit: "contain", background: TEAL })
+    .png()
+    .toBuffer();
+  await sharp({ create: { width: totalSize, height: totalSize, channels: 4, background: TEAL } })
+    .composite([{ input: resized, top: pad, left: pad }])
+    .png()
+    .toFile(outPath);
+}
+
 function buildIco(pngPaths, outPath) {
   // Pillow multi-size ICO via system python
   const py = `/usr/bin/python3`;
@@ -157,6 +175,13 @@ async function main() {
   writeFileSync(join(hubPublic, "wordmark-dark.svg"), readFileSync(join(BRAND, "heimdall-wordmark-dark.svg")));
   writeFileSync(join(hubPublic, "icon.svg"), readFileSync(join(BRAND, "heimdall-icon-app.svg")));
   writeFileSync(join(hubPublic, "og.png"), readFileSync(join(BRAND, "heimdall-social-1280x640.png")));
+
+  // PWA manifest icons (apps/hub/public/)
+  const hubPub = join(ROOT, "apps/hub/public");
+  writeFileSync(join(hubPub, "icon-192.png"), readFileSync(join(PNG_DIR, "icon-192.png")));
+  writeFileSync(join(hubPub, "icon-512.png"), readFileSync(join(PNG_DIR, "icon-512.png")));
+  writeFileSync(join(hubPub, "apple-touch-icon.png"), readFileSync(join(PNG_DIR, "icon-180.png")));
+  await rasterMaskable(appSrc, join(hubPub, "icon-512-maskable.png"), 512);
 
   // README / docs screenshot copies (synthetic brand sheet)
   mkdirSync(join(ROOT, "docs/screenshots"), { recursive: true });

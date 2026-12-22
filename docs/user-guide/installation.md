@@ -254,14 +254,14 @@ Both images are built for `linux/amd64` and `linux/arm64`.
 
 ```bash
 # Pull (no authentication required for public images)
-docker pull ghcr.io/ohallord/heimdall-hub:0.1.0
-docker pull ghcr.io/ohallord/heimdall-agent:0.1.0
+docker pull ghcr.io/ohallord/heimdall-hub:0.1.1
+docker pull ghcr.io/ohallord/heimdall-agent:0.1.1
 
 # Verify the cosign signature (requires cosign installed)
 cosign verify \
   --certificate-identity-regexp 'https://github.com/ohallord/heimdall/.github/workflows/images.yml@.*' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/ohallord/heimdall-hub:0.1.0
+  ghcr.io/ohallord/heimdall-hub:0.1.1
 ```
 
 ### Use with Docker Compose
@@ -269,8 +269,8 @@ cosign verify \
 Add to your `.env`:
 
 ```bash
-HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.0
-HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.0
+HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.1
+HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.1
 ```
 
 Then `docker compose up` will pull instead of build. Remove the `build:` block from
@@ -280,7 +280,7 @@ your compose override file if you do not want compose to rebuild on `--build`.
 
 | Tag | Meaning |
 | --- | --- |
-| `0.1.0` | Exact release (immutable; never overwritten) |
+| `0.1.1` | Exact release (immutable; never overwritten) |
 | `0.1` | Latest patch of the 0.1 minor |
 | `latest` | Latest non-prerelease |
 | `sha-<short>` | Per-commit build (retained for 30 days / 20 builds) |

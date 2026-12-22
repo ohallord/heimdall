@@ -174,7 +174,7 @@ export function ChannelsPanel({
             aria-label="Add a channel"
             value=""
             onChange={(e) => e.target.value && startEdit(e.target.value)}
-            className="border border-signal bg-background px-3 py-2 font-mono text-xs uppercase text-signal"
+            className="border border-signal bg-background px-3 py-2 font-mono text-base sm:text-xs uppercase text-signal"
           >
             <option value="">+ Add a channel</option>
             {addable.map((k) => (
@@ -215,7 +215,7 @@ export function ChannelsPanel({
                     value={String(values[f.key] ?? "")}
                     placeholder={existing.has(editing) ? "unchanged" : ""}
                     onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
-                    className="w-64 border border-border bg-background px-3 py-2 font-mono text-sm"
+                    className="w-64 border border-border bg-background px-3 py-2 font-mono text-base sm:text-sm"
                   />
                 </label>
               ),
@@ -243,7 +243,7 @@ export function ChannelsPanel({
       {channels.length === 0 ? (
         <p className="text-xs text-muted">No channels yet. Add one to receive alerts.</p>
       ) : (
-        <ScrollTable>
+        <ScrollTable stickyFirstColumn>
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border font-mono text-xs uppercase text-muted">
             <tr>

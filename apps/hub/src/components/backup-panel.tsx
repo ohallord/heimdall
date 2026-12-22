@@ -117,7 +117,7 @@ export function BackupPanel() {
       </div>
 
       <textarea
-        className="h-64 w-full border border-border bg-surface p-3 font-mono text-xs"
+        className="h-64 w-full border border-border bg-surface p-3 font-mono text-base sm:text-xs"
         value={json}
         onChange={(e) => setJson(e.target.value)}
         placeholder="Paste a Heimdall backup JSON here, or export above."

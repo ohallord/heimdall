@@ -24,11 +24,23 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#007d79" },
+    { media: "(prefers-color-scheme: dark)", color: "#2dd4bf" },
+  ],
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.HEIMDALL_PUBLIC_URL ?? "http://localhost:3000",
+  ),
   title: "Heimdall",
   description: "Self-hosted monitoring hub and agents",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Heimdall",
+  },
   openGraph: {
     title: "Heimdall",
     description: "Self-hosted monitoring hub and agents",
@@ -42,7 +54,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [{ url: "/favicon.ico" }, { url: "/icon.png", type: "image/png" }],
-    apple: [{ url: "/apple-icon.png" }],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
   },
 };
 

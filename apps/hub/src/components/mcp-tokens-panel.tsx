@@ -211,7 +211,7 @@ export function McpTokensPanel({
       {error && !showForm && <p className="text-xs text-red-500">{error}</p>}
 
       {/* Token table */}
-      <ScrollTable>
+      <ScrollTable stickyFirstColumn>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted">

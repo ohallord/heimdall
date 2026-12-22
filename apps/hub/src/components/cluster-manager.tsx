@@ -197,7 +197,7 @@ export function ClusterManager({
               Cluster ID
             </span>
             <input
-              className="w-full border border-border px-3 py-2 font-mono text-sm"
+              className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
               value={clusterId}
               onChange={(e) => setClusterId(e.target.value)}
               placeholder="prod-us-east"
@@ -209,7 +209,7 @@ export function ClusterManager({
               Display name
             </span>
             <input
-              className="w-full border border-border px-3 py-2 text-sm"
+              className="w-full border border-border px-3 py-2 text-base sm:text-sm"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Production US East"

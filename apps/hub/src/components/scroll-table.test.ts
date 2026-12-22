@@ -91,3 +91,73 @@ describe("phase-50 responsive UI", () => {
     },
   );
 });
+
+/**
+ * Phase 51 follow-up — input zoom and og:image tests.
+ *
+ * Both assertions FAIL on current branch (before the fixes):
+ *   4. Many select/input/textarea elements still use text-xs or text-sm without
+ *      text-base, triggering iOS auto-zoom on focus.
+ *   5. app/layout.tsx metadata does not set metadataBase, so og:image resolves
+ *      to http://localhost:3000/brand/og.png on the live site.
+ */
+
+describe("phase-51 follow-ups", () => {
+  it(
+    "interactive inputs/selects/textareas use >=16px text on mobile (no iOS zoom)",
+    () => {
+      const files = [
+        ...allTsxFiles(join(SRC, "app")),
+        ...allTsxFiles(join(SRC, "components")),
+      ];
+      const violators: string[] = [];
+
+      for (const file of files) {
+        const src = readFileSync(file, "utf8");
+        const lines = src.split("\n");
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (!/<select|<input|<textarea/.test(line)) continue;
+
+          // Skip hidden / checkbox / radio
+          const window5 = lines.slice(i, i + 5).join("\n");
+          if (/type=["']?(hidden|checkbox|radio)["']?/.test(window5)) continue;
+
+          // Find className="..." on this or next 4 lines but SKIP lines that
+          // belong to a <label> element (intentional text-xs/text-sm labels are fine).
+          const windowLines = lines.slice(i, i + 5).filter((l) => !/<label\b/.test(l));
+          const classMatch = windowLines.join("\n").match(/className="([^"]+)"/);
+          if (!classMatch) continue;
+
+          const cls = classMatch[1];
+          if (
+            (cls.includes("text-xs") || cls.includes("text-sm")) &&
+            !cls.includes("text-base")
+          ) {
+            violators.push(
+              `${file.replace(SRC + "/", "")}:${i + 1}: ${line.trim().slice(0, 80)}`,
+            );
+          }
+        }
+      }
+
+      expect(
+        violators,
+        "these inputs use < 16px text on mobile — add text-base sm:text-xs or text-base sm:text-sm",
+      ).toEqual([]);
+    },
+  );
+
+  it("app/layout.tsx metadata has metadataBase using HEIMDALL_PUBLIC_URL", () => {
+    const layoutSrc = readFileSync(join(SRC, "app/layout.tsx"), "utf8");
+    expect(
+      layoutSrc,
+      "layout.tsx metadata must include metadataBase",
+    ).toContain("metadataBase");
+    expect(
+      layoutSrc,
+      "metadataBase must derive from HEIMDALL_PUBLIC_URL",
+    ).toContain("HEIMDALL_PUBLIC_URL");
+  });
+});

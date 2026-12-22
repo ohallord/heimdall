@@ -107,7 +107,7 @@ export function OidcProviderForm({
             Name
           </span>
           <input
-            className="w-full border border-border px-3 py-2 text-sm"
+            className="w-full border border-border px-3 py-2 text-base sm:text-sm"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="company-sso"
@@ -119,7 +119,7 @@ export function OidcProviderForm({
             Issuer URL
           </span>
           <input
-            className="w-full border border-border px-3 py-2 font-mono text-sm"
+            className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
             value={issuer}
             onChange={(e) => setIssuer(e.target.value)}
             placeholder="https://idp.example.com/realms/heimdall"
@@ -131,7 +131,7 @@ export function OidcProviderForm({
             Client ID
           </span>
           <input
-            className="w-full border border-border px-3 py-2 font-mono text-sm"
+            className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
             value={clientId}
             onChange={(e) => setClientId(e.target.value)}
             required
@@ -142,7 +142,7 @@ export function OidcProviderForm({
             Client secret
           </span>
           <input
-            className="w-full border border-border px-3 py-2 font-mono text-sm"
+            className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
             type="password"
             value={clientSecret}
             onChange={(e) => setClientSecret(e.target.value)}
@@ -154,7 +154,7 @@ export function OidcProviderForm({
             Scopes
           </span>
           <input
-            className="w-full border border-border px-3 py-2 font-mono text-sm"
+            className="w-full border border-border px-3 py-2 font-mono text-base sm:text-sm"
             value={scopes}
             onChange={(e) => setScopes(e.target.value)}
           />

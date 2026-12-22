@@ -98,7 +98,7 @@ export function AuditLogPanel() {
         <label className="text-sm">
           <span className="sr-only">Filter by action</span>
           <select
-            className="rounded border border-border bg-bg px-2 py-1 text-sm"
+            className="rounded border border-border bg-bg px-2 py-1 text-base sm:text-sm"
             value={action}
             onChange={(e) => {
               setAction(e.target.value);
@@ -115,7 +115,7 @@ export function AuditLogPanel() {
         </label>
       </header>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      <ScrollTable>
+      <ScrollTable stickyFirstColumn>
         <table className="w-full text-left text-sm">
           <thead className="text-xs uppercase tracking-wide text-muted">
             <tr>

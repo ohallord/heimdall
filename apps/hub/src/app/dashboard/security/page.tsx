@@ -3,6 +3,7 @@ import { githubCodeLineUrlFromJson } from "@/lib/security/github";
 import { safeHttpUrl } from "@/lib/security/safe-url";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
+import { DataCards } from "@/components/data-cards";
 import { ScrollTable } from "@/components/scroll-table";
 import { SecurityScanActions } from "@/components/security-scan-actions";
 import { getSession } from "@/lib/auth/session";
@@ -159,70 +160,127 @@ export default async function SecurityPage({
             report, or sync remotes.
           </EmptyState>
         ) : (
-          <ScrollTable>
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
-              <tr>
-                <th className="px-4 py-2">Severity</th>
-                <th className="px-4 py-2">Source</th>
-                <th className="px-4 py-2">Title</th>
-                <th className="px-4 py-2">Package</th>
-                <th className="px-4 py-2">Resource</th>
-              </tr>
-            </thead>
-            <tbody>
-              {findings.map((f) => (
-                <tr key={f.id} className="border-b border-border last:border-0">
-                  <td className="px-4 py-3 font-mono text-xs">
+          <>
+            <DataCards
+              rows={findings}
+              keyFn={(f) => f.id}
+              hrefFn={(f) => `/dashboard/security/findings/${f.id}`}
+              fields={[
+                {
+                  label: "Severity",
+                  status: true,
+                  value: (f) => (
                     <span
-                      className={
+                      className={`font-mono text-xs ${
                         f.severity === "critical" || f.severity === "high"
                           ? "text-danger"
                           : f.severity === "medium"
                             ? "text-warn"
                             : "text-muted"
-                      }
+                      }`}
                     >
                       {f.severity}
                     </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">{f.source}</td>
-                  <td className="max-w-[20rem] break-words px-4 py-3">
-                    <Link
-                      href={`/dashboard/security/findings/${f.id}`}
-                      className="text-signal underline"
-                    >
+                  ),
+                },
+                {
+                  label: "Title",
+                  primary: true,
+                  value: (f) => (
+                    <>
                       {f.title}
-                    </Link>
-                    {f.cve ? (
-                      <span className="ml-2 font-mono text-xs text-muted break-all">
-                        {f.cve}
-                      </span>
-                    ) : null}
-                    {safeHttpUrl(f.url) ? (
-                      <a
-                        href={safeHttpUrl(f.url)!}
-                        className="ml-2 font-mono text-xs text-muted underline"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        advisory
-                      </a>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {f.package_name
+                      {f.cve ? (
+                        <span className="ml-1 font-mono text-[10px] text-muted break-all">
+                          {f.cve}
+                        </span>
+                      ) : null}
+                    </>
+                  ),
+                },
+                {
+                  label: "Source",
+                  value: (f) => f.source,
+                },
+                {
+                  label: "Package",
+                  value: (f) =>
+                    f.package_name
                       ? `${f.package_name}@${f.package_version ?? "?"}`
-                      : "—"}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted">
-                    <ResourceLink finding={f} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </ScrollTable>
+                      : "—",
+                },
+                {
+                  label: "Resource",
+                  value: (f) => <ResourceLink finding={f} />,
+                },
+              ]}
+            />
+            <div className="hidden md:block">
+              <ScrollTable>
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
+                    <tr>
+                      <th className="px-4 py-2">Severity</th>
+                      <th className="px-4 py-2">Source</th>
+                      <th className="px-4 py-2">Title</th>
+                      <th className="px-4 py-2">Package</th>
+                      <th className="px-4 py-2">Resource</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {findings.map((f) => (
+                      <tr key={f.id} className="border-b border-border last:border-0">
+                        <td className="px-4 py-3 font-mono text-xs">
+                          <span
+                            className={
+                              f.severity === "critical" || f.severity === "high"
+                                ? "text-danger"
+                                : f.severity === "medium"
+                                  ? "text-warn"
+                                  : "text-muted"
+                            }
+                          >
+                            {f.severity}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs">{f.source}</td>
+                        <td className="max-w-[20rem] break-words px-4 py-3">
+                          <Link
+                            href={`/dashboard/security/findings/${f.id}`}
+                            className="text-signal underline"
+                          >
+                            {f.title}
+                          </Link>
+                          {f.cve ? (
+                            <span className="ml-2 font-mono text-xs text-muted break-all">
+                              {f.cve}
+                            </span>
+                          ) : null}
+                          {safeHttpUrl(f.url) ? (
+                            <a
+                              href={safeHttpUrl(f.url)!}
+                              className="ml-2 font-mono text-xs text-muted underline"
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              advisory
+                            </a>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs">
+                          {f.package_name
+                            ? `${f.package_name}@${f.package_version ?? "?"}`
+                            : "—"}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-muted">
+                          <ResourceLink finding={f} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollTable>
+            </div>
+          </>
         )}
       </section>
     </main>

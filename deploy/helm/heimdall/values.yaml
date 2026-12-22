@@ -2,8 +2,8 @@ image:
   # Public GHCR images. The chart appVersion is used as the tag by deploy-cluster.sh
   # (--set-string image.hub=heimdall-hub:<sha>), so the default here is a fallback only.
   # For air-gapped or local builds, override both values explicitly.
-  hub: ghcr.io/ohallord/heimdall-hub:0.1.0
-  agent: ghcr.io/ohallord/heimdall-agent:0.1.0
+  hub: ghcr.io/ohallord/heimdall-hub:0.1.1
+  agent: ghcr.io/ohallord/heimdall-agent:0.1.1
   pullPolicy: IfNotPresent
 
 hub:

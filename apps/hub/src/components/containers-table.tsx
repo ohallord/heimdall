@@ -9,6 +9,7 @@ import {
   isHeimdallStackContainer,
   truncateImageRef,
 } from "@/lib/metrics/containers-display";
+import { DataCards } from "@/components/data-cards";
 import { ScrollTable } from "@/components/scroll-table";
 
 export type ContainersTableRow = ContainerMetric & {
@@ -63,98 +64,160 @@ export function ContainersTable({
           Show stopped
         </label>
       </div>
-      <ScrollTable>
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
-          <tr>
-            {showHost ? <th className="px-4 py-2 font-medium">Host</th> : null}
-            <th className="px-4 py-2 font-medium">Name</th>
-            <th className="px-4 py-2 font-medium">Image</th>
-            <th className="px-4 py-2 font-medium">State</th>
-            <th className="px-4 py-2 font-medium">Restarts</th>
-            <th className="px-4 py-2 font-medium">CPU %</th>
-            <th className="px-4 py-2 font-medium">Mem % lim</th>
-            <th className="px-4 py-2 font-medium">Flags</th>
-          </tr>
-        </thead>
-        <tbody>
-          {visible.length === 0 ? (
-            <tr>
-              <td
-                colSpan={showHost ? 8 : 7}
-                className="px-4 py-6 text-sm text-muted"
-              >
-                No running containers. Toggle “Show stopped” to list exited ones.
-              </td>
-            </tr>
-          ) : (
-            visible.map((c) => {
-              const tone = containerStateTone(c.state);
-              const stack = isHeimdallStackContainer(c);
-              const imageFull = c.image || "";
-              const imageShort = truncateImageRef(imageFull);
-              const rowKey = `${c.agentId ?? ""}-${c.id}`;
-              return (
-                <tr
-                  key={rowKey}
-                  className={`border-b border-border last:border-0 ${
-                    stack ? "opacity-55" : ""
-                  }`}
-                >
-                  {showHost ? (
-                    <td className="px-4 py-3">
-                      {c.agentId ? (
-                        <Link
-                          href={`/dashboard/hosts/${c.agentId}`}
-                          className="text-signal underline"
-                        >
-                          {c.hostname}
-                        </Link>
-                      ) : (
-                        c.hostname ?? "—"
-                      )}
-                    </td>
-                  ) : null}
-                  <td className="px-4 py-3 font-medium">
-                    {c.name || c.id}
-                    {stack ? (
-                      <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-muted">
-                        stack
-                      </span>
-                    ) : null}
-                  </td>
+      <DataCards
+        rows={visible}
+        keyFn={(c) => `${c.agentId ?? ""}-${c.id}`}
+        fields={[
+          {
+            label: "State",
+            status: true,
+            value: (c) => (
+              <StateBadge tone={containerStateTone(c.state)} label={c.state || "—"} />
+            ),
+          },
+          {
+            label: "Name",
+            primary: true,
+            value: (c) => (
+              <>
+                {c.name || c.id}
+                {isHeimdallStackContainer(c) ? (
+                  <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-muted">
+                    stack
+                  </span>
+                ) : null}
+              </>
+            ),
+          },
+          ...(showHost
+            ? [
+                {
+                  label: "Host",
+                  value: (c: ContainersTableRow) =>
+                    c.agentId ? (
+                      <Link
+                        href={`/dashboard/hosts/${c.agentId}`}
+                        className="text-signal underline"
+                      >
+                        {c.hostname}
+                      </Link>
+                    ) : (
+                      c.hostname ?? "—"
+                    ),
+                },
+              ]
+            : []),
+          {
+            label: "Image",
+            value: (c) => truncateImageRef(c.image || ""),
+          },
+          {
+            label: "CPU %",
+            value: (c) =>
+              c.cpuPercent != null ? Number(c.cpuPercent).toFixed(1) : "—",
+          },
+          {
+            label: "Mem %",
+            value: (c) =>
+              c.memPercent != null ? Number(c.memPercent).toFixed(1) : "—",
+          },
+        ]}
+        emptyMessage="No running containers."
+      />
+      <div className="hidden md:block">
+        <ScrollTable>
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
+              <tr>
+                {showHost ? <th className="px-4 py-2 font-medium">Host</th> : null}
+                <th className="px-4 py-2 font-medium">Name</th>
+                <th className="px-4 py-2 font-medium">Image</th>
+                <th className="px-4 py-2 font-medium">State</th>
+                <th className="px-4 py-2 font-medium">Restarts</th>
+                <th className="px-4 py-2 font-medium">CPU %</th>
+                <th className="px-4 py-2 font-medium">Mem % lim</th>
+                <th className="px-4 py-2 font-medium">Flags</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.length === 0 ? (
+                <tr>
                   <td
-                    className="max-w-[14rem] truncate px-4 py-3 font-mono text-xs text-muted"
-                    title={imageFull}
+                    colSpan={showHost ? 8 : 7}
+                    className="px-4 py-6 text-sm text-muted"
                   >
-                    {imageShort}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StateBadge tone={tone} label={c.state || "—"} />
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">{c.restartCount}</td>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {c.cpuPercent != null ? Number(c.cpuPercent).toFixed(1) : "—"}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {c.memPercent != null ? Number(c.memPercent).toFixed(1) : "—"}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">
-                    {[
-                      c.oomKilled ? "oom" : null,
-                      c.restartLoop ? "loop" : null,
-                      c.state === "exited" ? "exited" : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || "—"}
+                    No running containers. Toggle &ldquo;Show stopped&rdquo; to list exited ones.
                   </td>
                 </tr>
-              );
-            })
-          )}
-        </tbody>
-      </table>
-      </ScrollTable>
+              ) : (
+                visible.map((c) => {
+                  const tone = containerStateTone(c.state);
+                  const stack = isHeimdallStackContainer(c);
+                  const imageFull = c.image || "";
+                  const imageShort = truncateImageRef(imageFull);
+                  const rowKey = `${c.agentId ?? ""}-${c.id}`;
+                  return (
+                    <tr
+                      key={rowKey}
+                      className={`border-b border-border last:border-0 ${
+                        stack ? "opacity-55" : ""
+                      }`}
+                    >
+                      {showHost ? (
+                        <td className="px-4 py-3">
+                          {c.agentId ? (
+                            <Link
+                              href={`/dashboard/hosts/${c.agentId}`}
+                              className="text-signal underline"
+                            >
+                              {c.hostname}
+                            </Link>
+                          ) : (
+                            c.hostname ?? "—"
+                          )}
+                        </td>
+                      ) : null}
+                      <td className="px-4 py-3 font-medium">
+                        {c.name || c.id}
+                        {stack ? (
+                          <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-muted">
+                            stack
+                          </span>
+                        ) : null}
+                      </td>
+                      <td
+                        className="max-w-[14rem] truncate px-4 py-3 font-mono text-xs text-muted"
+                        title={imageFull}
+                      >
+                        {imageShort}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StateBadge tone={tone} label={c.state || "—"} />
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">{c.restartCount}</td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        {c.cpuPercent != null ? Number(c.cpuPercent).toFixed(1) : "—"}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        {c.memPercent != null ? Number(c.memPercent).toFixed(1) : "—"}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        {[
+                          c.oomKilled ? "oom" : null,
+                          c.restartLoop ? "loop" : null,
+                          c.state === "exited" ? "exited" : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || "—"}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </ScrollTable>
+      </div>
     </div>
   );
 }

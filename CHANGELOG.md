@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+### Security
+
+- Hub image no longer ships npm, npx, or corepack; removes 22 HIGH CVEs in npm's bundled `tar` (CVE-2026-140118 … CVE-2026-140252, fixed in `tar` 8.0.x). Hub runtime is `node server.js` and does not need a package manager.
+- CI (`ci.yml` `images` job) now Trivy-gates both the hub and agent images at CRITICAL/HIGH (ignore-unfixed, exit-code 1) before the dist check and after each image build. Agent build now runs with `load: true` so the scan can reach the loaded image.
+
 ## 0.1.0
 
 ### Fixed

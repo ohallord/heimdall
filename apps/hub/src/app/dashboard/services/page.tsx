@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
+import { DataCards } from "@/components/data-cards";
 import { ScrollTable } from "@/components/scroll-table";
 import { TraceWindowLinks, TracesTable } from "@/components/traces-table";
 import { getSession } from "@/lib/auth/session";
@@ -127,26 +128,70 @@ export default async function ServicesPage({
             docs/otel.md).
           </EmptyState>
         ) : (
-          <ScrollTable>
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
-              <tr>
-                <th className="px-4 py-2 font-medium">Service</th>
-                <th className="px-4 py-2 font-medium">Rate</th>
-                <th className="px-4 py-2 font-medium">Errors</th>
-                <th className="px-4 py-2 font-medium">p50</th>
-                <th className="px-4 py-2 font-medium">p95</th>
-                <th className="px-4 py-2 font-medium">30d avail</th>
-                <th className="px-4 py-2 font-medium">Last seen</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <ServiceRow key={r.service} row={r} />
-              ))}
-            </tbody>
-          </table>
-          </ScrollTable>
+          <>
+            <DataCards
+              rows={rows}
+              keyFn={(r) => r.service}
+              hrefFn={(r) => `/dashboard/services/${encodeURIComponent(r.service)}`}
+              fields={[
+                {
+                  label: "Service",
+                  primary: true,
+                  value: (r) => r.service,
+                },
+                {
+                  label: "Rate",
+                  value: (r) =>
+                    r.traces ? formatRate(r.traces.ratePerMin)
+                    : r.metrics ? formatSignal(r.metrics.signals.rate, { activity: r.metrics.signals.rateIsActivity })
+                    : "—",
+                },
+                {
+                  label: "p95",
+                  value: (r) =>
+                    r.traces ? formatMs(r.traces.p95Ms)
+                    : r.metrics ? formatSignal(r.metrics.signals.duration, { unit: r.metrics.signals.durationUnit })
+                    : "—",
+                },
+                {
+                  label: "30d avail",
+                  value: (r) =>
+                    r.availability != null
+                      ? `${(r.availability * 100).toFixed(2)}%`
+                      : "—",
+                },
+                {
+                  label: "Errors",
+                  value: (r) =>
+                    r.traces ? `${r.traces.errorPct.toFixed(1)}%`
+                    : r.metrics ? formatSignal(r.metrics.signals.errors)
+                    : "—",
+                },
+              ]}
+            />
+            <div className="hidden md:block">
+              <ScrollTable>
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
+                    <tr>
+                      <th className="px-4 py-2 font-medium">Service</th>
+                      <th className="px-4 py-2 font-medium">Rate</th>
+                      <th className="px-4 py-2 font-medium">Errors</th>
+                      <th className="px-4 py-2 font-medium">p50</th>
+                      <th className="px-4 py-2 font-medium">p95</th>
+                      <th className="px-4 py-2 font-medium">30d avail</th>
+                      <th className="px-4 py-2 font-medium">Last seen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <ServiceRow key={r.service} row={r} />
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollTable>
+            </div>
+          </>
         )}
       </section>
 

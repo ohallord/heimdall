@@ -578,7 +578,7 @@ function Field({
         {label}
       </span>
       <input
-        className="w-full border border-border bg-surface px-3 py-2 text-sm outline-hidden focus:border-signal"
+        className="w-full border border-border bg-surface px-3 py-2 text-base sm:text-sm outline-hidden focus:border-signal"
         type={type}
         value={value}
         required={required}

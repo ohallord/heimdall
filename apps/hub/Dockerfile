@@ -41,7 +41,15 @@ ENV HOSTNAME=0.0.0.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends iputils-ping libcap2-bin \
     && setcap -r /usr/bin/ping \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    # Hub runtime is `node server.js`; npm, npx and corepack are not needed and
+    # carry tar@7.x (CVE-2026-140118…CVE-2026-140252, 22 HIGH, fixed in 8.0.x).
+    && rm -rf \
+       /usr/local/lib/node_modules/npm \
+       /usr/local/lib/node_modules/corepack \
+       /usr/local/bin/npm \
+       /usr/local/bin/npx \
+       /usr/local/bin/corepack
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/db ./db

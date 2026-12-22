@@ -86,7 +86,7 @@ export function CriticalFindingsAlarmsForm({
               value={minSeverity}
               disabled={!canEdit || busy}
               onChange={(e) => setMinSeverity(e.target.value as FindingsAlarmMinSeverity)}
-              className="border border-border bg-background px-2 py-1 text-sm disabled:opacity-50"
+              className="border border-border bg-background px-2 py-1 text-base sm:text-sm disabled:opacity-50"
             >
               {SEVERITY_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>

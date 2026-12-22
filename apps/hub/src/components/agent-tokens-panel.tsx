@@ -247,7 +247,7 @@ export function AgentTokensPanel({
             <select
               value={expiryHours}
               onChange={(e) => setExpiryHours(Number(e.target.value))}
-              className="border border-border bg-background px-3 py-2 text-sm"
+              className="border border-border bg-background px-3 py-2 text-base sm:text-sm"
             >
               {EXPIRY_OPTIONS.map((o) => (
                 <option key={o.label} value={o.hours}>
@@ -261,7 +261,7 @@ export function AgentTokensPanel({
             <select
               value={maxUses}
               onChange={(e) => setMaxUses(e.target.value)}
-              className="border border-border bg-background px-3 py-2 text-sm"
+              className="border border-border bg-background px-3 py-2 text-base sm:text-sm"
             >
               <option value="1">1 server</option>
               <option value="5">Up to 5</option>
@@ -315,7 +315,7 @@ export function AgentTokensPanel({
             No {showAll ? "" : "active "}enrollment tokens. Use “Add a server” to create one.
           </p>
         ) : (
-          <ScrollTable>
+          <ScrollTable stickyFirstColumn>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border font-mono text-xs uppercase text-muted">
               <tr>

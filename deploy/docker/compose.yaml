@@ -22,7 +22,7 @@ services:
 
   hub:
     # Default: build locally.  To use the public GHCR image instead, set
-    #   HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.0
+    #   HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.1
     # in .env and comment out the build: block (or set COMPOSE_PROFILES=pull).
     # deploy-cluster.sh always passes IMAGE_HUB=heimdall-hub:<gitsha> so it
     # keeps building locally regardless of this default.
@@ -73,7 +73,7 @@ services:
 
   agent:
     # Default: build locally.  To use the public GHCR image, set
-    #   HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.0 in .env.
+    #   HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.1 in .env.
     image: ${HEIMDALL_AGENT_IMAGE:-heimdall-agent:latest}
     build:
       context: ../../apps/agent

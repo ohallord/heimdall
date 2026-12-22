@@ -4,6 +4,7 @@ import { ContainersTable } from "@/components/containers-table";
 import { EmptyState } from "@/components/empty-state";
 import { K8sPodsTable } from "@/components/k8s-pods-table";
 import { BootstrapWarning } from "@/components/bootstrap-warning";
+import { DataCards } from "@/components/data-cards";
 import { ScrollTable } from "@/components/scroll-table";
 import { getSession } from "@/lib/auth/session";
 import { listAgents } from "@/lib/agents";
@@ -103,6 +104,34 @@ export default async function DashboardPage({
     : null;
   const k8sEnabled = isK8sCollectionEnabled(activeK8s?.summary);
   const k8sProblems = countK8sProblems(activeK8s?.summary);
+
+  type AgentView = {
+    agent: (typeof agents)[0];
+    online: boolean;
+    metrics: (typeof latest)[0] | undefined;
+    mounts: ReturnType<typeof filesystemRowsFromJson>;
+    missing: number;
+    cpuBand: "green" | "yellow" | "red";
+    memBand: "green" | "yellow" | "red";
+    worstMountBand: "green" | "yellow" | "red";
+  };
+
+  const agentViews: AgentView[] = agents.map((agent) => {
+    const metrics = latestByAgent.get(agent.id);
+    const online = isAgentOnline(agent.lastSeenAt);
+    const mounts = filesystemRowsFromJson(metrics?.mounts_json, metrics?.disks_json);
+    const missing = mounts.filter((m) => !m.present).length;
+    const cpuBand = bandForHostMetric(metrics ? Number(metrics.cpu_percent) : null, cpuRule, 85, 95);
+    const memBand = bandForHostMetric(metrics ? Number(metrics.mem_percent) : null, memRule, 90, 98);
+    const worstMountBand = mounts.reduce<"green" | "yellow" | "red">((worst, m) => {
+      if (!m.present) return "red";
+      const b = bandForHostMetric(m.usedPercent, diskRule, 90, 98);
+      if (b === "red" || worst === "red") return "red";
+      if (b === "yellow" || worst === "yellow") return "yellow";
+      return "green";
+    }, "green");
+    return { agent, online, metrics, mounts, missing, cpuBand, memBand, worstMountBand };
+  });
 
   type HostProblem = {
     agentId: string;
@@ -331,150 +360,185 @@ export default async function DashboardPage({
             and use “Add a server” for a one-line install command.
           </EmptyState>
         ) : (
-          <ScrollTable>
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
-              <tr>
-                <th className="px-4 py-2 font-medium">Host</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 font-medium">CPU</th>
-                <th className="px-4 py-2 font-medium">Mem</th>
-                <th className="px-4 py-2 font-medium">Mounts</th>
-                <th className="px-4 py-2 font-medium">Last seen</th>
-                {canManageAgents ? (
-                  <th className="px-4 py-2 font-medium">Credentials</th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {agents.map((agent) => {
-                const metrics = latestByAgent.get(agent.id);
-                const online = isAgentOnline(agent.lastSeenAt);
-                const mounts = filesystemRowsFromJson(
-                  metrics?.mounts_json,
-                  metrics?.disks_json,
-                );
-                const missing = mounts.filter((m) => !m.present).length;
-                const cpuBand = bandForHostMetric(
-                  metrics ? Number(metrics.cpu_percent) : null,
-                  cpuRule,
-                  85,
-                  95,
-                );
-                const memBand = bandForHostMetric(
-                  metrics ? Number(metrics.mem_percent) : null,
-                  memRule,
-                  90,
-                  98,
-                );
-                const worstMountBand = mounts.reduce<
-                  "green" | "yellow" | "red"
-                >((worst, m) => {
-                  if (!m.present) return "red";
-                  const b = bandForHostMetric(
-                    m.usedPercent,
-                    diskRule,
-                    90,
-                    98,
-                  );
-                  if (b === "red" || worst === "red") return "red";
-                  if (b === "yellow" || worst === "yellow") return "yellow";
-                  return "green";
-                }, "green");
-                return (
-                  <tr
-                    key={agent.id}
-                    className="border-b border-border last:border-0"
-                  >
-                    <td className="px-4 py-3">
-                      <Link
-                        href={`/dashboard/hosts/${agent.id}`}
-                        className="font-medium text-signal underline"
-                      >
-                        {agent.hostname}
-                      </Link>
-                      {agent.revokedAt ? (
-                        <span className="ml-2 border border-danger px-1 text-xs text-danger">
-                          revoked
-                        </span>
-                      ) : agent.legacy ? (
-                        <span
-                          className="ml-2 border border-border px-1 text-xs text-warn"
-                          title="Uses a shared token. Update the agent so it registers and receives a per-agent secret."
-                        >
-                          legacy token
-                        </span>
+          <>
+            <DataCards
+              rows={agentViews}
+              keyFn={(r) => r.agent.id}
+              hrefFn={(r) => `/dashboard/hosts/${r.agent.id}`}
+              fields={[
+                {
+                  label: "Status",
+                  status: true,
+                  value: (r) => (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className={`h-2 w-2 rounded-full ${r.online ? "bg-ok" : "bg-danger"}`}
+                      />
+                      <span className={`font-mono text-xs ${r.online ? "text-ok" : "text-danger"}`}>
+                        {r.online ? "online" : "offline"}
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  label: "Host",
+                  primary: true,
+                  value: (r) => (
+                    <>
+                      {r.agent.hostname}
+                      {r.agent.revokedAt ? (
+                        <span className="ml-2 border border-danger px-1 text-xs text-danger">revoked</span>
+                      ) : r.agent.legacy ? (
+                        <span className="ml-2 border border-border px-1 text-xs text-warn">legacy</span>
                       ) : null}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-2">
-                        <span
-                          className={`h-2 w-2 rounded-full ${online ? "bg-ok" : "bg-danger"}`}
-                        />
-                        <span className={online ? "text-ok" : "text-danger"}>
-                          {online ? "online" : "offline"}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs">
-                      <span className="inline-flex items-center gap-2">
-                        {metrics ? (
-                          <span
-                            className={`h-2 w-2 rounded-full ${bandDotClass(cpuBand)}`}
-                            aria-hidden
-                          />
-                        ) : null}
-                        {metrics
-                          ? Number(metrics.cpu_percent).toFixed(1)
-                          : "—"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs">
-                      <span className="inline-flex items-center gap-2">
-                        {metrics ? (
-                          <span
-                            className={`h-2 w-2 rounded-full ${bandDotClass(memBand)}`}
-                            aria-hidden
-                          />
-                        ) : null}
-                        {metrics
-                          ? Number(metrics.mem_percent).toFixed(1)
-                          : "—"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs">
-                      <span className="inline-flex items-center gap-2">
-                        {mounts.length > 0 ? (
-                          <span
-                            className={`h-2 w-2 rounded-full ${bandDotClass(worstMountBand)}`}
-                            aria-hidden
-                          />
-                        ) : null}
-                        {mounts.length === 0
-                          ? "—"
-                          : missing > 0
-                            ? `${missing} down`
-                            : `${mounts.length} ok`}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted">
-                      {agent.lastSeenAt}
-                    </td>
+                    </>
+                  ),
+                },
+                {
+                  label: "CPU %",
+                  value: (r) => (
+                    <span className="inline-flex items-center gap-1.5">
+                      {r.metrics ? (
+                        <span className={`h-2 w-2 rounded-full ${bandDotClass(r.cpuBand)}`} />
+                      ) : null}
+                      {r.metrics ? Number(r.metrics.cpu_percent).toFixed(1) : "—"}
+                    </span>
+                  ),
+                },
+                {
+                  label: "Mem %",
+                  value: (r) => (
+                    <span className="inline-flex items-center gap-1.5">
+                      {r.metrics ? (
+                        <span className={`h-2 w-2 rounded-full ${bandDotClass(r.memBand)}`} />
+                      ) : null}
+                      {r.metrics ? Number(r.metrics.mem_percent).toFixed(1) : "—"}
+                    </span>
+                  ),
+                },
+                {
+                  label: "Mounts",
+                  value: (r) =>
+                    r.mounts.length === 0
+                      ? "—"
+                      : r.missing > 0
+                        ? `${r.missing} down`
+                        : `${r.mounts.length} ok`,
+                },
+                {
+                  label: "Last seen",
+                  value: (r) => r.agent.lastSeenAt ?? "—",
+                },
+              ]}
+            />
+            <div className="hidden md:block">
+              <ScrollTable>
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
+                  <tr>
+                    <th className="px-4 py-2 font-medium">Host</th>
+                    <th className="px-4 py-2 font-medium">Status</th>
+                    <th className="px-4 py-2 font-medium">CPU</th>
+                    <th className="px-4 py-2 font-medium">Mem</th>
+                    <th className="px-4 py-2 font-medium">Mounts</th>
+                    <th className="px-4 py-2 font-medium">Last seen</th>
                     {canManageAgents ? (
-                      <td className="px-4 py-3">
-                        <AgentActions
-                          agentId={agent.id}
-                          hostname={agent.hostname}
-                          revoked={Boolean(agent.revokedAt)}
-                        />
-                      </td>
+                      <th className="px-4 py-2 font-medium">Credentials</th>
                     ) : null}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          </ScrollTable>
+                </thead>
+                <tbody>
+                  {agentViews.map(({ agent, online, metrics, mounts, missing, cpuBand, memBand, worstMountBand }) => (
+                    <tr
+                      key={agent.id}
+                      className="border-b border-border last:border-0"
+                    >
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/dashboard/hosts/${agent.id}`}
+                          className="font-medium text-signal underline"
+                        >
+                          {agent.hostname}
+                        </Link>
+                        {agent.revokedAt ? (
+                          <span className="ml-2 border border-danger px-1 text-xs text-danger">
+                            revoked
+                          </span>
+                        ) : agent.legacy ? (
+                          <span
+                            className="ml-2 border border-border px-1 text-xs text-warn"
+                            title="Uses a shared token. Update the agent so it registers and receives a per-agent secret."
+                          >
+                            legacy token
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className={`h-2 w-2 rounded-full ${online ? "bg-ok" : "bg-danger"}`}
+                          />
+                          <span className={online ? "text-ok" : "text-danger"}>
+                            {online ? "online" : "offline"}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <span className="inline-flex items-center gap-2">
+                          {metrics ? (
+                            <span
+                              className={`h-2 w-2 rounded-full ${bandDotClass(cpuBand)}`}
+                              aria-hidden
+                            />
+                          ) : null}
+                          {metrics ? Number(metrics.cpu_percent).toFixed(1) : "—"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <span className="inline-flex items-center gap-2">
+                          {metrics ? (
+                            <span
+                              className={`h-2 w-2 rounded-full ${bandDotClass(memBand)}`}
+                              aria-hidden
+                            />
+                          ) : null}
+                          {metrics ? Number(metrics.mem_percent).toFixed(1) : "—"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <span className="inline-flex items-center gap-2">
+                          {mounts.length > 0 ? (
+                            <span
+                              className={`h-2 w-2 rounded-full ${bandDotClass(worstMountBand)}`}
+                              aria-hidden
+                            />
+                          ) : null}
+                          {mounts.length === 0
+                            ? "—"
+                            : missing > 0
+                              ? `${missing} down`
+                              : `${mounts.length} ok`}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-muted">
+                        {agent.lastSeenAt}
+                      </td>
+                      {canManageAgents ? (
+                        <td className="px-4 py-3">
+                          <AgentActions
+                            agentId={agent.id}
+                            hostname={agent.hostname}
+                            revoked={Boolean(agent.revokedAt)}
+                          />
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </ScrollTable>
+            </div>
+          </>
         )}
       </section>
 
