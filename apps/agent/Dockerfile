@@ -17,9 +17,9 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldfl
 # Empty state dir: a fresh named volume mounted here inherits 65532 ownership (nonroot can write).
 RUN mkdir -p /out/state
 
-# base-debian12 (still distroless, no shell, nonroot) includes glibc so nvidia-smi
+# base-debian13 (still distroless, no shell, nonroot) includes glibc so nvidia-smi
 # injected by the nvidia RuntimeClass can execute.
-FROM gcr.io/distroless/base-debian12:nonroot
+FROM gcr.io/distroless/base-debian13:nonroot
 COPY --from=builder /out/heimdall-agent /heimdall-agent
 COPY --from=builder --chown=65532:65532 /out/state /var/lib/heimdall
 USER 65532:65532
