@@ -34,7 +34,7 @@ jobs:
             --jq '[.[] | select(.draft == false and .prerelease == false) | .tag_name] | .[]')
 
           # Build sorted list of semver tags (strip 'v' prefix, then sort).
-          SORTED=$(echo "$RELEASES" | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n -r)
+          SORTED=$(echo "$RELEASES" | sed 's/^v//' | sort -t. -k1,1nr -k2,2nr -k3,3nr)
 
           if [[ -z "$SORTED" ]]; then
             echo "No published releases found; nothing to scan."
@@ -204,7 +204,30 @@ jobs:
         tag: ${{ fromJson(needs.resolve-tags.outputs.all_semver_tags) }}
 
     steps:
+      # A release can lack an image (the publish gate blocked heimdall-hub:0.1.0).
+      # Skip only on 404; any other registry answer still fails the job.
+      - name: Check the image is published
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ohallord/${{ matrix.image }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -u "${GITHUB_ACTOR}:${GH_TOKEN}" \
+            "https://ghcr.io/token?scope=repository:${REPO}:pull" | jq -r .token)
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json' \
+            "https://ghcr.io/v2/${REPO}/manifests/${TAG}")
+          case "$code" in
+            200) echo "published=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "::warning::ghcr.io/${REPO}:${TAG} was never published; skipping" ;;
+            *) echo "::error::ghcr.io/${REPO}:${TAG} manifest check returned HTTP ${code}"; exit 1 ;;
+          esac
+
       - name: Log in to GHCR
+        if: steps.image.outputs.published == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -212,6 +235,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Trivy scan — report only (SARIF)
+        if: steps.image.outputs.published == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/ohallord/${{ matrix.image }}:${{ matrix.tag }}
@@ -222,6 +246,7 @@ jobs:
           exit-code: "0"
 
       - name: Upload SARIF (weekly report)
+        if: steps.image.outputs.published == 'true'
         uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3
         with:
           sarif_file: trivy-results.sarif
