@@ -45,6 +45,8 @@ Heimdall is configured through environment variables. Settings stored in the dat
 | Variable | Default | Description |
 | --- | --- | --- |
 | `HEIMDALL_ALERTS_PAUSED` | `false` | `true` or `1` starts the hub with all outbound notifications paused |
+| `HEIMDALL_ALERT_SUSTAIN_DEFAULT_SECONDS` | `120` | Default sustain window; an org's saved value wins |
+| `HEIMDALL_OUTBOX_MAX_ATTEMPTS` | `6` | Delivery attempts before a notification is dead-lettered |
 
 ### Request protection
 
@@ -78,6 +80,12 @@ Rate limits are per hub process and held in memory. Format: `max/windowSeconds`.
 | `HEIMDALL_DIST_DIR` | `./dist` (`/app/dist` in the image) | Agent binaries and installers served at `/downloads` and `/install.sh` |
 | `HEIMDALL_DISABLE_PURGE_JOB` | unset | `1` disables the 6-hourly retention purge |
 | `HEIMDALL_DISABLE_ROLLUP_JOB` | unset | `1` disables the hourly rollup job (and the rule that raw rows are only purged once rolled up). Disk forecasts then fall back to raw samples |
+| `HEIMDALL_DISABLE_OUTBOX_JOB` | unset | `1` disables the notification retry dispatcher |
+| `HEIMDALL_DISABLE_UPTIME_JOB` | unset | `1` disables uptime checks |
+| `HEIMDALL_DISABLE_AGENT_OFFLINE_JOB` | unset | `1` disables the agent offline check |
+| `HEIMDALL_DISABLE_PREDICTIVE_JOB` | unset | `1` disables disk-forecast, anomaly, certificate and SLO burn-rate alarms |
+| `HEIMDALL_DISABLE_SECURITY_SYNC_JOB` | unset | `1` disables the scheduled GitHub/GitLab sync |
+| `HEIMDALL_TZ` | `TZ`, else server zone | Time zone for the security sync cron |
 | `HEIMDALL_HEARTBEAT_URL` | unset | Outbound dead man's switch URL (Phase 47). When set the hub sends `GET <url>` each tick when healthy and `GET <url>/fail` when degraded (Healthchecks.io convention). **Secret** — keep in a Kubernetes Secret or `.env`; never commit a live value. See [Get alerted when the hub itself is down](../user-guide/how-to.md#get-alerted-when-the-hub-itself-is-down) |
 | `HEIMDALL_HEARTBEAT_INTERVAL_S` | `60` | Heartbeat tick interval in seconds. Minimum `30`. Only relevant when `HEIMDALL_HEARTBEAT_URL` is set |
 | `HEIMDALL_OTEL_NARROW_WRITE` | on | `0` sends new OTel metric points to the legacy `otel_metric_samples` table instead of the narrow series and day-partitioned points tables. Rollback switch only; readers always see both |
@@ -122,12 +130,14 @@ Command-line flags override environment variables. See the [agent CLI](agent-cli
 | `HEIMDALL_BOOTSTRAP_TOKEN` | `--token` | — (required) | Enrollment (`hdt_`) or bootstrap token, used to register |
 | `HEIMDALL_HOSTNAME` | `--hostname` | OS hostname | Name shown in the console. Unique per org |
 | `HEIMDALL_INTERVAL` | `--interval` | `10s` | Sample interval (Go duration, or a number of seconds) |
-| `HEIMDALL_WATCH_MOUNTS` | `--watch-mounts` | `/,/boot,/var` | Mounts to report disk usage for. A missing one raises an alarm |
+| `HEIMDALL_WATCH_MOUNTS` | `--watch-mounts` | the host root (`/`, or `HEIMDALL_HOST_ROOT` / `/host`) | Mounts that must be present; a missing one raises an alarm. All real filesystems are reported |
 | `HEIMDALL_LOG_PATHS` | `--log-paths` | — | Files to tail and ship |
 | `HEIMDALL_CLUSTER_ID` | `--cluster-id` | `default` | Cluster this agent belongs to |
 | `HEIMDALL_ENABLE_K8S` | `--enable-k8s` | `false` | Collect Kubernetes health |
 | `KUBECONFIG` / `HEIMDALL_KUBECONFIG` | — | in-cluster | Kubeconfig for K8s collection outside a pod |
 | `HEIMDALL_STATE_DIR` | — | `/var/lib/heimdall`, else `~/.heimdall` | Holds `agent-secret` (mode 0600). **Must persist** |
+| `HEIMDALL_ALLOW_INSECURE` | — | off | `1` accepts a plain-http hub URL on a public host |
+| `HEIMDALL_LOG_FOLLOW_SYMLINKS` | — | off | `1` tails log paths that are symlinks. `/var/log/containers` and `/var/log/pods` are always followed |
 | `DOCKER_HOST_SOCKET` | — | `/var/run/docker.sock` | Docker Engine API socket |
 | `PODMAN_SOCKET` | — | `/run/podman/podman.sock` | Podman socket (also tried: `$XDG_RUNTIME_DIR/podman/podman.sock`) |
 | `HEIMDALL_HOST_POSTURE` | — | off | `1` runs scheduled Trivy rootfs scans |
@@ -150,6 +160,7 @@ Installed agents read these from `/etc/heimdall/agent.env`. Restart with `system
 | `AGENT_ID` | Bind OTel data to this agent (`heimdall.agent_id`) |
 | `OTELCOL_BIN`, `OTELCOL_VERSION`, `OTELCOL_DOWNLOAD_BASE` | Use a local collector binary, pin its version (default `0.111.0`), or download from a mirror |
 | `DOCKER=0` | Do not add the agent user to the `docker` group |
+| `--with-trivy` / `WITH_TRIVY=1`, `TRIVY_VERSION` | Install Trivy (default `0.70.0`) and enable host posture |
 | `DRY_RUN=1` | Print what would happen, change nothing |
 | `--uninstall`, `PURGE=1` | Remove, and also delete state |
 
@@ -159,7 +170,7 @@ Main keys of `deploy/helm/heimdall/values.yaml`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `image.hub`, `image.agent` | `heimdall/hub:0.0.1`, `heimdall/agent:0.0.1` | Full image references |
+| `image.hub`, `image.agent` | `ghcr.io/ohallord/heimdall-hub:0.1.1`, `ghcr.io/ohallord/heimdall-agent:0.1.1` | Full image references |
 | `image.pullPolicy` | `IfNotPresent` | |
 | `hub.replicaCount` | `1` | More than one replica splits rate-limit counters and the WebAuthn challenge store |
 | `hub.env.*` | see file | Hub environment (`HEIMDALL_PUBLIC_URL`, `HEIMDALL_SESSION_SECRET`, …) |
@@ -173,10 +184,14 @@ Main keys of `deploy/helm/heimdall/values.yaml`:
 | `agent.rbac.create` | `true` | ClusterRole for nodes, pods, deployments, services, namespaces, NetworkPolicies |
 | `agent.state.persistence.*` | enabled, `16Mi` | PVC for the agent secret |
 | `agent.hostMounts.enabled` | `false` | Mount host `/` read-only at `/host` (`values-host-mounts.yaml` turns it on) |
-| `agent.hostMounts.watchMounts` | `[/host, /host/var]` | YAML list |
+| `agent.hostMounts.watchMounts` | `[/host]` | YAML list |
 | `postgres.enabled` | `true` | Bundled Postgres 16 |
 | `postgres.persistence.*` | enabled, `2Gi` | PVC (kept on uninstall) |
-| `postgres.auth.*` | `heimdall`/`heimdall`/`heimdall` | Change the password for anything shared |
+| `postgres.auth.*` | user and database `heimdall`; password empty | An empty password is generated once by the chart. Existing installs keep their old password. `existingSecret` wins |
+| `postgres.backup.enabled` | `false` | Scheduled `pg_dump` to its own PVC |
+| `agent.hostPosture.enabled` / `.trivyImage` | `false` / `aquasec/trivy:0.70.0` | Trivy host scans; needs `agent.hostMounts.enabled` |
+| `agent.gpu.nvidia` | `false` | NVIDIA GPU metrics (nvidia RuntimeClass) |
+| `hub.mcp.existingSecret.name` / `.key` | `""` / `mcp-token` | `HEIMDALL_MCP_TOKEN` from a Secret |
 | `postgres.appArmorProfile` | `""` | `Unconfined` on hosts where AppArmor blocks Postgres signals |
 | `otel.collector.enabled` | `false` | Deploy an OTel collector |
 | `otel.collector.mode` | `daemonset` | `daemonset` (metrics, pod logs, traces) or `sidecar` (metrics only) |

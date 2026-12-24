@@ -13,9 +13,10 @@
 | **Cooldown** | 15-minute window in which the same alert identity does not fire again |
 | **Enrollment token** (`hdt_`) | Token used to add new servers. Has an expiry and maximum uses |
 | **Fingerprint** | Hash identifying "the same alert" (org, rule or source, agent, metric) for mute, dedupe and recovery |
-| **Finding** | A security issue from Trivy, OSV, GitHub, GitLab, Falco or host posture |
+| **Finding** | A security issue from Trivy, OSV, GitHub, GitLab, Falco, host posture or S.M.A.R.T. disk health |
 | **Host posture** | Trivy scan of a host's root filesystem (OS packages and misconfigurations) |
 | **Hub** | The Heimdall server: web console, API, database access, alerting |
+| **Maintenance window** | A planned period when rule notifications are held back |
 | **Integration token** | `hdo_` (OTel), `hdu_` (UniFi), `hdr_` (runtime/Falco). One active per kind |
 | **Legacy token** | An agent still authenticating with a shared token rather than its own secret |
 | **Mute** | Silence one alert identity for 15, 30, 60 or 240 minutes |

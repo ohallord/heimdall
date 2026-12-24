@@ -40,7 +40,7 @@ The easiest way to install Trivy alongside the agent and enable host posture in 
 
 ```bash
 # Production (downloads from your hub's /install.sh):
-curl -fsSL https://your-hub.example.com/install.sh | bash -s -- --with-trivy
+curl -fsSL https://your-hub.example.com/install.sh | sudo bash -s -- --with-trivy
 
 # From the repo:
 HUB_URL=https://your-hub TOKEN=hdt_… ./scripts/install-agent.sh --with-trivy
@@ -135,8 +135,8 @@ Or to set only env vars with a custom Trivy install:
 ```bash
 helm upgrade --install heimdall ./deploy/helm/heimdall \
   --namespace heimdall --create-namespace \
-  --set agent.env.HEIMDALL_HOST_POSTURE=1 \
-  --set agent.env.HEIMDALL_HOST_ROOT=/host
+  --set agent.hostPosture.enabled=true \
+  --set agent.hostMounts.enabled=true
 ```
 
 The chart’s default image is distroless without Trivy; `agent.hostPosture.enabled=true` handles copying it.

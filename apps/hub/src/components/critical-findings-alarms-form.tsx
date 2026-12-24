@@ -16,18 +16,11 @@ export function CriticalFindingsAlarmsForm({
   initialMinSeverity,
   canEdit,
 }: {
-  /** Phase 40: min-severity value from GET /api/v1/org/settings. */
-  initialMinSeverity?: FindingsAlarmMinSeverity;
-  /** @deprecated Use initialMinSeverity. Back-compat: false → 'off', true → 'high'. */
-  initialEnabled?: boolean;
+  /** Saved min-severity for this org. */
+  initialMinSeverity: FindingsAlarmMinSeverity;
   canEdit: boolean;
 }) {
-  const deriveInitial = (): FindingsAlarmMinSeverity => {
-    if (initialMinSeverity) return initialMinSeverity;
-    return "high";
-  };
-
-  const [minSeverity, setMinSeverity] = useState<FindingsAlarmMinSeverity>(deriveInitial());
+  const [minSeverity, setMinSeverity] = useState<FindingsAlarmMinSeverity>(initialMinSeverity);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

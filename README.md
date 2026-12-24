@@ -34,6 +34,8 @@ I built this because I needed a single place to monitor my homelab. It started a
 - **Observability:** OTLP metrics, logs and traces, with an APM service list, 30-day availability, and span waterfalls.
 - **Operations:** light/dark mode, user and alert-channel management in the console, audit log of administrative changes, backup/restore, OIDC SSO, MFA (TOTP and passkeys), per-agent tokens.
 - **Integrations:** UniFi Alarm Manager webhooks and a read-only MCP endpoint (11 tools, scoped tokens & OAuth) for AI assistants.
+- **Images:** signed multi-arch hub and agent images on GHCR (`ghcr.io/ohallord/heimdall-hub`, `heimdall-agent`); the Helm chart uses them by default.
+- **Self-monitoring and mobile:** outbound dead man's switch heartbeat and `/api/v1/health/ready`; phone layout with an installable web app manifest.
 
 ## Screenshots
 
@@ -87,7 +89,7 @@ Requires Docker with Compose v2. From a clone:
   --public-url http://127.0.0.1:43123 --port 43123 --storage postgres
 
 cd deploy/docker
-docker compose up --build
+docker compose --env-file .env.heimdall up --build
 ```
 
 Open `http://127.0.0.1:43123` and finish the first-run wizard in the UI (admin user, alert channels, first agent token, MFA). The installer does **not** recreate those wizard steps.
@@ -107,7 +109,9 @@ chmod 600 /tmp/heimdall-token
   --hub-url http://127.0.0.1:43123 \
   --token-file /tmp/heimdall-token
 
-./scripts/enroll-agent.sh --non-interactive --apply \
+# --apply needs root and a built agent binary
+(cd apps/agent && go build -o bin/heimdall-agent ./cmd/agent)
+sudo ./scripts/enroll-agent.sh --non-interactive --apply \
   --hub-url http://127.0.0.1:43123 \
   --token-file /tmp/heimdall-token
 ```
@@ -140,12 +144,14 @@ Server-side knobs that belong in files / env (not the web UI):
   --otel-collector on
 ```
 
+The installer records these values in the generated file. The stock `compose.yaml` does not read the public URL, port, TLS or storage values; set them in a `compose.override.yaml` (see [installation](docs/user-guide/installation.md#option-a-docker-compose)).
+
 | Knob | What it sets |
 | --- | --- |
 | `--public-url` / `--port` | `HEIMDALL_PUBLIC_URL`, compose publish port |
 | `--tls on\|off` | `HEIMDALL_COOKIE_SECURE`, reminds you to terminate TLS at a reverse proxy |
 | `--storage postgres\|pglite` | Compose Postgres service vs hub PGlite |
-| `--otel-collector on\|off` | Whether to emit a collector compose snippet / baremetal hint |
+| `--otel-collector on\|off` | Prints a hint for wiring `deploy/otel/collector-docker-compose.yaml` |
 
 Leave alert routing, MFA, OIDC, remotes, and token minting to the hub UI.
 
@@ -166,7 +172,7 @@ Each agent dials the hub. Host firewalls stay closed for Heimdall. That matches 
 ## Known limits
 
 - OTLP: HTTP JSON only (metrics, logs, traces). No gRPC, no protobuf.
-- Default agent image is distroless and does not bundle Trivy; enable host posture with `install-agent.sh --with-trivy` (bare-metal) or `agent.hostPosture.enabled=true` (Helm initContainer).
+- Default agent image is distroless and does not bundle Trivy; enable host posture with `install-agent.sh --with-trivy` (bare-metal) or `agent.hostPosture.enabled=true` with `agent.hostMounts.enabled=true` (Helm).
 - Compose sample agent keeps Kubernetes scrape **off**. Helm chart defaults K8s scrape **on** for in-cluster agents.
 - Public releases are squashed snapshot commits from the private repo; they are not a 1:1 private history mirror.
 - Guided installer modes claimed here: **Compose** (file generation + documented `docker compose up`) and **Helm values overlay**. Full in-cluster verification is left to your `helm`/`kubectl` environment. Bare-metal **hub** install is not automated; bare-metal **agent** install is.
@@ -176,17 +182,12 @@ Each agent dials the hub. Host firewalls stay closed for Heimdall. That matches 
 ```bash
 cd apps/hub && npm ci && npm test && npm run lint && npm run build
 cd apps/agent && go test ./...
-./scripts/handshake-smoke.sh
-./scripts/tests/run.sh
+./scripts/handshake-smoke.sh   # needs Linux /proc; on macOS: ./scripts/handshake-smoke-linux.sh
 ```
 
-Full documentation: [docs/README.md](docs/README.md) (user guide, API and configuration reference, design, runbooks).
+Full documentation: [docs/documentation.md](docs/documentation.md) (user guide, API and configuration reference, design, runbooks).
 
 More detail: [docs/development.md](docs/development.md), [docs/deploy.md](docs/deploy.md), [docs/architecture.md](docs/architecture.md).
-
-## What I'd change
-
-TODO(Dan): write this yourself.
 
 ## License
 

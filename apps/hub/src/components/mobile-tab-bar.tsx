@@ -14,14 +14,13 @@ const PRIMARY_TABS = [
 
 const MORE_NAV_LINKS = [
   { label: "Servers", href: "/dashboard#servers", match: ["/dashboard/hosts"] },
-  { label: "Kubernetes", href: "/dashboard/k8s", match: ["/dashboard/k8s", "/dashboard/clusters"] },
+  { label: "Kubernetes", href: "/dashboard#kubernetes", match: ["/dashboard/k8s", "/dashboard/clusters"] },
   { label: "Containers", href: "/dashboard/containers" },
   { label: "Network", href: "/dashboard/network" },
-  { label: "Services", href: "/dashboard/services" },
+  { label: "Services", href: "/dashboard/services", match: ["/dashboard/traces"] },
   { label: "Uptime", href: "/dashboard/uptime" },
   { label: "Forecast", href: "/dashboard/forecast" },
   { label: "Remotes", href: "/dashboard/remotes" },
-  { label: "Traces", href: "/dashboard/traces" },
   { label: "Settings", href: "/dashboard/settings" },
   { label: "Admin", href: "/dashboard/admin" },
 ];

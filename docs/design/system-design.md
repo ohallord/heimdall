@@ -1,6 +1,6 @@
 # System design
 
-**Status:** current as of November 2026.
+**Status:** current as of December 2026.
 
 ## Goals
 
@@ -32,11 +32,11 @@ A query language or Grafana-style dashboards; acting as a UniFi controller; clou
 ┌──────────────────────── Heimdall hub (Next.js, Node 26) ──────┐
 │  http-guard: rate limit · body caps · CSRF · token auth       │
 │  ingest ─► store ─► alert engine ─► async dispatch ──► SMTP   │
-│                         │                          Slack      │
+│                         │                          Slack …    │
 │  UI (React server comps)│ log rule engine          Discord    │
 │  REST API               │ security sync ──► GitHub SMS        │
 │  /install.sh /downloads │ OIDC client  ──► IdP     GitLab     │
-│  background: retention purge (6 h)    outbound via safeFetch  │
+│  background: purge · rollups · outbox · uptime · predictive   │
 └──────────────────────────────┬────────────────────────────────┘
                                ▼
                     PostgreSQL 16 (PGlite in dev)
@@ -46,7 +46,7 @@ A query language or Grafana-style dashboards; acting as a UniFi controller; clou
 | --- | --- | --- |
 | Hub | Next.js 16 App Router, React 19, TypeScript, Zod, iron-session, jose, SimpleWebAuthn, nodemailer, uPlot | `apps/hub` |
 | Database | PostgreSQL 16 via `pg`; PGlite for dev and tests | `apps/hub/db/schema.sql`, `src/lib/db` |
-| Agent | Go 1.22, static binary, distroless image; Docker Engine API; client-go | `apps/agent` |
+| Agent | Go 1.26, static binary, distroless image; Docker Engine API; client-go | `apps/agent` |
 | Collector | OpenTelemetry Collector Contrib 0.111.0 | `deploy/otel`, Helm `otel.*` |
 | Packaging | Compose, Helm chart, systemd units, shell installers | `deploy/`, `scripts/` |
 
@@ -67,8 +67,12 @@ The hub is one Node.js process. Its modules live under `apps/hub/src/lib`:
 | `integrations/` | UniFi and runtime (Falco) webhook normalization; integration tokens |
 | `backup/` | Configuration export and restore (re-encrypts secrets on restore) |
 | `host-dist/` | Serves `/install.sh` and allow-listed `/downloads/*` from the `SHA256SUMS` manifest |
+| `uptime/`, `slo/`, `forecast/`, `incidents/` | Synthetic checks and status page, error budgets, disk forecasts, alarm grouping |
+| `rollups/` | Hourly and daily aggregates |
+| `mcp/` | Read-only MCP server and OAuth |
+| `audit/`, `health/`, `clusters/` | Audit log, deep health and outbound heartbeat, cluster registry |
 
-The schema is applied on every start from `db/schema.sql`. All statements are idempotent, and later changes are `ALTER … IF NOT EXISTS`. On start, the hub also re-encrypts any legacy plaintext secrets and schedules the retention purge (first after 60 seconds, then every 6 hours).
+The schema is applied on every start from `db/schema.sql`. All statements are idempotent, and later changes are `ALTER … IF NOT EXISTS`. On start, the hub also re-encrypts any legacy plaintext secrets and starts the background jobs: retention purge (first after 60 seconds, then every 6 hours), hourly rollups, notification outbox, uptime checks, predictive and SLO alarms, security sync, and the heartbeat when `HEIMDALL_HEARTBEAT_URL` is set.
 
 ## Key flows
 
@@ -103,7 +107,7 @@ Agent file tail (`/api/v1/agents/logs`) and OTLP logs (`/v1/logs`) both end in `
 
 ### 4. Security findings
 
-Scanners and sources produce findings, normalized to `(source, external_id, resource, agent)` and upserted into `vuln_findings`. Remote sources (GitHub, GitLab) are pulled by the hub through `safeFetch`. Agent-side sources (Trivy image and rootfs) and the Falco webhook push. New critical findings can open alarms.
+Scanners and sources produce findings, normalized to `(source, external_id, resource, agent)` and upserted into `vuln_findings`. Remote sources (GitHub, GitLab) are pulled by the hub through `safeFetch`. Agent-side sources (Trivy image and rootfs) and the Falco webhook push. New findings at or above the severity threshold (default high) can open alarms.
 
 ### 5. OpenTelemetry
 
@@ -125,11 +129,11 @@ Login (bcrypt) → MFA (TOTP, passkey or recovery code) → sealed `heimdall_ses
 ## Scaling characteristics and limits
 
 - **One replica is the supported shape.** Several pieces of state are per-process: rate-limit counters, alert cooldown map, WebAuthn challenges, and the runtime notification-pause flag. Extra replicas work, but each keeps its own copy.
-- Alert notifications are fire-and-forget in-process. A hub crash mid-send loses that notification, and there is no retry queue.
+- Alert notifications are queued in `notification_outbox` and retried with backoff, so they survive a restart.
 - Every agent writes one sample row per interval. At 10 s with 60-day retention, that is about 518k rows per agent in `agent_metric_samples`, purged by the retention job.
 - Traces are the highest-volume table. Their retention is separate and short (default 7 days).
 - OTLP batch limits: 500 points or records, 1,000 spans per request.
 
 ## Related documents
 
-[Agent design](agent.md) · [Alerting](alerting.md) · [Security model](security-model.md) · [Data model](data-model.md) · [Decisions](decisions.md) · [UI design system](../../DESIGN.md)
+[Agent design](agent.md) · [Alerting](alerting.md) · [Security model](security-model.md) · [Data model](data-model.md) · [Decisions](decisions.md) · [UI design system](https://github.com/ohallord/heimdall/blob/main/DESIGN.md)

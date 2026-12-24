@@ -1,6 +1,6 @@
 # Heimdall brand — Bifrost Beacon (Concept B)
 
-Dan-approved 2026-11-06. Palette and mark from `docs/oss-prep/brand/concept-B-brief.md` (Project store).
+Palette and mark are defined below.
 
 ## Palette
 
@@ -30,7 +30,7 @@ Dan-approved 2026-11-06. Palette and mark from `docs/oss-prep/brand/concept-B-br
 - `png/` — 16, 32, 48, 180, 192, 512 (from favicon or app icon as noted in build script)
 - `favicon.ico` — multi-size ICO
 - `heimdall-social-1280x640.png`
-- `derived/brand-sheet.png` — rendered review sheet
+- `docs/screenshots/brand-sheet.png`: rendered review sheet
 
 Tagline from the concept sheet is optional and not required here.
 

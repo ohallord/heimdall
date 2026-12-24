@@ -1,11 +1,11 @@
 # Migrate Heimdall: Docker Compose → Kubernetes
 
-For homelab (Compose hub + Postgres + `compose-agent-01` today → full Helm in-cluster). Still being tested — script is intentionally a bit messy/complete.
+For a single server (Compose hub + Postgres + `compose-agent-01` today → full Helm in-cluster). Still being tested — script is intentionally a bit messy/complete.
 
 **Script:** [`scripts/migrate-compose-to-k8s.sh`](../scripts/migrate-compose-to-k8s.sh)
 
 ```bash
-cd /path/to/heimdall   # or your clone
+cd /path/to/heimdall   # your clone
 ./scripts/migrate-compose-to-k8s.sh --help
 
 # Browser URL (LAN IP + exposed port) — NOT Service DNS like http://heimdall-hub:43123
@@ -22,14 +22,14 @@ export PUBLIC_URL='http://203.0.113.10:43123'
 #                 or ./scripts/migrate-compose-to-k8s.sh install --reset
 ```
 
-## homelab learnings (local images + URL)
+## Learnings (local images + URL)
 
 1. **Import images into k3s** — Compose builds into Docker; k3s uses its own containerd. `images` runs `docker compose build hub agent` then `docker save … | sudo k3s ctr images import -` for `heimdall-hub:latest` / `heimdall-agent:latest` (override with `IMAGE_HUB` / `IMAGE_AGENT`). Plain docker/kind may skip import; `SKIP_IMAGE_IMPORT=1` or `SKIP_IMAGE_BUILD=1` skips **both** compose build and import when images are already loaded. `install` / `all` call `images` before helm.
 2. **Helm local images** — chart keys are full refs + policy: `image.hub`, `image.agent`, `image.pullPolicy=IfNotPresent` (see [`values.yaml`](../deploy/helm/heimdall/values.yaml)).
 3. **PUBLIC_URL** — use the URL you open in a browser (e.g. `http://203.0.113.10:43123`). Do **not** use `http://heimdall-hub:43123` (cluster DNS only; breaks MFA/cookies/ORIGIN). Keep `HUB_NODEPORT` (default `43123`) aligned with that port, or use `30431` if your cluster’s NodePort range rejects low ports.
 4. **Port clash** — Compose hub holds `:43123`. Before/during cutover: `docker compose stop hub` (and `postgres` after restore). Script warns if something is listening on 43123.
 5. **Debug** — `status` dumps `pods,svc,pvc,events` when `helm --wait` hangs (ImagePullBackOff = forgot `images`).
-6. **Host disk mounts** — chart default `agent.hostMounts.enabled=true` mounts host `/` → `/host` (readOnly) and sets `HEIMDALL_WATCH_MOUNTS` from the YAML list `agent.hostMounts.watchMounts: [/host]` (must-present list; the agent discovers the other host filesystems for display). Compose still uses `HEIMDALL_WATCH_MOUNTS: /` on the host agent. After chart upgrade: `helm upgrade --reuse-values … --set agent.hostMounts.enabled=true` (defaults are enough). To override paths, use a `-f` values file or `--set agent.hostMounts.watchMounts[0]=…` — never a comma-joined `--set`/`--set-string` (Helm splits on `,`). See [deploy.md](deploy.md).
+6. **Host disk mounts**: off by default and not enabled by the migrate script. After migrating, run `helm upgrade --reset-then-reuse-values … -f deploy/helm/heimdall/values-host-mounts.yaml` to mount host `/` at `/host` (read-only). To override the must-present paths, use a `-f` values file or `--set agent.hostMounts.watchMounts[0]=…`, never a comma-joined `--set`/`--set-string` (Helm splits on `,`). See [deploy.md](deploy.md).
 
 Helm `--set` also matches `hub.env.HEIMDALL_*` (including `ORIGIN`) and `agent.{clusterId,hostname,enableK8s,hostMounts.*}`. Cookie Secure is derived from the `PUBLIC_URL` scheme.
 

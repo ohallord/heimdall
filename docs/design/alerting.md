@@ -1,6 +1,6 @@
 # Alerting design
 
-Source: `apps/hub/src/lib/alerts/`, evaluation in `src/lib/metrics/ingest.ts` and `src/lib/logs/ingest.ts`.
+Source: `apps/hub/src/lib/alerts/`, evaluation in `src/lib/metrics/ingest.ts` and `src/lib/logs/ingest.ts` (agent offline: `src/lib/alerts/agent-offline.ts`, on a timer).
 
 ## Goals
 
@@ -25,6 +25,7 @@ These are created per org on first ingest (`ensureHostMetricRules`):
 
 | Rule | Metric | Default |
 | --- | --- | --- |
+| Agent offline | `agent_offline_minutes` (see [Agent offline](#agent-offline)) | ≥ 5 |
 | High CPU | `cpu_percent` | warn 85, alarm 95 |
 | High memory | `mem_percent` | warn 90, alarm 98 |
 | High disk | `disk_percent` (matches every `disk_percent:<mount>`) | warn 90, alarm 98 |
@@ -39,13 +40,16 @@ These are created per org on first ingest (`ensureHostMetricRules`):
 | K8s pod CrashLoop | `k8s_pod_crashloop` | ≥ 1 |
 | K8s deployment unhealthy | `k8s_deployment_unhealthy` | ≥ 1 |
 
-The host band defaults follow Netdata's conventions. Operators can change thresholds or disable rules. The rule set itself is fixed: there are no user-defined rules yet.
+The host band defaults follow Netdata's conventions. Operators can change thresholds or disable rules. Operators can also create custom rules (`lib/alerts/custom-rules.ts`): a metric rule (`cpu_percent`, `mem_percent`, `disk_percent`, `container_mem_limit_pct`, `container_cpu_pct`, `container_restart_loop`, `container_oom`) or a case-insensitive log substring rule, each with its own severity and channels. The limit is 100 per org.
 
 Other alarm sources do not use `alert_rules` thresholds but share the event table and dispatch path:
 
 - **Log rules** (`lib/logs/rules.ts`): a matching line with `alert !== false`.
 - **UniFi**: critical severity events.
-- **Security findings**: new critical findings when `criticalFindingsToAlarms` is on.
+- **Security findings**: new findings at or above `findingsAlarmMinSeverity` (default `high`; `off` disables).
+- **Uptime checks** that are down.
+- **Predictive** (`lib/alerts/predictive.ts`): disk forecast to reach 95% within 14 days (critical within 3), CPU or memory unusual for the hour, and HTTPS certificate expiry.
+- **SLO burn rate** (`lib/slo/evaluator.ts`).
 
 ## Evaluation pipeline (per metrics ingest)
 
@@ -66,7 +70,7 @@ queue "Recovered" for resolved events that had notified (not yellow, not muted),
 for each (sample, rule) breaching:
     skip unless the breach has lasted the sustain window
         (org default 120s; a rule's own window wins; 0 = first sample)
-        agent_offline_minutes does not use this window
+        agent_offline_minutes is evaluated on a timer instead (see Agent offline)
     cooldown key = org:rule:agent:metric:{warn|alarm}; skip if fired < 15 min ago
     skip if fingerprint muted (muted_until > now)
     insert alert_event (severity critical for red band, warning otherwise)
@@ -80,6 +84,16 @@ Design notes:
 - **Container exits** are decided by the hub, never trusted from the agent (`markContainerExitAlerts`). A stopped container is flagged only if the exit was abnormal (non-zero code, or state `dead`) **and** it happened while monitored: it was running in the previous snapshot, it finished after that snapshot, or it was already flagged. Containers that were stopped before monitoring began, or that exited 0, do not alarm. `container_exited` recovers when the container runs again or is removed.
 - **Cooldown** is held in memory per process. It limits both notifications and new event rows for the same identity to one per 15 minutes. It resets when the hub restarts.
 - **Warn band** events are recorded so history and the console show trends, but they never notify, and recovering from yellow never sends a recovery notice.
+
+## Agent offline
+
+A silent agent sends no samples, so `agent_offline_minutes` is not part of the ingest pipeline. `lib/alerts/agent-offline.ts` runs once a minute in the hub and compares each agent's `last_seen_at` with the rule (default ≥ 5 minutes).
+
+- One open alarm per agent. It resolves, with a recovery notice, when the agent reports again.
+- Silence is counted from the later of `last_seen_at` and the hub's start, so a hub outage does not mark every agent offline. Open alarms are judged on the real silence.
+- Dismissing the alarm keeps it quiet until the agent has reported and gone silent again. Muting and maintenance windows apply as for other rules.
+- Revoking or deleting an agent closes its alarm without a notice. Disabling the rule stops new alarms.
+- `HEIMDALL_DISABLE_AGENT_OFFLINE_JOB=1` stops the check.
 
 ## Kubernetes samples
 
@@ -99,15 +113,17 @@ CPU, memory and disk are the other case. A missing sample does not resolve those
 
 ## Delivery
 
-`enqueueAlert` calls `dispatchAlert` without awaiting it. Dispatch steps:
+`enqueueAlert` writes one row per channel to `notification_outbox` without blocking ingest; a dispatcher (every 10 s, and right after enqueue) sends them.
 
 1. **Global pause** (`HEIMDALL_ALERTS_PAUSED` or the runtime toggle) → drop.
-2. **Quiet hours**: if severity is not `critical` and **every** user with quiet hours enabled is inside their window (evaluated in each user's IANA timezone; windows may wrap midnight; start = end means all day) → drop. Users without quiet hours never block delivery.
-3. For each enabled channel (`smtp`, `slack`, `discord`, `sms`):
-   - skip it if user preferences exist and **no** user wants that channel;
+2. **Quiet hours**, evaluated at enqueue time: if severity is not `critical` and **every** user with quiet hours enabled is inside their window (in each user's IANA timezone; windows may wrap midnight; start = end means all day) → drop. Users without quiet hours never block delivery.
+3. For each enabled channel (`smtp`, `slack`, `discord`, `sms`, `ntfy`, `pushover`, `telegram`, `pagerduty`, `webhook`):
+   - skip `smtp`, `slack`, `discord` or `sms` if user preferences exist and **no** user wants it (the other kinds have no per-user opt-out);
    - for SMS with no org-level `to`, use the first opted-in user's phone;
    - send. Webhook and SMS calls go through `safeFetch` (SSRF guard, 10 s timeout).
-4. Errors are logged. **There is no retry and no persistent queue.**
+4. Failed sends are retried with backoff (30 s, doubling, at most 1 h) up to `HEIMDALL_OUTBOX_MAX_ATTEMPTS` (6), then kept as dead letters. Pending rows survive a restart.
+
+A maintenance window holds back rule notifications while still recording the event. If escalation is configured, an unacknowledged alert notifies one more channel after `delayMinutes` (default 15).
 
 Payloads carry `subject`, a readable `message`, labelled `fields` (host, metric, observed value, threshold, started time), and a `deepLink` to `/dashboard/alerts`. The link base comes from `HEIMDALL_PUBLIC_BASE_URL` or `HEIMDALL_PUBLIC_URL`. Recovery payloads add recovered time and duration, with severity `info`.
 
@@ -120,6 +136,9 @@ Payloads carry `subject`, a readable `message`, labelled `fields` (host, metric,
 | Rule enable / thresholds | Org | `alert_rules` |
 | Quiet hours, channel opt-in | User | `user_notification_prefs` |
 | Pause | Hub process | Memory (initialized from env) |
+| Acknowledge | Event | `alert_events.acked_at`, `acked_by` |
+| Maintenance window | All hosts or one host | `maintenance_windows` |
+| Escalation | Org | `org_settings` |
 
 ## Retention
 
@@ -128,7 +147,5 @@ Closed events (anything not `open`) are purged after the org's logs retention (d
 ## Known limitations and future work
 
 - Cooldown, pause and dedupe are per process. Running several replicas multiplies notifications. Moving them to Postgres would fix this.
-- No escalation, acknowledgement or on-call routing. PagerDuty-style flows are out of scope today.
-- No delivery retry. A failed webhook is only logged.
-- No custom rules (metric or log). Rules are a fixed, tunable set.
+- Escalation is a single step. There is no on-call rotation or schedule.
 - While paused, breaches are not recorded, so the alarm history has a gap for the pause window.

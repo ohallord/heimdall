@@ -74,4 +74,4 @@ Each poll reads up to 200 new lines per file. Read positions are kept in memory,
 
 ## `version`
 
-Print the build version: the git short SHA for hub-served builds, `dev` otherwise.
+Print the build version: the release tag for binaries served by a published hub image, the git short SHA for builds from `scripts/build-dist.sh`, `dev` for a Docker build without `AGENT_VERSION` (including the published agent image), and `0.7.0-phase7` for a plain `go build`.

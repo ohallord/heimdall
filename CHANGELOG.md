@@ -1,6 +1,31 @@
 # Changelog
 
+## [Unreleased]
+
 ## 0.1.1
+
+### Added
+
+- Public signed (cosign) multi-arch images on GHCR; Helm uses them by default and Compose can.
+- Alerting: custom metric and log-text rules, acknowledge, maintenance windows, one-step escalation, a durable notification outbox with retry, a generic webhook channel, incident grouping and timeline, baseline anomaly, disk-fill and certificate-expiry alarms, and SLO error-budget burn alerts.
+- Uptime: keyword, DNS, ping and heartbeat checks and a public `/status` page.
+- Fleet: compact tabbed host page with a range selector; network, disk I/O, swap, temperature, process, TCP and container history; Kubernetes node, namespace and pod usage; NVIDIA GPU and S.M.A.R.T. disk health.
+- Security: one-flag host posture (`--with-trivy` / `agent.hostPosture.enabled`), hourly findings sync, and a minimum-severity threshold for findings alarms.
+- Data: hourly and daily rollups, disk-fill forecast, narrow metric tables, OTel metric filtering and span sampling.
+- User and alert-channel management in Settings, passkey MFA at login.
+- MCP: 11 read-only tools with named, scoped tokens.
+- Outbound heartbeat and `/api/v1/health/ready`.
+- Dark mode, phone layout and installable web app manifest.
+
+### Changed
+
+- The agent image runtime is now distroless Debian 13.
+- OTel metric filtering and span sampling are on by default (see `docs/user-guide/upgrading.md`).
+
+### Fixed
+
+- Signed-out visits to `/` redirect to `/login`.
+- Concurrent hub starts no longer race on schema apply.
 
 ### Security
 
@@ -28,12 +53,11 @@
 - Audit log of administrative changes (Admin page, `/api/v1/admin/audit`). See `docs/runbooks/audit-log.md`.
 - Scheduled GitHub and GitLab remote security sync per org (cron expression on Settings), following API pagination.
 - Read-only MCP endpoint (including Grok sign-in) so AI assistants can query fleet status, alarms and findings. See `docs/runbooks/mcp-exposure.md`.
-- Auto-release timer (`ops/auto-release/`) that deploys and publishes when code changes.
 - Real, synthetic-data screenshots in the README and docs (`docs/screenshots/`).
 - Private→public publish pipeline (`.publish/`, `scripts/publish.sh`) with fail-closed allowlist, replace map, denylist gates, and dry-run default.
 - Guided server installer (`scripts/install.sh`) for Docker Compose and Helm values generation; re-runnable `configure`.
 - Guided agent enrollment wrapper (`scripts/enroll-agent.sh`) that writes tokens via protected files and never accepts secret CLI args.
-- Public README with architecture diagram, compose quick start, installer docs, and `TODO(Dan)` change notes.
+- Public README with architecture diagram, compose quick start, installer docs.
 - Bifrost Beacon brand (Concept B): SVG masters, PNG/ICO/OG assets, hub favicon/header/OG wiring.
 
 ### Security

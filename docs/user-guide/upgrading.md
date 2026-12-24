@@ -9,7 +9,7 @@ Heimdall upgrades in place. The hub applies its database schema changes automati
    - Helm: `kubectl -n heimdall exec deploy/heimdall-postgres -- pg_dump -U heimdall -Fc heimdall > heimdall-$(date +%F).dump`
 2. **Confirm you have `HEIMDALL_SECRET_KEY` saved** somewhere other than the server. A database restore is useless without it.
 3. **Optionally, export a configuration backup** from **Admin → Backup / restore**.
-4. **Read the release notes** for the commits you are pulling (`git log --oneline <old>..<new>`), and check for new required settings.
+4. **Read the [changelog](https://github.com/ohallord/heimdall/blob/main/CHANGELOG.md)** and check for new required settings.
 
 ## Upgrade order
 
@@ -27,6 +27,8 @@ docker compose up -d
 ```
 
 The sample `agent` service is rebuilt along with the hub.
+
+With the GHCR images, set the new tag in `.env`, then run `docker compose pull hub agent && docker compose up -d --no-build`.
 
 ### Kubernetes (single-node k3s with the repo script)
 
@@ -49,7 +51,7 @@ If the script itself changed during `git pull`, it re-executes the new version. 
 
 ### Kubernetes (any cluster)
 
-Build and push new images, then:
+With the default GHCR images, `git pull` and then `helm upgrade heimdall deploy/helm/heimdall -n heimdall --reset-then-reuse-values` picks up the new tag, unless your own values pin `image.*`. To run your own images, build and push them, then:
 
 ```bash
 helm upgrade heimdall deploy/helm/heimdall -n heimdall --reset-then-reuse-values \
@@ -87,7 +89,7 @@ You need a valid enrollment token for the prompt, but the agent keeps its existi
 | Helm in-cluster agent | Comes with the Helm upgrade |
 | Compose sample agent | Comes with `docker compose build && up -d` |
 
-Each agent reports its version at registration. The version is the git short SHA when it is built by `build-dist.sh` or `deploy-cluster.sh`.
+Each agent reports its version at registration. The version is the git short SHA when it is built by `build-dist.sh` or `deploy-cluster.sh`. Agent binaries downloaded from a GHCR hub image report the release tag (`vX.Y.Z`); the GHCR agent image currently reports `dev`.
 
 ## After upgrading
 
@@ -116,14 +118,7 @@ Rollback switches (both are environment variables, see the [configuration refere
 
 ### Reclaiming disk on a large install
 
-Rollups let you shorten raw retention later, but deleting rows does not return space. With the narrow tables the legacy `otel_metric_samples` table drains by itself, and `ops/reclaim/reclaim-otel-metrics.sh` tells you when it can be dropped (it prints the command, it never runs it):
-
-```sh
-DATABASE_URL=postgres://... ops/reclaim/reclaim-otel-metrics.sh --keep-days 14          # dry run: report only
-DATABASE_URL=postgres://... ops/reclaim/reclaim-otel-metrics.sh --keep-days 14 --apply  # maintenance window
-```
-
-The dry run prints the legacy table's rows, size, oldest and newest row, the narrow points' size, the expected size of the kept window, and whether the rollups cover the rows that would be left behind. `--apply` refuses to run until that check passes. **Run it in a maintenance window with the hub stopped, and with free disk for the kept window**: the swap takes an exclusive lock and rows that arrive while it copies can be missed. The old table is renamed `otel_metric_samples_old` and is never dropped by the script. Recommended order: upgrade, wait for the rollups to catch up and the legacy table to drain, dry run, run the printed `otel-metrics-drop-legacy.sql` yourself (no downtime), then lower the retention window. `--apply` (copy and swap, hub stopped) is now only a fallback for installs running with `HEIMDALL_OTEL_NARROW_WRITE=0`; it refuses to run when narrow points exist unless `--force-legacy` is given.
+Rollups let you shorten raw retention later, but deleting rows does not return space. With the narrow tables, the legacy `otel_metric_samples` table stops growing and drains through the normal purge. Once it is empty and the rollups have caught up, you can lower the retention window.
 
 ## Rolling back
 

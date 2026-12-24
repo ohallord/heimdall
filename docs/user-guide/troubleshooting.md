@@ -54,7 +54,7 @@ Enable host mounts: `agent.hostMounts.enabled=true` (off by default; `values-hos
 ### Kubernetes section is empty
 - The agent needs `HEIMDALL_ENABLE_K8S=true` (the Helm agent has it on).
 - The agent's ServiceAccount needs the chart's ClusterRole. If you see `k8s enabled but config unavailable`, the agent has no in-cluster config or `KUBECONFIG`.
-- The cluster must be **active** under **Admin → Clusters**, and its ID must match `agent.clusterId`.
+- The cluster must be **active** under **Fleet → Kubernetes → Clusters**, and its ID must match `agent.clusterId`.
 
 ### Host posture says `trivy not found on PATH`
 Install Trivy or set `HEIMDALL_TRIVY_BIN`. The default agent container image does not include Trivy. See [host-posture.md](../host-posture.md#troubleshooting).
@@ -114,7 +114,7 @@ Work through this list:
 3. Did every user turn the channel off in **Notification preferences**?
 4. Is the alarm **muted**, or is it only in the **warn** (yellow) band? Warn-band alerts never notify.
 5. **Cooldown:** the same rule, host and metric notifies at most once every 15 minutes.
-6. Call `POST /api/v1/alerts/test` and read each channel's result. A `blocked_host` result means the webhook resolves to a private address; allow it with `HEIMDALL_ALLOW_PRIVATE_HOSTS`.
+6. Press **Test alert** in Settings → Alert channels, or call `POST /api/v1/alerts/test` with `{"dryRun": false}` (the default is a dry run that sends nothing), and read each channel's result. A `blocked_host` result means the webhook resolves to a private address; allow it with `HEIMDALL_ALLOW_PRIVATE_HOSTS`.
 
 ### Saving a webhook, IdP or GitLab URL fails with `blocked_host`
 The URL resolves to a private, loopback or link-local address. Allow the narrowest entry in `HEIMDALL_ALLOW_PRIVATE_HOSTS`.

@@ -10,11 +10,19 @@ import { readJsonLimited } from "@/lib/http-guard/body";
 import { rejectBlockedUrls } from "@/lib/http-guard/validate-url";
 import { smtpProbeUrl } from "@/lib/alerts/channels";
 import { apiError } from "@/lib/http-guard/api-error";
+import {
+  CUSTOM_OPERATORS,
+  CUSTOM_SEVERITIES,
+  MAX_LOG_PATTERN_LENGTH,
+} from "@/lib/alerts/custom-rules";
 
 export const dynamic = "force-dynamic";
 
 const MAX_RESTORE_BYTES = 5 * 1024 * 1024;
 const config = z.record(z.string(), z.unknown());
+const channelKind = z.enum([
+  "smtp", "slack", "discord", "sms", "ntfy", "pushover", "telegram", "pagerduty", "webhook",
+]);
 const restoreSchema = z.object({
   backup: z.object({
     version: z.literal(1),
@@ -30,7 +38,7 @@ const restoreSchema = z.object({
     alertChannels: z
       .array(
         z.object({
-          kind: z.enum(["smtp", "slack", "discord", "sms", "ntfy", "pushover", "telegram", "pagerduty", "webhook"]),
+          kind: channelKind,
           enabled: z.boolean().optional(),
           config,
         }),
@@ -42,11 +50,16 @@ const restoreSchema = z.object({
         z.object({
           name: z.string().max(200),
           metric: z.string().max(200),
-          operator: z.enum([">", ">=", "<", "<="]),
+          operator: z.enum(CUSTOM_OPERATORS),
           threshold: z.number().nullish(),
           warnThreshold: z.number().nullish(),
           alarmThreshold: z.number().nullish(),
           enabled: z.boolean(),
+          kind: z.enum(["builtin", "custom_metric", "custom_log"]).optional(),
+          severity: z.enum(CUSTOM_SEVERITIES).nullish(),
+          sustainSeconds: z.number().int().min(0).max(3600).nullish(),
+          logPattern: z.string().max(MAX_LOG_PATTERN_LENGTH).nullish(),
+          channelKinds: z.array(channelKind).max(50).nullish(),
         }).passthrough(),
       )
       .max(1000)

@@ -1,6 +1,6 @@
 # HTTP API reference
 
-All endpoints take and return JSON, except `/install.sh` and `/downloads/*`. Base path: `https://<hub>`.
+All endpoints take and return JSON, except `/install.sh`, `/downloads/*`, the `/status` page and the OAuth endpoints under `/oauth/`. Base path: `https://<hub>`.
 
 ## Authentication
 
@@ -23,20 +23,27 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/v1/health` | `{"status":"ok","service":"heimdall-hub","time":…}` — shallow; used by liveness/readiness probes |
-| GET | `/api/v1/health/ready` | Deep health: DB round trip + scheduler tick freshness. `{"status":"ok"\|"degraded","db","outbox","uptime","version","time"}`. 200 when ok, 503 when degraded. See [Phase 47](../phases/phase-47-outbound-heartbeat/README.md) |
+| GET | `/api/v1/health/ready` | Deep health: DB round trip + scheduler tick freshness. `{"status":"ok"\|"degraded","db","outbox","uptime","version","time"}`. 200 when ok, 503 when degraded. |
 | GET | `/api/v1/setup/status` | Wizard progress |
 | GET | `/install.sh` | Host installer with the hub URL baked in |
 | GET | `/downloads/<name>` | Agent binaries, installers, `SHA256SUMS` (only names listed in the manifest are served) |
+| GET | `/status` | Public status page (HTML; `?format=json`). Lists only uptime checks opted in with `statusPublic`, as name and up/down/unknown |
+| GET / POST | `/api/v1/uptime/heartbeat/{token}` | Push endpoint for `heartbeat` uptime checks. The token in the URL is the credential |
 
 ## Auth
 
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
-| POST | `/api/v1/auth/login` | — | `{email, password}`. May answer that MFA is required |
-| POST | `/api/v1/auth/mfa/verify` | partial session | TOTP or recovery code |
+| POST | `/api/v1/auth/login` | — | `{email, password}`; `email` may also be a username. May answer that MFA is required |
+| POST | `/api/v1/auth/mfa/verify` | partial session | `{method: "totp"\|"recovery", code}` |
 | POST | `/api/v1/auth/mfa/totp/enroll` | session (verified MFA if a factor already exists) | `{"action":"start"}` then confirm with a code |
 | POST | `/api/v1/auth/mfa/webauthn/register/options` | session | Passkey registration options |
 | POST | `/api/v1/auth/mfa/webauthn/register/verify` | session | Finish passkey registration |
+| GET | `/api/v1/auth/mfa/status` | session | Which factors the signed-in user has |
+| POST | `/api/v1/auth/mfa/recovery` | admin session, MFA verified | Replace all recovery codes; returned once |
+| POST | `/api/v1/auth/mfa/webauthn/authenticate/options` | partial session | Passkey assertion options |
+| POST | `/api/v1/auth/mfa/webauthn/authenticate/verify` | partial session | Verify the passkey assertion |
+| DELETE | `/api/v1/auth/mfa/webauthn/{id}` | session | Remove a passkey |
 | POST | `/api/v1/auth/logout` | session | |
 | GET | `/api/v1/auth/me` | session | Current user, role, org |
 | GET | `/api/v1/auth/oidc/start` | — | Redirect to the IdP (PKCE) |
@@ -48,7 +55,7 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 | Method | Path | Permission |
 | --- | --- | --- |
 | POST | `/api/v1/setup/org-admin` | bootstrap token in `setupToken` (first run only, one admin) |
-| POST | `/api/v1/setup/channels` | `setup:run`. Upserts SMTP, Slack, Discord and SMS channels; works after setup too |
+| POST | `/api/v1/setup/channels` | `setup:run`. Upserts SMTP, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty and webhook channels; works after setup too |
 | POST | `/api/v1/setup/agent-token` | `setup:run` |
 | POST | `/api/v1/setup/remotes` | `setup:run` |
 | POST | `/api/v1/setup/complete` | `setup:run` |
@@ -71,7 +78,8 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 | DELETE | `/api/v1/agents/{agentId}` | `agents:write` |
 | POST | `/api/v1/agents/{agentId}/revoke` | `agents:write` |
 | POST | `/api/v1/agents/{agentId}/reenroll` | `agents:write` |
-| GET | `/api/v1/agents/{agentId}/metrics/history` | `agents:read` |
+| GET | `/api/v1/agents/{agentId}/metrics/history` | `agents:read` (`metric`: `cpu`, `memory`, `disk`, or `series` such as `net_rx:eth0`; `list=series`, `from`, `to`, `mount`, `maxPoints`) |
+| GET | `/api/v1/agents/{agentId}/metrics/overview` | `agents:read` |
 | GET / POST | `/api/v1/agents/tokens` | `agents:read` / `agents:write`. POST `{name, ttlHours?, maxUses?}` returns the plaintext once |
 | POST | `/api/v1/agents/tokens/{tokenId}/replace` | `agents:write` |
 | DELETE | `/api/v1/agents/tokens/{tokenId}` | `agents:write` (revoke) |
@@ -81,32 +89,52 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/v1/alerts/rules` | `agents:read` | |
-| PATCH | `/api/v1/alerts/rules/{ruleId}` | `alerts:write` | `{warnThreshold?, alarmThreshold?, enabled?}` |
+| GET / POST | `/api/v1/alerts/rules` | `agents:read` / `alerts:write` | POST creates a custom rule: `{kind:"metric", name, metric, operator, threshold, severity, sustainSeconds?, channelIds?}` or `{kind:"log", name, logPattern, severity, channelIds?}` |
+| PATCH / DELETE | `/api/v1/alerts/rules/{ruleId}` | `alerts:write` | PATCH `{warnThreshold?, alarmThreshold?, enabled?, sustainSeconds?}`; custom rules also `name`, `metric`, `operator`, `threshold`, `severity`, `channelIds`, `logPattern`. DELETE custom rules only |
+| POST | `/api/v1/alerts/{id}/ack` | `alerts:write` | Acknowledge; cancels a pending escalation |
+| GET / POST | `/api/v1/alerts/maintenance` | `agents:read` / `alerts:write` | POST `{name, startsAt, endsAt, scopeHost?}` |
+| DELETE | `/api/v1/alerts/maintenance/{windowId}` | `alerts:write` | |
 | GET | `/api/v1/alerts/history` | `alerts:read` | |
 | POST | `/api/v1/alerts/{id}/mute` | `alerts:write` | `{minutes: 15|30|60|240}` |
 | POST | `/api/v1/alerts/{id}/unmute` | `alerts:write` | |
 | POST | `/api/v1/alerts/{id}/dismiss` | `alerts:write` | |
 | POST | `/api/v1/alerts/dismiss-bulk` | `alerts:write` | |
 | GET / POST | `/api/v1/alerts/pause` | `alerts:read` / `alerts:write` | Global notification pause |
-| POST | `/api/v1/alerts/test` | `alerts:write` | Sends a test through every channel |
+| POST | `/api/v1/alerts/test` | `alerts:write` | `{metric?, value?, dryRun?, channel?}`. `dryRun` defaults to `true`; send `false` to deliver |
+| GET | `/api/v1/org/channels` | `alerts:read` | Configured channels, no secrets |
+| PUT / DELETE | `/api/v1/org/channels/{kind}` | `settings:write` | PUT `{config?, enabled?}` |
 | GET / PUT | `/api/v1/notifications/prefs` | `alerts:read` | Your own channel flags, SMS number, quiet hours, timezone |
 
 ## Org, clusters, logs
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
-| GET / PATCH | `/api/v1/org/settings` | `agents:read` / `alerts:write` | `metricsRetentionDays`, `logsRetentionDays`, `tracesRetentionDays`, `criticalFindingsToAlarms` |
+| GET / PATCH | `/api/v1/org/settings` | `agents:read` / `alerts:write` | `metricsRetentionDays`, `logsRetentionDays`, `tracesRetentionDays`, `findingsAlarmMinSeverity` (`off`, `low`, `medium`, `high`, `critical`; `criticalFindingsToAlarms` is deprecated), `alertSustainSeconds`, `alertEscalation` (`{channelId, delayMinutes}`), `otelMetricFilter`, `otelSpanSampling` |
 | GET / POST / PATCH | `/api/v1/clusters` | `agents:read` / `settings:write` | |
 | POST | `/api/v1/clusters/active` | `settings:write` | |
-| GET | `/api/v1/logs/search` | `agents:read` | `q`, `rule`, `agentId`, `matchesOnly=1`, `limit` (default 50) |
+| GET | `/api/v1/logs/search` | `agents:read` | `q`, `rule`, `agentId`, `matchesOnly=1`, `limit` (default 50), `range` (`7d` default, `all`, or an ISO time) |
 | GET | `/api/v1/forecast/disk` | `agents:read` | `days` (7 to 90, default 90). Per host mount: `currentPct`, `slopePerDay`, `r2`, `daysTo90`, `daysTo95`, `daysTo100` (null when the mount is not filling), `confidence` (`low` under 7 days of data or r² under 0.5), `basis` (`hourly` or `raw`). Soonest 95% first |
+
+## Users, uptime, SLOs, incidents, audit
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET / POST | `/api/v1/org/users` | `users:invite` | POST `{email, name, role}` returns a temporary password once |
+| PATCH | `/api/v1/org/users/{userId}` | `users:invite` | `{role?, disabled?}` |
+| GET / POST / PATCH / DELETE | `/api/v1/uptime` | `agents:read` / `alerts:write` | Checks of kind `http`, `tcp`, `tls`, `keyword`, `dns`, `ping`, `heartbeat`. PATCH `{id, enabled?, statusPublic?}`, DELETE `?id=` |
+| GET / POST | `/api/v1/slos` | `agents:read` / `alerts:write` | `{targetKind: "uptime"\|"service", targetId, objective, windowDays?}` |
+| PATCH / DELETE | `/api/v1/slos/{id}` | `alerts:write` | |
+| GET | `/api/v1/incidents` | `agents:read` | `status`, `hours` (default 168), `limit`, `includeTimeline` |
+| GET | `/api/v1/incidents/{id}` | `agents:read` | |
+| GET | `/api/v1/anomalies` | `agents:read` | Open disk-forecast, anomaly and certificate-expiry alarms |
+| GET | `/api/v1/admin/audit` | `settings:write` | `action`, `limit`, `cursor` |
+| GET / PUT | `/api/v1/admin/security-sync-schedule` | `settings:write` | PUT `{cron, enabled}` for the GitHub/GitLab sync |
 
 ## Security
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/v1/security/findings` | `agents:read` | Filter by `source` |
+| GET | `/api/v1/security/findings` | `agents:read` | Filter by `source`, `agentId`, `limit` |
 | GET / PATCH | `/api/v1/security/findings/{id}` | `agents:read` / `alerts:write` | Change status |
 | POST | `/api/v1/security/scan` | `alerts:write` | `{trivyReport?, osvReport?, syncRemotes?}` |
 | GET / POST | `/api/v1/security/connections` | `agents:read` / `settings:write` | GitHub orgs and GitLab projects |
@@ -134,6 +162,12 @@ The OTLP endpoints reject protobuf with `415`. Configure collectors with `encodi
 | GET | `/api/v1/mcp/tokens` | `settings:write` | List named MCP tokens (hints only, never plaintext) |
 | POST | `/api/v1/mcp/tokens` | `settings:write` | Mint a named `hmcp_` token; body `{"name":"…","scopes":["fleet","alerts"]}`. Scopes must be non-empty and from the known groups. Token returned once |
 | DELETE | `/api/v1/mcp/tokens/{tokenId}` | `settings:write` | Revoke a named MCP token |
+| POST | `/oauth/register` | public | OAuth dynamic client registration |
+| GET / POST | `/oauth/authorize` | user sign-in | Authorization code with PKCE (S256) |
+| POST | `/oauth/token` | — | `authorization_code` and `refresh_token` grants |
+| GET | `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` | public | OAuth discovery |
+
+Scope groups: `fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `traces`.
 
 **MCP auth order:** (1) `HEIMDALL_MCP_ALLOWED_HOSTS` allowlist enforced when set. (2) `hmcp_` bearer → DB lookup by hash; not found or revoked → `401`. Scopes from the token row; `last_used_at` updated at most once per minute. Works from non-local hosts even when `HEIMDALL_MCP_TOKEN` is unset. (3) OAuth access token (1 h). (4) Static `HEIMDALL_MCP_TOKEN` bearer; scopes from `HEIMDALL_MCP_TOKEN_SCOPES`. (5) No bearer + no static token → localhost only.
 

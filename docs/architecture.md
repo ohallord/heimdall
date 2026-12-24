@@ -1,4 +1,4 @@
-# Architecture (Phase 8)
+# Architecture
 
 Heimdall uses a **hub + outbound agents** model.
 
@@ -6,7 +6,9 @@ Heimdall uses a **hub + outbound agents** model.
 Agent  --HTTP register-------------->  Hub API
 Agent  --HTTP metrics+containers+k8s+logs+vulns-->  Hub API  -->  Postgres / PGlite
 Browser -- session cookie / OIDC --->  Hub UI / dashboard
-Alert engine -- SMTP / Slack / Discord / SMS (Twilio-compatible)
+Alert engine -- SMTP / Slack / Discord / SMS / ntfy / Pushover / Telegram / PagerDuty / webhook
+Uptime scheduler ------------------>  Checked targets
+MCP clients ----------------------->  Hub /mcp (read-only)
 GitHub / GitLab remotes (N) ------->  Hub security sync
 BYO IdP (OIDC) -------------------->  Hub auth callback
 ```

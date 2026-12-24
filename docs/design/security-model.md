@@ -5,7 +5,7 @@ This document describes how Heimdall is designed to be secure. For the formal re
 ## Assets
 
 1. **Control of the console**: admin sessions can change alerting, SSO and agent trust.
-2. **Credentials Heimdall holds**: SMTP passwords, Slack, Discord and Twilio secrets, GitHub and GitLab tokens, OIDC client secrets, TOTP seeds.
+2. **Credentials Heimdall holds**: SMTP passwords, Slack, Discord, Twilio, ntfy, Pushover, Telegram, PagerDuty and webhook secrets, GitHub and GitLab tokens, OIDC client secrets, TOTP seeds.
 3. **Agent identities**: a forged agent can inject false metrics or hide real ones.
 4. **Collected data**: logs (which may contain sensitive lines), findings, and the topology of your estate.
 
@@ -19,6 +19,8 @@ This document describes how Heimdall is designed to be secure. For the formal re
  Webhooks / SCM APIs ◄──(safeFetch SSRF guard)──┘
 ```
 
+Read-only MCP (`/mcp`) accepts `hmcp_`, OAuth or static bearer tokens. Unauthenticated endpoints: health, setup status, installer and downloads, `/status`, and uptime heartbeat URLs.
+
 ## Credentials
 
 | Credential | Format | Stored as | Rotation |
@@ -31,6 +33,8 @@ This document describes how Heimdall is designed to be secure. For the formal re
 | Bootstrap token | env or `hdb_…` | env, or SHA-256 in `hub_bootstrap` | Rotate or disable in UI |
 | Agent secret | `hda_…` | SHA-256 (hub), file 0600 (agent) | Revoke / Re-enroll |
 | Integration tokens | `hdo_` `hdu_` `hdr_` | SHA-256, one per kind per org | Rotate in UI (old one dies immediately) |
+| MCP token | `hmcp_…` | SHA-256 + hint | Revoke in UI |
+| Uptime heartbeat token | in URL | SHA-256 | Delete and recreate the check |
 | Channel, SCM, OIDC secrets | — | `enc:v1:` AES-256-GCM | Re-enter in UI |
 
 Every token comparison hashes both sides with SHA-256 and compares in constant time (`safeEqual`). Plaintext tokens are shown exactly once.

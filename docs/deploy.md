@@ -4,7 +4,7 @@ Heimdall ships three first-class install paths: **Helm** (Kubernetes), **Docker 
 
 ## Public container images
 
-Starting from v0.1.0, signed multi-arch images are published to GHCR:
+Starting from v0.1.1 (the agent image also has 0.1.0), signed multi-arch images are published to GHCR:
 
 ```
 ghcr.io/ohallord/heimdall-hub:<version>
@@ -27,7 +27,7 @@ cosign verify \
 **Tags:** `X.Y.Z` (immutable), `X.Y`, `X` (skipped while major is 0), `latest`, `sha-<short>`.  
 **Retention:** semver releases and `latest` are kept forever; `sha-*` builds are pruned to the newest 20 and deleted after 30 days; untagged manifests are deleted after 7 days.  
 **Support window:** latest patch of the current minor and previous minor; both are scanned daily for fixable CVEs. CVE fixes ship as a new patch release — existing exact tags are never re-pushed.  
-**Compose override:** add `HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.1` and `HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.1` to `deploy/docker/.env` to pull instead of build.
+**Compose:** add `HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.1` and `HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.1` to `deploy/docker/.env`, then run `docker compose pull hub agent && docker compose up -d --no-build`.
 
 ## Install matrix
 
@@ -80,7 +80,7 @@ curl -fsSL https://<hub>/install.sh | sudo bash -s -- --uninstall   # PURGE=1 al
 
 - `/install.sh` has `HUB_URL` baked in from `HEIMDALL_PUBLIC_URL` (else the request origin). Set `HEIMDALL_PUBLIC_URL` when the hub sits behind a proxy.
 - Every file comes from `/downloads/<name>` and is checked against the hub's `/downloads/SHA256SUMS` before anything is installed; a mismatch installs nothing. `SHA256SUMS` comes from the same hub, so on its own it only catches corruption or a truncated download, not a tampered hub or a man in the middle. Trust rests on TLS to the hub.
-- **https is required.** The installer refuses a plain `http://` hub unless it is loopback (`127.0.0.1`, `localhost`, `[::1]`). On a trusted LAN opt in with `curl -fsSL http://<hub>/install.sh | sudo HEIMDALL_ALLOW_INSECURE=1 bash`; the opt-in is written to `/etc/heimdall/agent.env` because the agent applies the same rule (it also accepts single-label / `*.svc` in-cluster names such as `http://hub:43123`).
+- **https is required.** The installer refuses a plain `http://` hub unless it is loopback (`127.0.0.1`, `localhost`, `[::1]`). On a trusted LAN opt in with `curl -fsSL http://<hub>/install.sh | sudo HEIMDALL_ALLOW_INSECURE=1 bash`; the opt-in is written to `/etc/heimdall/agent.env` so the agent keeps accepting it.
 - **Pin the manifest** when you have the hash from another channel (release notes, another admin, a host you already trust): `curl -fsSL https://<hub>/install.sh | sudo EXPECTED_SHA256=<sha256 of SHA256SUMS> bash`. A different `SHA256SUMS` installs nothing. Get the value with `curl -fsSL https://<hub>/downloads/SHA256SUMS | sha256sum`.
 - Prefer the prompt or `TOKEN_FILE`. With `sudo TOKEN=… bash` the token is part of sudo's command line, which systemd-journald records (`_CMDLINE`) and log shippers forward. The hub redacts Heimdall tokens (`hdt_`, `hda_`, `hdb_`, `hdo_`, `hdu_`, `hdr_`) from ingested logs, but the host journal and any other log tool keep the plain value.
 - Tokens come from `TOKEN_FILE`, `TOKEN`, or a prompt on the terminal (works under `curl | bash`); `OTEL_TOKEN_FILE` / `OTEL_TOKEN` likewise. Pass-through: `HOSTNAME_VALUE`, `CLUSTER_ID`, `ENABLE_K8S`, `LOG_UNITS`, `LOG_PATHS`, `DRY_RUN=1`.
@@ -136,10 +136,10 @@ Agent log tailing (`HEIMDALL_LOG_PATHS`) refuses a path whose last component is 
 | --- | --- | --- |
 | `HEIMDALL_SESSION_SECRET` | Hub | ≥32 chars; iron-session cookie key. **Required, no shipped default**: Compose refuses to start without it (`openssl rand -hex 32` into `.env`); Helm generates one into `<release>-secrets` (or `hub.sessionSecret.existingSecret`). The hub refuses the old documented placeholder in production. Rotating it signs everyone out. |
 | `POSTGRES_PASSWORD` | Compose | **Required, no default.** Builds `DATABASE_URL`. Existing Compose volumes were initialised with `heimdall`: keep that or rotate first ([runbooks/postgres-password.md](runbooks/postgres-password.md)). Helm: `postgres.auth.password` / `postgres.auth.existingSecret`, else generated (existing installs keep `heimdall`). |
-| `HEIMDALL_ALLOW_INSECURE` | Agent, host installers | `1` accepts a plain-http hub URL on a routable host. Without it the agent and installers require https, except loopback and single-label / `*.svc` in-cluster names. |
+| `HEIMDALL_ALLOW_INSECURE` | Agent, host installers | `1` accepts a plain-http hub URL on a public host. The agent and `install-agent.sh` already accept loopback, in-cluster names and private networks (with a warning); the `curl \| sudo bash` installer needs this opt-in for any non-loopback http. |
 | `HEIMDALL_SECRET_KEY` | Hub | 32-byte AES-256-GCM key (hex or base64) that encrypts TOTP secrets, OIDC client secrets and alert/SCM credentials at rest. **Required with Postgres or `NODE_ENV=production`** (hub refuses to start without it); PGlite dev mode auto-creates `$HEIMDALL_DATA_DIR/secret.key` (0600). Generate: `openssl rand -hex 32`. **Back it up**: losing it means every stored secret must be re-entered (admins can still sign in; MFA falls back to recovery codes). Helm generates and keeps one for you (see below). |
 | `HEIMDALL_COOKIE_SECURE` | Hub | Optional `true`/`false` override; otherwise derived from `HEIMDALL_PUBLIC_URL` (`http://` → non-Secure so Compose wizard sessions work) |
-| `HEIMDALL_ALERTS_PAUSED` | Hub | `true`/`1` kills all outbound SMTP/Slack/Discord/SMS (lab emergency stop); also `POST /api/v1/alerts/pause` |
+| `HEIMDALL_ALERTS_PAUSED` | Hub | `true`/`1` kills all outbound notifications (email, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty, webhook) (lab emergency stop); also `POST /api/v1/alerts/pause` |
 | `HEIMDALL_BOOTSTRAP_TOKEN` | Hub + agents | First-agent / bootstrap register **and** legacy ingest (Bearer). **Required everywhere: no shipped default** (Compose and Helm refuse to start/render without it; the dev token needs `HEIMDALL_DEV=1`, never in production). Generate with `openssl rand -hex 32`. In Helm prefer `hub.existingSecret.name` (key `bootstrap-token`) over a plaintext value. |
 | `HEIMDALL_ORG_ID` | Hub | Optional pin: bootstrap-token register and the read-only MCP use this org id (otherwise the org that already has admin users) |
 | `HEIMDALL_MCP_TOKEN` | Hub | Bearer for read-only `POST /mcp`. **Empty default, never generated.** Unset or empty: only localhost / 127.0.0.1 / ::1. Generate with `openssl rand -hex 32`. Helm stores it in `<release>-secrets` key `mcp-token` (or `hub.mcp.existingSecret`). Session cookies do not authorize `/mcp`. | 
@@ -159,6 +159,7 @@ Rate limits are in-memory, per hub process (a restart or extra replica resets/sp
 | `HEIMDALL_ALERT_SUSTAIN_DEFAULT_SECONDS` | `120` | Hub-wide default for how long a threshold breach must last before it alerts (`0` = immediately). An org's value saved on Dashboard → Settings overrides it, and a rule's own `sustain_seconds` overrides both. |
 | `HEIMDALL_DISABLE_SECURITY_SYNC_JOB` | unset | `1` stops the in-hub scheduled GitHub/GitLab sync. |
 | `HEIMDALL_DISABLE_UPTIME_JOB` | unset | `1` stops the in-hub uptime check scheduler (checks stop running; existing results stay). |
+| `HEIMDALL_DISABLE_AGENT_OFFLINE_JOB` | unset | `1` stops the "Agent offline" check (no new offline alarms; open ones resolve only on the next metrics sample). |
 | `HEIMDALL_RATE_LOGIN` | `10/900` | `max/windowSeconds`, key `ip + email`, failed attempts only (success clears) |
 | `HEIMDALL_RATE_MFA` | `5/300` | MFA verify (TOTP and recovery), key = user, failures only |
 | `HEIMDALL_RATE_INGEST` | `600/60` | Agent ingest + OTLP, key = hash of presented token (else IP) |
@@ -189,7 +190,7 @@ docker compose up --build
 - Agents run with `no-new-privileges` and no Linux capabilities (`agent-posture` keeps only `DAC_READ_SEARCH` so Trivy can read the host root). They stay uid 0 by default because existing `agent_state` volumes are root-owned; `HEIMDALL_AGENT_USER=65532:65532` + `DOCKER_GID` runs them non-root (see the comment in `compose.yaml`).  
 - One sample agent registers as `compose-agent-01`
 
-Complete the first-run wizard (admin → channels → remotes → MFA → agent token). Optional: mount Docker socket on the agent for container metrics.
+Complete the first-run wizard (admin → channels → remotes → MFA → agent token). The sample agent already mounts the Docker socket for container metrics.
 
 ## Helm
 
@@ -216,7 +217,7 @@ Set a distinct `agent.clusterId` per cluster Deployment. Activate the cluster in
 
 **OTLP receivers.** With `otel.collector.traces` (daemonset) the chart adds a NetworkPolicy (`otel.collector.networkPolicy.enabled`, default on) so only pods inside the cluster reach 4317/4318; the receivers have no auth. Narrow it with `networkPolicy.namespaces`, or admit hostNetwork senders with `networkPolicy.extraFrom` (e.g. `[{ipBlock: {cidr: <node CIDR>}}]`). It needs a CNI that enforces NetworkPolicy (k3s does).
 
-### Day-2 deploy on the cluster node (homelab / k3s)
+### Day-2 deploy on the cluster node (single-node k3s)
 
 After the first migrate (`scripts/migrate-compose-to-k8s.sh`), use **`scripts/deploy-cluster.sh`** on the server to pull `main`, rebuild hub/agent into the local image store, helm upgrade (with host mounts), and rollout:
 
@@ -262,11 +263,11 @@ Off by default (it is a hostPath of `/`). With `agent.hostMounts.enabled: true` 
 Turn it off again (clusters that disallow hostPath):
 
 ```bash
-helm upgrade --reuse-values heimdall deploy/helm/heimdall -n heimdall \
+helm upgrade --reset-then-reuse-values heimdall deploy/helm/heimdall -n heimdall \
   --set agent.hostMounts.enabled=false
 ```
 
-Pick up the default host mounts on an existing homelab release (no full re-migrate).
+Pick up the default host mounts on an existing release (no full re-migrate).
 `watchMounts` is a **YAML list** (joined to `HEIMDALL_WATCH_MOUNTS`). Do **not** pass
 `/host,/host/data` to `--set` / `--set-string` — Helm still splits on commas
 (`key "/host/data" has no value`).
@@ -274,14 +275,14 @@ Pick up the default host mounts on an existing homelab release (no full re-migra
 Prefer the checked-in overlay (or copy it):
 
 ```bash
-helm upgrade --reuse-values heimdall deploy/helm/heimdall -n heimdall \
+helm upgrade --reset-then-reuse-values heimdall deploy/helm/heimdall -n heimdall \
   -f deploy/helm/heimdall/values-host-mounts.yaml
 ```
 
 Or indexed `--set` (only needed to add must-present paths beyond the default `/host`):
 
 ```bash
-helm upgrade --reuse-values heimdall deploy/helm/heimdall -n heimdall \
+helm upgrade --reset-then-reuse-values heimdall deploy/helm/heimdall -n heimdall \
   --set agent.hostMounts.enabled=true \
   --set 'agent.hostMounts.watchMounts[0]=/host' \
   --set 'agent.hostMounts.watchMounts[1]=/host/data'
@@ -290,7 +291,7 @@ helm upgrade --reuse-values heimdall deploy/helm/heimdall -n heimdall \
 Chart defaults alone are enough if you only need the stock `/host` expect list:
 
 ```bash
-helm upgrade --reuse-values heimdall deploy/helm/heimdall -n heimdall \
+helm upgrade --reset-then-reuse-values heimdall deploy/helm/heimdall -n heimdall \
   --set agent.hostMounts.enabled=true
 ```
 
@@ -330,7 +331,8 @@ Wizard collects the first GitHub org + GitLab project. Add more anytime under **
 
 ```bash
 ./scripts/handshake-smoke.sh
-curl -s http://127.0.0.1:43123/api/v1/health   # {"ok":true,"phase":8,…}
+curl -s http://127.0.0.1:43123/api/v1/health   # {"status":"ok","service":"heimdall-hub","phase":8,…}
+curl -s http://127.0.0.1:43123/api/v1/health/ready   # deep check; 503 when degraded
 ```
 
 ## Agent authentication
@@ -360,7 +362,7 @@ After registering, each agent stores its secret in `HEIMDALL_STATE_DIR` (default
 
 Existing agents upgrade themselves: on their next restart they register, the hub adopts the existing host row and mints a secret. Until then shared tokens keep working (with a `legacy token` badge); set `HEIMDALL_LEGACY_TOKENS=off` on the hub once every agent has a secret.
 
-`helm upgrade --reuse-values` keeps the token already in your release; the chart only requires a token on fresh installs.
+`helm upgrade --reset-then-reuse-values` keeps the token already in your release; the chart only requires a token on fresh installs.
 
 ### Secrets at rest and `HEIMDALL_SECRET_KEY`
 

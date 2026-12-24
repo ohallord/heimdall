@@ -26,7 +26,7 @@ If you change the hostname, users must enroll their passkeys again.
 
 ## Managing factors
 
-Factors are managed through the API:
+Manage factors in **Settings → Your sign-in security** (authenticator app, passkeys, recovery codes). The same actions are available through the API:
 
 - TOTP: `POST /api/v1/auth/mfa/totp/enroll` with `{"action":"start"}`, then confirm with a code.
 - Passkeys: `POST /api/v1/auth/mfa/webauthn/register/options`, then `…/register/verify`.

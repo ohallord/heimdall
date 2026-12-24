@@ -38,7 +38,7 @@ Recommended triggers: internet disconnected, high latency, packet loss, device o
 | Device | Network `parameters.UNIFIhost`, or first Protect `triggers[].device` |
 | Category | Network `UNIFIcategory` (+ optional `UNIFIsubCategory`) |
 | Payload | `source: "unifi"` plus name/device/category and raw JSON |
-| Notify | **critical** → Slack/Discord/SMTP/SMS (pause/quiet-hours apply) |
+| Notify | **critical** → every enabled notification channel (pause and quiet hours apply) |
 
 On **Dashboard → Network**, UniFi alerts are grouped by category (or alarm name), then device. See also [network-security.md](network-security.md) for K8s exposure on the same page.
 

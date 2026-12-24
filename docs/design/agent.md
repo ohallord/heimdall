@@ -1,6 +1,6 @@
 # Agent design
 
-`heimdall-agent` is one static Go binary (`CGO_ENABLED=0`, `-trimpath`) for linux/amd64 and linux/arm64. The container image is `gcr.io/distroless/static-debian12:nonroot`: it has no shell and no Trivy.
+`heimdall-agent` is one static Go binary (`CGO_ENABLED=0`, `-trimpath`) for linux/amd64 and linux/arm64. The container image is `gcr.io/distroless/base-debian13:nonroot` (glibc, so `nvidia-smi` can run): it has no shell and no Trivy.
 
 Source: `apps/agent`
 
@@ -10,7 +10,7 @@ Source: `apps/agent`
 | `internal/config` | Flag and environment resolution |
 | `internal/handshake` | Hub HTTP client: register, heartbeat, metrics, logs, vulns |
 | `internal/state` | Per-agent secret persistence |
-| `internal/collect` | CPU, memory, load, filesystems, mounts (reads `/proc` and `statfs`) |
+| `internal/collect` | CPU, memory, load, swap, filesystems, mounts, disk and network I/O, TCP, processes, uptime, temperatures, NVIDIA GPU (`nvidia-smi`), S.M.A.R.T. (`/usr/sbin/smartctl`) |
 | `internal/containers` | Docker Engine API over a unix socket (Docker and Podman) |
 | `internal/k8s` | client-go readers for nodes, pods, deployments, services, NetworkPolicies |
 | `internal/logs` | File tailing by byte offset |
@@ -66,8 +66,8 @@ Agents from releases before per-agent secrets, which ingest with the shared toke
 
 ### Host
 - CPU % from `/proc/stat` deltas, memory from `/proc/meminfo`, and load averages.
-- For each path in `HEIMDALL_WATCH_MOUNTS` (default `/,/boot,/var`): whether it is a mount point, and its usage from `statfs`. A configured path that is not mounted is reported as missing, and the hub turns that into a `mount_missing:<path>` alarm.
-- In Kubernetes, the host root is bind-mounted read-only at `/host`, and the agent watches `/host` and `/host/var`, so numbers reflect the node and not the container overlay.
+- `HEIMDALL_WATCH_MOUNTS` lists paths that must be mounted (default: the host root only). A listed path that is not mounted is reported as missing, and the hub turns that into a `mount_missing:<path>` alarm. All real filesystems are reported for display.
+- In Kubernetes, with host mounts enabled, the host root is bind-mounted read-only at `/host`, so numbers reflect the node and not the container overlay.
 
 ### Containers
 - Runtime detection tries `DOCKER_HOST_SOCKET`, `PODMAN_SOCKET`, then rootless Podman. The first existing socket wins. Podman is used through its Docker-compatible API.
@@ -100,7 +100,7 @@ Agents from releases before per-agent secrets, which ingest with the shared toke
 
 ## Versioning
 
-`main.version` is set at build time (`-X main.version=…`): the git short SHA from `build-dist.sh` and `deploy-cluster.sh`, `dev` otherwise. It is sent at registration and stored on the agent row. Agents do not update themselves. Re-running the installer upgrades them.
+`main.version` is set at build time (`-X main.version=…`): the git short SHA from `build-dist.sh` and `deploy-cluster.sh`, the release tag for agent binaries served by a published hub image, `dev` otherwise (including the published agent image). It is sent at registration and stored on the agent row. Agents do not update themselves. Re-running the installer upgrades them.
 
 ## Possible future work
 

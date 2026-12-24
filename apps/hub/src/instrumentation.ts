@@ -1,4 +1,4 @@
-/** Server start hooks: retention purge (Phase 25), the rollup job (Phase 26B), the insecure bootstrap token warning (Phase 32), the security sync schedule and the uptime check scheduler. */
+/** Server start hooks: retention purge (Phase 25), the rollup job (Phase 26B), the insecure bootstrap token warning (Phase 32), the security sync schedule, the agent offline check and the uptime check scheduler. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
@@ -29,6 +29,13 @@ export async function register() {
     import("@/lib/alerts/outbox")
       .then(({ startOutboxDispatcher }) => startOutboxDispatcher())
       .catch((err) => console.error("[outbox] dispatcher failed to start", err));
+  }
+
+  // "Agent offline" rule: a silent agent sends no samples, so it needs a timer.
+  if (process.env.HEIMDALL_DISABLE_AGENT_OFFLINE_JOB !== "1") {
+    import("@/lib/alerts/agent-offline")
+      .then(({ startAgentOfflineScheduler }) => startAgentOfflineScheduler())
+      .catch((err) => console.error("[agent-offline] scheduler failed to start", err));
   }
 
   // Synthetic uptime checks (http/tcp/tls), Dashboard → Uptime.

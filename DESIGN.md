@@ -31,14 +31,14 @@ Light-first **industrial operator console**. Optimized for dense ops work, not m
 | Warn | `#B28600` | Degraded |
 | Danger | `#DA1E28` | Critical |
 
-Do not default to dark mode. Prefer a subtle grid/gradient atmosphere over a flat white slab.
+Light is the primary design. A dark theme follows the OS preference and can be set explicitly. Prefer a subtle grid/gradient atmosphere over a flat slab.
 
 ## Layout
 
 - First viewport of product surfaces: brand mark + one clear operational headline + short support line + primary action.
-- No hero marketing cards, floating badges, or stat strips in Phase 0 stubs.
+- No hero marketing cards, floating badges, or stat strips.
 - Sections have one job, one headline, usually one supporting sentence.
 
-## Components (later phases)
+## Components
 
-Primitives will come from shadcn/ui, restyled to these tokens. Prefer sharp corners and hairline borders over rounded-full pills.
+Components live in `apps/hub/src/components` and use these tokens. Prefer sharp corners and hairline borders over rounded-full pills.

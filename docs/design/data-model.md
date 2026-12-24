@@ -1,6 +1,6 @@
 # Data model
 
-Schema source of truth: [`apps/hub/db/schema.sql`](../../apps/hub/db/schema.sql). The hub applies it on every start. Statements are idempotent, and changes are added as `ALTER TABLE … ADD COLUMN IF NOT EXISTS` so older databases upgrade in place.
+Schema source of truth: [`apps/hub/db/schema.sql`](https://github.com/ohallord/heimdall/blob/main/apps/hub/db/schema.sql). The hub applies it on every start. Statements are idempotent, and changes are added as `ALTER TABLE … ADD COLUMN IF NOT EXISTS` so older databases upgrade in place.
 
 IDs are prefixed random strings (`lib/ids.ts`). Most tables carry `org_id` and cascade on organization delete. JSON blobs are stored as `TEXT` (`*_json`) for PGlite and Postgres compatibility.
 
@@ -26,7 +26,11 @@ organizations ─┬─ users ─┬─ recovery_codes
                ├─ integration_tokens (1 per kind)
                ├─ otel_metric_samples    (legacy, drains)
                ├─ otel_metric_series ──< otel_metric_points   (daily partitions)
-               └─ otel_spans
+               ├─ otel_spans
+               ├─ mcp_tokens · audit_log · notification_outbox
+               ├─ maintenance_windows · uptime_checks ──< uptime_check_hourly
+               ├─ slos · security_sync_schedules
+               └─ agent_series_points / _counters / _hourly · agent_smart_latest
 hub-wide:  setup_state (singleton) · hub_bootstrap (singleton)
 ```
 
@@ -37,7 +41,7 @@ hub-wide:  setup_state (singleton) · hub_bootstrap (singleton)
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | `organizations` | `id`, `name`, `setup_completed_at` | |
-| `users` | `org_id`, `email` (unique per org), `password_hash`, `role` (`admin`, `operator`, `viewer`), `mfa_enrolled`, `totp_secret`*, `totp_pending`*, `oidc_sub`, `oidc_provider_id` | * sealed with `enc:v1:` |
+| `users` | `org_id`, `email` (unique per org), `password_hash`, `role` (`admin`, `operator`, `viewer`), `mfa_enrolled`, `totp_secret`*, `totp_pending`*, `oidc_sub`, `oidc_provider_id`, `session_version`, `totp_last_step`, `disabled_at` | * sealed with `enc:v1:` |
 | `recovery_codes` | `user_id`, `code_hash`, `used_at` | Single use |
 | `webauthn_credentials` | `user_id`, `credential_id` (unique), `public_key`, `counter` | |
 | `oidc_providers` | `org_id`, `name`, `issuer`, `client_id`, `client_secret`*, `scopes`, `enabled` | |
@@ -47,14 +51,21 @@ hub-wide:  setup_state (singleton) · hub_bootstrap (singleton)
 
 | Table | Notes |
 | --- | --- |
-| `org_settings` | `active_cluster_id`, `settings_json` (`metricsRetentionDays`, `logsRetentionDays`, `tracesRetentionDays`, `criticalFindingsToAlarms`) |
+| `org_settings` | `active_cluster_id`, `settings_json` (`metricsRetentionDays`, `logsRetentionDays`, `tracesRetentionDays`, `findingsAlarmMinSeverity`, sustain, escalation and OTel settings) |
 | `clusters` | `(org_id, cluster_id)` unique, `is_active` |
-| `alert_channels` | `kind` ∈ `smtp`, `slack`, `discord`, `sms`; `config_json` with sealed secrets |
-| `alert_rules` | `metric`, `operator`, `threshold`, `warn_threshold`, `alarm_threshold`, `enabled` |
+| `alert_channels` | `kind` ∈ `smtp`, `slack`, `discord`, `sms`, `ntfy`, `pushover`, `telegram`, `pagerduty`, `webhook`; `config_json` with sealed secrets |
+| `alert_rules` | `metric`, `operator`, `threshold`, `warn_threshold`, `alarm_threshold`, `enabled`, `kind` (`builtin`, `custom_metric`, `custom_log`), `severity`, `channel_ids`, `log_pattern`, `sustain_seconds` |
 | `security_connections` | GitHub orgs and GitLab projects, with sealed API tokens |
 | `integration_tokens` | `kind` ∈ `otel_ingest`, `unifi_webhook`, `runtime_webhook`; `token_hash` unique; one per kind per org |
 | `setup_state` | Wizard progress (singleton) |
 | `hub_bootstrap` | Bootstrap mode `env`, `rotated` or `disabled`, plus the rotated token hash (singleton, hub-wide) |
+| `mcp_tokens` | Named `hmcp_` tokens: hash, hint, scopes, `last_used_at`, `revoked_at` |
+| `security_sync_schedules` | One cron per org, next and last run |
+| `audit_log` | Administrative changes; secrets redacted; purged with logs retention |
+| `notification_outbox` | One row per notification and channel: `pending`, `sent`, `dead` |
+| `maintenance_windows` | Start, end, optional host |
+| `uptime_checks`, `uptime_check_hourly` | Synthetic checks and hourly probe and failure tallies |
+| `slos` | Objective per uptime check or service |
 
 ### Agents and telemetry
 
@@ -67,12 +78,14 @@ hub-wide:  setup_state (singleton) · hub_bootstrap (singleton)
 | `agent_metric_latest` | one row per agent | CPU, memory, load, `disks_json`, `mounts_json` |
 | `agent_containers_latest` | one row per agent | `runtime`, `containers_json` (with hub-computed `exitAlert`) |
 | `agent_k8s_latest` | one row per agent | `cluster_id`, `summary_json` |
-| `otel_metric_samples` | one row per point | **Legacy wide table.** No longer written unless `HEIMDALL_OTEL_NARROW_WRITE=0`; it drains by itself through the normal purge and can then be dropped (see Reclaiming disk) |
+| `otel_metric_samples` | one row per point | **Legacy wide table.** No longer written unless `HEIMDALL_OTEL_NARROW_WRITE=0`; it drains by itself through the normal purge (see Reclaiming disk) |
 | `otel_metric_series` | one row per series, unique `(org_id, series_key)` | Host, service, agent, metric, unit and `attributes_json`. `series_key` is an md5 over those fields plus `md5(attributes_json)`, the same text the rollup `attrs_key` hashes, so series and rollups line up. Series with no points left are removed by the 6-hourly job (never one younger than a day) |
 | `otel_metric_points` | `(series_id, collected_at, value)` | Partitioned by UTC day (`otel_metric_points_pYYYYMMDD`), one index `(series_id, collected_at)` per partition, plus `otel_metric_points_default` so an insert can never fail. Estimated at about 70 B per point including the index, against about 330 B in the wide table (not measured on a live install) |
-| `otel_metric_samples_all` (view) | legacy column shape | `UNION ALL` of the legacy table and points joined to series. Every reader (services, network page, rollups, verify, reclaim report) reads this view. The `id` of a narrow row is synthetic (`p<series>_<ms>`) |
+| `otel_metric_samples_all` (view) | legacy column shape | `UNION ALL` of the legacy table and points joined to series. Every reader (services, network page, rollups, verify) reads this view. The `id` of a narrow row is synthetic (`p<series>_<ms>`) |
 | `otel_ingest_drops` | one row per `(org_id, day, reason)` | Count of OTel points dropped at ingest (`metric_virtual_iface`, `metric_pseudo_fs`, `span_self_sql`, `span_sampled`). Rows older than 400 days are purged |
 | `otel_spans` | one row per span, unique `(org_id, trace_id, span_id)` | Collector retries are idempotent. `sample_weight` (REAL, default 1) is how many real spans the row stands for after ingest sampling; RED aggregates sum it, trace views ignore it |
+| `agent_series_points`, `agent_series_counters`, `agent_series_hourly` | per series | Network, disk I/O, swap, uptime, processes, TCP, temperature, GPU and per-container series |
+| `agent_smart_latest` | one row per agent disk | Latest S.M.A.R.T. data |
 | `log_events` | one row per line | `source`, redacted `line`, rule match, optional `agent_id` |
 
 ### Rollups (Phase 26B)
@@ -92,15 +105,15 @@ Derived from the raw tables by the rollup job, kept 13 months (purged at 400 day
 
 | Table | Notes |
 | --- | --- |
-| `alert_events` | `rule_id` (nullable for non-rule sources), `severity`, `message`, `payload_json`, `status` (`open`, `resolved`, `dismissed`), `fingerprint`, `muted_until`, `dismissed_at/by`, `resolved_at`. Indexed `(org, status, created_at)` and `(org, fingerprint, created_at)` |
-| `vuln_findings` | `source` ∈ `trivy`, `osv`, `github`, `gitlab`, `host_posture`, `runtime`; unique `(org_id, source, external_id, resource, agent_key)`, where `agent_key` is `COALESCE(agent_id, '')` so findings without an agent dedupe correctly; `status`, `resolved_at` |
+| `alert_events` | `rule_id` (nullable for non-rule sources), `severity`, `message`, `payload_json`, `status` (`open`, `resolved`, `dismissed`), `fingerprint`, `muted_until`, `dismissed_at/by`, `resolved_at`, `acked_at`, `acked_by` (status can also be `muted`). Indexed `(org, status, created_at)` and `(org, fingerprint, created_at)` |
+| `vuln_findings` | `source` ∈ `trivy`, `osv`, `github`, `gitlab`, `host_posture`, `runtime`, `smart`; unique `(org_id, source, external_id, resource, agent_key)`, where `agent_key` is `COALESCE(agent_id, '')` so findings without an agent dedupe correctly; `status`, `resolved_at` |
 
 ## Retention
 
 | Data | Window | Job |
 | --- | --- | --- |
-| `agent_metric_samples`, `agent_mount_points`, `otel_metric_samples`, `otel_metric_points` | `metricsRetentionDays` (default 60, 30–365) | Every 6 h, plus a throttled purge on ingest |
-| `log_events`, closed `alert_events` | `logsRetentionDays` (default 60, 30–365) | Every 6 h |
+| `agent_metric_samples`, `agent_series_points`, `agent_mount_points`, `otel_metric_samples`, `otel_metric_points` | `metricsRetentionDays` (default 60, 30–365) | Every 6 h, plus a throttled purge on ingest |
+| `log_events`, `audit_log`, closed `alert_events` | `logsRetentionDays` (default 60, 30–365) | Every 6 h |
 | `otel_spans` | `tracesRetentionDays` (default 7, 1–60) | Every 6 h |
 | Hourly and daily rollups | 400 days (about 13 months) | Rolled up hourly, purged every 6 h |
 | `*_latest`, findings, config | Kept | — |
@@ -114,15 +127,7 @@ Narrow OTel points are purged by dropping whole day partitions: a partition is d
 
 ### Reclaiming disk
 
-Deleting rows does not shrink a Postgres table. The order for an install that already holds a lot of raw data:
-
-1. Upgrade. The rollup job backfills 24 hours of raw data per org per run, hourly, so 48 days of history converges in about two days.
-2. Check the rollups: the dry run of `ops/reclaim/reclaim-otel-metrics.sh` compares a sample of rollup hours with raw and checks the high-water mark.
-3. New OTel points now go to the narrow tables, so the legacy `otel_metric_samples` table drains by itself and **no maintenance window or copy is needed**. The script's report shows the legacy table's rows, size, oldest and newest row.
-4. When the legacy table is empty, or all of it is older than the retention window and covered by rollups, the report prints the command that drops it (`ops/reclaim/otel-metrics-drop-legacy.sql`). The script never runs it. A drop returns the space at once. The hub's next start recreates an empty legacy table, which is harmless.
-5. Only then lower the raw retention window.
-
-The old copy and swap (`--apply`, ending in `DROP TABLE otel_metric_samples_old`) is now a fallback for installs that keep writing the legacy table with `HEIMDALL_OTEL_NARROW_WRITE=0`. It refuses to run when narrow points exist unless `--force-legacy` is given.
+Deleting rows does not shrink a Postgres table. New OTel points go to the narrow tables, so the legacy `otel_metric_samples` table drains by itself through the normal purge. Let the rollup job catch up before you lower the raw retention window.
 
 ## Sizing guide
 

@@ -8,17 +8,22 @@ The hub records administrative changes in the `audit_log` table so you can answe
 | --- | --- |
 | `security.sync_schedule.update` | Settings → security sync schedule |
 | `org.settings.update` | `PATCH /api/v1/org/settings` (retention, sustain window, critical findings → alarms) |
-| `alert.rule.update` | `PATCH /api/v1/alerts/rules/:id` |
+| `alert.rule.create` / `.update` / `.delete` | Alert rules (`/api/v1/alerts/rules`) |
 | `agent_token.create` / `.revoke` / `.replace` | Enrollment tokens |
 | `bootstrap_token.rotate` / `.disable` / `.revert` | Bootstrap token mode |
 | `oidc.provider.save` | Admin → OIDC |
 | `backup.export` / `backup.restore` | Admin → Backup (export records whether secrets were included) |
 | `security.connection.add` | GitHub/GitLab remotes (settings and setup wizard) |
-| `alert_channel.save` | Alert channels (setup wizard) |
+| `alert_channel.save` / `.delete` | Alert channels (Settings and setup wizard) |
+| `alert.ack` | Acknowledging an alarm |
+| `alert.maintenance.create` / `.delete` | Maintenance windows |
+| `mcp_token.create` / `.revoke` | Settings → MCP tokens |
+| `mfa.totp.enroll`, `mfa.passkey.register` / `.remove`, `mfa.recovery_codes.regenerate` | Sign-in security |
+| `user.invite` / `.update` / `.disable` | Settings → Users |
 | `uptime.check.create` / `.update` / `.delete` | Dashboard → Uptime |
 
-Not recorded: logins (success or failure). There are no remove endpoints yet for OIDC providers, remotes or
-alert channels, so those have no `.delete` action today.
+Not recorded: logins (success or failure). There are no remove endpoints yet for OIDC providers or remotes,
+so those have no `.delete` action today.
 
 Each row has the org, actor (user id and email copied at the time), action, target id, a JSON `detail` and the
 client IP (only when `HEIMDALL_TRUST_PROXY` is set, otherwise `unknown`/null).

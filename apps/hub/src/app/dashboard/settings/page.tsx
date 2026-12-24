@@ -48,7 +48,7 @@ import { DEFAULT_OTEL_SPAN_SAMPLING } from "@/lib/otel/sampling";
 import { getDropTotals30d } from "@/lib/otel/ingest";
 import { getSecuritySyncSchedule } from "@/lib/security/schedule";
 import { getAlertSustainSeconds } from "@/lib/alerts/sustain-settings";
-import { getCriticalFindingsToAlarms } from "@/lib/security/settings";
+import { DEFAULT_FINDINGS_ALARM_MIN_SEVERITY, getMinSeverityForAlarms } from "@/lib/security/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -97,9 +97,9 @@ export default async function SettingsPage() {
   const bootstrap = await bootstrapStatus();
   const canManageBootstrap =
     session.role === "admin" && (await ensureBootstrapOrg()).id === session.orgId;
-  const criticalFindingsToAlarms = session.orgId
-    ? await getCriticalFindingsToAlarms(session.orgId)
-    : true;
+  const findingsAlarmMinSeverity = session.orgId
+    ? await getMinSeverityForAlarms(session.orgId)
+    : DEFAULT_FINDINGS_ALARM_MIN_SEVERITY;
   const alertSustainSeconds = session.orgId
     ? await getAlertSustainSeconds(session.orgId)
     : 120;
@@ -259,7 +259,7 @@ export default async function SettingsPage() {
       />
 
       <CriticalFindingsAlarmsForm
-        initialEnabled={criticalFindingsToAlarms}
+        initialMinSeverity={findingsAlarmMinSeverity}
         canEdit={canEditThresholds}
       />
 

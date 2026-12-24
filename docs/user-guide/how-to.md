@@ -65,7 +65,7 @@ Install the Helm chart (see [Installation](installation.md#option-b-kubernetes-h
 *Admin.*
 
 1. Deploy one in-cluster agent per cluster, each with its own `agent.clusterId` (for example `prod-a`, `lab`).
-2. **Admin → Clusters**: register each cluster ID.
+2. **Fleet → Kubernetes → Clusters** (`/dashboard/clusters`): register each cluster ID.
 3. Click **Activate** on the cluster the Fleet Kubernetes summary should show. Data from all clusters is kept.
 
 ---
@@ -150,7 +150,7 @@ Alarms whose condition clears are marked **Recovered** automatically. You do not
 Non-critical notifications are held back only when **every** user who has quiet hours turned on is currently inside their window. **Critical alerts always go out.** Recovery notices are informational, so quiet hours suppress them.
 
 ### Pause all notifications
-*Operator or admin.* **Alarms → Pause notifications**, or `POST /api/v1/alerts/pause`. Use it during maintenance. Nothing is sent while paused. Metric and log rules also stop opening **new** alarms, so a problem that starts during the pause shows up only once you resume (on the next sample that still breaches). Open alarms still auto-recover. To start the hub paused, set `HEIMDALL_ALERTS_PAUSED=true`.
+*Operator or admin.* **Alarms → Pause alerts**, or `POST /api/v1/alerts/pause`. Use it during maintenance. Nothing is sent while paused. Metric and log rules also stop opening **new** alarms, so a problem that starts during the pause shows up only once you resume (on the next sample that still breaches). Open alarms still auto-recover. To start the hub paused, set `HEIMDALL_ALERTS_PAUSED=true`.
 
 For a narrower silence, prefer **Mute** on specific alarms.
 
@@ -176,6 +176,8 @@ HEIMDALL_TRIVY_BIN=/usr/local/bin/trivy
 
 Results appear on the host page under **Security / Posture**. Full guide: [host-posture.md](../host-posture.md).
 
+Or install the agent with posture enabled: `curl -fsSL https://<hub>/install.sh | sudo bash -s -- --with-trivy` (Helm: `agent.hostPosture.enabled=true` and `agent.hostMounts.enabled=true`).
+
 ### Scan a container image
 ```bash
 heimdall-agent scan-image --image nginx:1.27 --hub https://<hub> --token <token>
@@ -193,13 +195,13 @@ curl -X POST https://<hub>/api/v1/security/scan -H 'Content-Type: application/js
 ```
 
 ### Connect GitHub and GitLab
-*Admin.* **Remotes → Add**: a GitHub organization (with a token that can read Dependabot and security advisories) or a GitLab project (with a token that can read vulnerabilities). For self-hosted GitLab, set the API base URL and allow its host with `HEIMDALL_ALLOW_PRIVATE_HOSTS`. To trigger a sync, `POST /api/v1/security/scan` with `{"syncRemotes": true}`.
+*Admin.* **Security → Manage remotes → Add remote**: a GitHub organization (with a token that can read Dependabot and security advisories) or a GitLab project (with a token that can read vulnerabilities). For self-hosted GitLab, set the API base URL and allow its host with `HEIMDALL_ALLOW_PRIVATE_HOSTS`. To trigger a sync, `POST /api/v1/security/scan` with `{"syncRemotes": true}`.
 
 ### Receive Falco runtime events
 *Admin.* **Settings → Integrations → Rotate runtime token**, then point Falco Sidekick at `https://<hub>/api/v1/integrations/runtime/webhook` with `Authorization: Bearer hdr_…`. Full guide: [runtime.md](../runtime.md).
 
-### Turn critical findings into alarms
-*Operator or admin.* **Settings → Critical findings → alarms**: on. Each **new** critical finding then opens an alarm and notifies.
+### Turn security findings into alarms
+*Operator or admin.* **Settings → Findings → Alarms**: choose the minimum severity (`off`, `low`, `medium`, `high` (default), `critical`). Findings at or above it open an alarm.
 
 ---
 
@@ -322,14 +324,9 @@ The ping URL is a secret — it authenticates the check. Keep it out of version 
 
 *Helm:*
 ```bash
-# Store in a Secret, then reference it; or use --set-string for quick tests (not for production).
-kubectl -n heimdall create secret generic heimdall-heartbeat \
-  --from-literal=url=https://hc-ping.com/<uuid>
-
-# In values.yaml, reference the Secret via hub.extraEnv (valueFrom secretKeyRef).
-# Or for a quick test only:
-helm upgrade heimdall heimdall/heimdall \
-  --set-string hub.env.HEIMDALL_HEARTBEAT_URL=https://hc-ping.com/<uuid>
+# The URL is stored in the release values; do not commit it.
+helm upgrade heimdall deploy/helm/heimdall -n heimdall --reset-then-reuse-values \
+  --set-string hub.extraEnv.HEIMDALL_HEARTBEAT_URL=https://hc-ping.com/<uuid>
 ```
 
 *Docker Compose:*

@@ -21,6 +21,7 @@ export function isAbsoluteUrl(link: string | undefined): link is string {
 // ---------------------------------------------------------------------------
 
 const METRIC_LABELS: Record<string, string> = {
+  agent_offline_minutes: "Agent silence",
   cpu_percent: "CPU usage",
   mem_percent: "Memory usage",
   disk_percent: "Disk usage",

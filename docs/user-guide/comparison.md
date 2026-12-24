@@ -8,12 +8,12 @@ Heimdall Monitoring is a self-hosted, all-in-one console for small-to-medium fle
 |---|---|---|---|---|---|---|
 | Hosting | Self-hosted | Self-hosted | Self-hosted | Self-hosted | Self-hosted or cloud | Hosted SaaS |
 | Agents | Outbound-only (no inbound ports) | Prometheus scrapes in (pull model) | None (hub runs checks) | Lightweight agent | Per-node daemon | Per-node daemon |
-| Metrics | Host, container, Kubernetes, OTel | Any (requires exporters) | None | Host and Docker | Per-node real-time | Any |
+| Metrics | Host (incl. GPU, S.M.A.R.T.), container, Kubernetes, OTel | Any (requires exporters) | None | Host and Docker | Per-node real-time | Any |
 | Uptime checks | HTTP, keyword, TCP, TLS, DNS, ping, heartbeat (hub-side), public status page | Via Blackbox Exporter | HTTP, TCP, DNS, ping | None | Via collectors | Yes |
 | Security findings | Trivy, OSV, GitHub, GitLab, Falco, posture | None built-in | None | None | None built-in | Yes |
 | Log threat detection | Built-in rules | Via Loki + rules | None | None | None built-in | Yes |
-| Alerting | Built-in (email, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty) | Alertmanager | Built-in (many channels) | Built-in | Built-in | Built-in |
-| APM / traces | OTel service list, span waterfalls | Via Tempo + Jaeger | None | None | None | Full APM |
+| Alerting | Built-in (email, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty, webhook) | Alertmanager | Built-in (many channels) | Built-in | Built-in | Built-in |
+| APM / traces | OTel service list, span waterfalls, SLOs | Via Tempo + Jaeger | None | None | None | Full APM |
 | Setup complexity | Low — one Compose stack or Helm chart (hub + Postgres) | High — multiple components | Very low | Very low | Low | None (SaaS) |
 
 ## Prometheus + Grafana

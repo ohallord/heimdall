@@ -1,10 +1,10 @@
 # End-to-end / integration
 
-Phase 0 ships a process-level handshake smoke test:
+The repo ships a process-level handshake smoke test:
 
 ```bash
 # from repo root (hub must be buildable; script builds if needed)
 ./scripts/handshake-smoke.sh
 ```
 
-Compose-based e2e (Postgres + hub + agent containers) is deferred until Docker is available in the target CI/runtime and Phase 1 adds durable persistence.
+The smoke test needs Linux `/proc`; on macOS use `./scripts/handshake-smoke-linux.sh` (Docker). There is no Compose-based end-to-end suite yet.

@@ -9,7 +9,7 @@ kubectl -n heimdall logs deploy/heimdall-hub --since=1h | grep '\[security-sync\
 
 | Warning | Cause | Fix |
 | --- | --- | --- |
-| `<kind>:<name> missing token` | Remote saved without a PAT | Dashboard → Remotes: add the token |
+| `<kind>:<name> missing token` | Remote saved without a PAT | Security → Manage remotes: add the token |
 | `github dependabot 403 … User-Agent header` | Hub older than `fix/github-user-agent` | Deploy current `main` |
 | `github dependabot <owner>/<repo> 403/401` | Personal account: the PAT can't read that repo's Dependabot alerts | Fine-grained PAT with **Dependabot alerts: read** on the repos (or classic `repo` / `security_events`) |
 | `github code scanning <owner>/<repo> 403/401` | The PAT can't read that repo's code scanning alerts | Same `security_events` scope. A 404 ("no analysis") is skipped |
@@ -35,7 +35,7 @@ org/path (or split it across remotes) if you see it. A `next` link that points a
 
 ## Findings alarm threshold
 
-**Dashboard → Settings → Security findings → Alarms** (or `PATCH /api/v1/org/settings` with `findingsAlarmMinSeverity`). Options: `off`, `low`, `medium`, `high` (default), `critical`. Findings at or above the threshold open an Alarm with a stable fingerprint on first ingest, on reopen after resolution, and when severity is raised into the alarming range. Muting/dismissing the alarm suppresses re-notify.
+**Dashboard → Settings → Findings → Alarms** (or `PATCH /api/v1/org/settings` with `findingsAlarmMinSeverity`). Options: `off`, `low`, `medium`, `high` (default), `critical`. Findings at or above the threshold open an Alarm with a stable fingerprint on first ingest, on reopen after resolution, and when severity is raised into the alarming range. Muting/dismissing the alarm suppresses re-notify.
 
 Alarm severity mapping: a `critical` finding opens a `critical` alarm; `high` / `medium` / `low` open a `warning` alarm.
 
@@ -74,12 +74,3 @@ Expect `scheduler started tz=…` at boot and one line per run:
 Closed alerts: after a sync, open `github` / `gitlab` findings the remotes no longer return are marked
 resolved. A kind is skipped if any of its connections warned, failed, or lacks a token, so a partial
 sync never hides real alerts. If closed alerts stay listed, clear that kind's warnings and sync again.
-
-## Deploying the fix on homelab
-
-`scripts/deploy-cluster.sh` imports images with `sudo k3s ctr`. Over non-interactive ssh it fails with
-`k3s is installed but 'sudo k3s ctr version' failed`. Run it with a TTY:
-
-```bash
-ssh -t media 'cd /path/to/heimdall && sudo -v && ./scripts/deploy-cluster.sh 2>&1 | tee tmp/runner/deploy.log'
-```

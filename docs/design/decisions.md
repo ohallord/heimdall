@@ -54,6 +54,8 @@ Short records of the decisions that shape Heimdall. Each one gives the context, 
 **Decision.** Ingest queues notifications asynchronously in process, with no persistence or retry.
 **Consequences.** Ingest stays fast. A crash or failed send loses that notification (the alarm is still in the console).
 
+**Superseded.** Notifications are now written to the `notification_outbox` table and retried with backoff, then dead-lettered (`lib/alerts/outbox.ts`).
+
 ### ADR-011: Encrypt stored secrets with an operator-held key
 **Context.** Third-party credentials and TOTP seeds sat in plaintext in the database (F6).
 **Decision.** AES-256-GCM with `HEIMDALL_SECRET_KEY`, versioned prefix `enc:v1:`, startup migration, fail-closed decrypt. Helm generates and keeps the key.
@@ -76,5 +78,5 @@ Short records of the decisions that shape Heimdall. Each one gives the context, 
 
 ### ADR-015: Problems-first, light-first operator console
 **Context.** Generic dashboards bury failures among vanity stats.
-**Decision.** The design system in [`DESIGN.md`](../../DESIGN.md): IBM Plex, hairline structure, status dots, a single teal accent, problems ranked first. Servers, Kubernetes and containers are separate sections.
+**Decision.** The design system in [`DESIGN.md`](https://github.com/ohallord/heimdall/blob/main/DESIGN.md): IBM Plex, hairline structure, status dots, a single teal accent, problems ranked first. Servers, Kubernetes and containers are separate sections.
 **Consequences.** A consistent, dense UI. New pages follow the same rules.

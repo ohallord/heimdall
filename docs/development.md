@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Node.js 26+
-- Go 1.22+
+- Go 1.26+
 - Docker (optional, for Compose image builds)
 - Helm 3 (optional, for chart lint/template)
 
@@ -43,7 +43,6 @@ go build -o bin/heimdall-agent ./cmd/agent
 
 - Conventional commits (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`).
 - Prefer small focused commits per subsystem.
-- Update `docs/phases/STATUS.md` at each phase boundary (private repo).
 - The health endpoint's `phase` field is a legacy constant and does not track feature phases.
 - Edit docs and the README in the private repo only. The public repo is a snapshot rebuilt by `scripts/publish.sh`; the public README is `.publish/PUBLIC_README.md`.
 - Screenshots in `docs/screenshots/` must use synthetic data only (fake hosts, `example.com`, no real emails or IPs).

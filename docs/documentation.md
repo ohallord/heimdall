@@ -40,14 +40,14 @@ Deployment deep dive: [deploy.md](deploy.md) (every install path, request protec
 | [Security model](design/security-model.md) | Trust boundaries, credentials, sessions, encryption, SSRF |
 | [Data model](design/data-model.md) | Tables, ownership and retention |
 | [Architecture decisions](design/decisions.md) | Key decisions and why they were made |
-| [UI design system](../DESIGN.md) | Visual language for the console |
+| [UI design system](https://github.com/ohallord/heimdall/blob/main/DESIGN.md) | Visual language for the console |
 | [Security review](security-review.md) | STRIDE review, findings and dispositions |
 
 ## Operations
 
-Runbooks for specific incidents live in [`runbooks/`](runbooks/):
+Runbooks for specific incidents:
 [bootstrap and enrollment tokens](runbooks/bootstrap-token.md) · [uptime checks](runbooks/uptime-checks.md) · [custom alert rules](runbooks/custom-alert-rules.md) · [audit log](runbooks/audit-log.md) · [security sync](runbooks/security-sync.md) · [MCP exposure](runbooks/mcp-exposure.md) · [security hardening symptoms](runbooks/security-hardening.md) · [Postgres recovery](runbooks/postgres-recovery.md) · [Helm upgrade with new values](runbooks/helm-upgrade-new-values.md)
 
 ## Contributing
 
-[Development setup](development.md) · [Contributing guide](../CONTRIBUTING.md) · [Code of conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md) · [Changelog](../CHANGELOG.md)
+[Development setup](development.md) · [Contributing guide](https://github.com/ohallord/heimdall/blob/main/CONTRIBUTING.md) · [Code of conduct](https://github.com/ohallord/heimdall/blob/main/CODE_OF_CONDUCT.md) · [Security policy](https://github.com/ohallord/heimdall/blob/main/SECURITY.md) · [Changelog](https://github.com/ohallord/heimdall/blob/main/CHANGELOG.md)

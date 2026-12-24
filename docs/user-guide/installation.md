@@ -48,7 +48,7 @@ Also decide your **public URL**: the exact address people type in the browser, s
 ## Option A: Docker Compose
 
 ```bash
-git clone <your heimdall repo> heimdall && cd heimdall/deploy/docker
+git clone https://github.com/ohallord/heimdall.git heimdall && cd heimdall/deploy/docker
 
 cat > .env <<EOF
 HEIMDALL_BOOTSTRAP_TOKEN=$(openssl rand -hex 32)
@@ -88,15 +88,15 @@ Optional profile: `docker compose --profile with-trivy up -d` adds an `agent-pos
 
 The chart in `deploy/helm/heimdall` installs the hub, an in-cluster Postgres with a persistent volume, and an in-cluster agent with RBAC that watches the cluster and the node's disks.
 
-### Build the images
+### Images
 
-On a single-node k3s server, the repository script builds both images, imports them into k3s, and deploys:
+The chart pulls the public GHCR images by default, so no build is needed. To run your own build on single-node k3s, the repository script builds both images, imports them into k3s, and deploys:
 
 ```bash
 ./scripts/deploy-cluster.sh          # build, import, helm upgrade, rollout, verify
 ```
 
-For other clusters, build `apps/hub` and `apps/agent` with Docker, push them to your registry, and set `image.hub` and `image.agent`. Build the hub from the repository root context, because it bundles the agent binaries (see `deploy/docker/compose.yaml` for the `additional_contexts`).
+On other clusters, push your own images and set `image.hub` and `image.agent`. Build the hub from the repository root context, because it bundles the agent binaries (see `deploy/docker/compose.yaml` for the `additional_contexts`).
 
 ### Install
 
@@ -110,9 +110,7 @@ helm upgrade --install heimdall deploy/helm/heimdall -n heimdall \
   --set-string hub.env.HEIMDALL_PUBLIC_URL=https://heimdall.example.com \
   --set-string hub.env.HEIMDALL_ORIGIN=https://heimdall.example.com \
   --set-string hub.env.HEIMDALL_RP_ID=heimdall.example.com \
-  --set agent.clusterId=prod-a \
-  --set image.hub=<registry>/heimdall-hub:<tag> \
-  --set image.agent=<registry>/heimdall-agent:<tag>
+  --set agent.clusterId=prod-a
 ```
 
 Notes:
@@ -241,7 +239,7 @@ In the console, the host should show a green dot under **Fleet → Servers**, wi
 
 ## Pulling public images
 
-Starting from v0.1.0, hub and agent images are published to GHCR:
+Starting from v0.1.1 (the agent image also has 0.1.0), hub and agent images are published to GHCR:
 
 ```
 ghcr.io/ohallord/heimdall-hub:<version>
@@ -273,8 +271,7 @@ HEIMDALL_HUB_IMAGE=ghcr.io/ohallord/heimdall-hub:0.1.1
 HEIMDALL_AGENT_IMAGE=ghcr.io/ohallord/heimdall-agent:0.1.1
 ```
 
-Then `docker compose up` will pull instead of build. Remove the `build:` block from
-your compose override file if you do not want compose to rebuild on `--build`.
+Then run `docker compose pull hub agent && docker compose up -d --no-build`. Without this, Compose builds the images locally.
 
 ### Available tags
 

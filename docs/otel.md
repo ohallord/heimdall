@@ -144,7 +144,7 @@ systemd unit: [`deploy/systemd/heimdall-otelcol.service`](../deploy/systemd/heim
 2. **Dashboard → Network → Recent OTEL points** shows metric names
 3. **Dashboard → Logs** shows journal/file lines from the host
 4. With `service.name` set, **Dashboard → Services** lists the service (metrics)
-- Traces: `curl` a sample export (see `docs/phases/phase-29-apm-traces/README.md`) and expect `{"accepted":N}`; rows land in `otel_spans`
+- Traces: `curl` a sample export and expect `{"accepted":N}`; rows land in `otel_spans`
 - Then **Dashboard → Services** lists the service with a `traces` tag (Rate / Errors / p50 / p95); open it for operations and filtered traces, and click a trace for the span waterfall (Phase 30)
 5. With `heimdall.agent_id`, host detail CPU/memory updates and log rows bind to that agent
 

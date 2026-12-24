@@ -54,6 +54,7 @@ export function buildRecoveryPayloads(input: {
     const current = input.samples.find((s) => s.metric === metric);
     const isMount = metric.startsWith("mount_missing:");
     const isContainer = metric.startsWith("container_exited:");
+    const isOffline = metric === "agent_offline_minutes";
     const fields: { label: string; value: string }[] = [
       { label: "Host", value: hostname },
       { label: "Metric", value: metricLabel(metric) },
@@ -61,7 +62,7 @@ export function buildRecoveryPayloads(input: {
     if (current && !isMount && !isContainer) {
       fields.push({ label: "Now", value: formatMetricValue(metric, current.value) });
     }
-    if (rule && !isMount && !isContainer) {
+    if (rule && !isMount && !isContainer && !isOffline) {
       fields.push({
         label: "Alarm threshold",
         value: formatThreshold(rule.operator, effectiveAlarm(rule), metric),
@@ -73,7 +74,9 @@ export function buildRecoveryPayloads(input: {
       { label: "Duration", value: duration },
     );
 
-    const message = isMount
+    const message = isOffline
+      ? `${hostname} is reporting again. The alarm was open for ${duration}.`
+      : isMount
       ? `Mount ${metric.slice("mount_missing:".length)} is back after ${duration}.`
       : isContainer
         ? `Container ${metric.slice("container_exited:".length)} is no longer exited (running again or removed) after ${duration}.`

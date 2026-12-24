@@ -1,6 +1,7 @@
 import { listAgentsPersistent, listAlertChannels, listAlertRules, listUsersByOrg, listMcpTokens } from "@/lib/db/store";
 import { listClusters, getOrgSettings } from "@/lib/clusters/store";
 import { listOidcProviders } from "@/lib/oidc/store";
+import { parseChannelIds } from "@/lib/alerts/custom-rules";
 import { listSecurityConnections } from "@/lib/security/store";
 
 export type BackupPayload = {
@@ -34,6 +35,12 @@ export type BackupPayload = {
     warnThreshold?: number | null;
     alarmThreshold?: number | null;
     enabled: boolean;
+    kind?: "builtin" | "custom_metric" | "custom_log";
+    severity?: "warning" | "critical" | null;
+    sustainSeconds?: number | null;
+    logPattern?: string | null;
+    /** Channel selection by kind (ids differ between orgs); null = every channel. */
+    channelKinds?: string[] | null;
   }>;
   remotes: Array<{
     kind: string;
@@ -145,6 +152,12 @@ export async function buildOrgBackup(input: {
       warnThreshold: r.warn_threshold,
       alarmThreshold: r.alarm_threshold ?? r.threshold,
       enabled: r.enabled,
+      kind: r.kind ?? "builtin",
+      severity: r.severity ?? null,
+      sustainSeconds: r.sustain_seconds ?? null,
+      logPattern: r.log_pattern ?? null,
+      channelKinds:
+        parseChannelIds(r.channel_ids)?.flatMap((id) => channels.find((c) => c.id === id)?.kind ?? []) ?? null,
     })),
     remotes: remotes.map((r) => ({
       kind: r.kind,

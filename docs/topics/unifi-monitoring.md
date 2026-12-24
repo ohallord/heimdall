@@ -20,7 +20,7 @@ Good triggers: internet disconnected, high latency, packet loss and device offli
 
 ## What you see
 
-Events are grouped by category (or alarm name), then by device, on **Dashboard → Network**. Offline and outage events are treated as critical. Critical events fan out to Slack, Discord, email and SMS, subject to pause and quiet hours.
+Events are grouped by category (or alarm name), then by device, on **Dashboard → Network**. Offline and outage events are treated as critical. Critical events go to your enabled alert channels, subject to pause and quiet hours.
 
 ## Rotating the token
 

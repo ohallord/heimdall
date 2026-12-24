@@ -30,7 +30,7 @@ In scope: the hub (`apps/hub`), the agent (`apps/agent`), the installers in `scr
 
 Out of scope:
 
-- deployments that ignore the [production checklist](docs/user-guide/installation.md#production-checklist), for example the public Compose defaults left in place on an exposed hub;
+- deployments that ignore the [production checklist](docs/user-guide/installation.md#production-checklist), for example plain HTTP or a leaked bootstrap token on an exposed hub on an exposed hub;
 - the limitations already documented in [the security model](docs/design/security-model.md#known-limitations), such as rate limits held per process;
 - vulnerabilities in third-party services Heimdall integrates with.
 

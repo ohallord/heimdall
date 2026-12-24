@@ -58,10 +58,11 @@ The wizard creates the first admin. Users who sign in through SSO (OIDC) are cre
 | --- | --- | --- | --- |
 | `hdt_` | Enrollment token | New agents, at registration only | Settings → Agents → **+ Add a server** |
 | `hda_` | Agent secret | One agent, for all its traffic after registration | Minted automatically at registration; stored in the agent's state directory |
-| `hdb_` | Rotated bootstrap token | Agents registering with the hub-wide bootstrap token | Settings → Agents (bootstrap section) |
+| `hdb_` | Rotated bootstrap token (uptime heartbeat push URLs also use this prefix) | Agents registering with the hub-wide bootstrap token | Settings → Agents (bootstrap section) |
 | `hdo_` | OTel ingest token | OpenTelemetry collectors | Settings → Integrations |
 | `hdu_` | UniFi webhook token | UniFi Alarm Manager | Settings → Integrations |
 | `hdr_` | Runtime webhook token | Falco Sidekick | Settings → Integrations |
+| `hmcp_` | Named MCP token | MCP clients | Settings → MCP tokens |
 
 The hub stores only hashes of these tokens. Each one is shown once when created. See the [security model](../design/security-model.md) for details.
 

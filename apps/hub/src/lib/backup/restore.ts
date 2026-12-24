@@ -1,4 +1,4 @@
-import { upsertAlertChannel } from "@/lib/db/store";
+import { listAlertChannels, listAlertRules, upsertAlertChannel } from "@/lib/db/store";
 import { ensureClusterRecord, setActiveCluster } from "@/lib/clusters/store";
 import { upsertOidcProvider } from "@/lib/oidc/store";
 import { upsertSecurityConnection } from "@/lib/security/store";
@@ -61,19 +61,35 @@ export async function restoreOrgBackup(input: {
   }
 
   const db = await getDb();
+  // Snapshots taken before inserting, so identical rules within one backup are all restored.
+  const existingRules = await listAlertRules(input.orgId);
+  const orgChannels = await listAlertChannels(input.orgId);
   let rules = 0;
   for (const rule of input.backup.alertRules ?? []) {
-    const existing = await db.query(
-      `SELECT id FROM alert_rules WHERE org_id = $1 AND metric = $2 LIMIT 1`,
-      [input.orgId, rule.metric],
+    const kind = rule.kind ?? "builtin";
+    const alarm = rule.alarmThreshold ?? rule.threshold;
+    const logPattern = rule.logPattern ?? null;
+    // An org has one built-in rule per metric; custom rules may share a metric.
+    const exists = existingRules.some((e) =>
+      kind === "builtin"
+        ? (e.kind ?? "builtin") === "builtin" && e.metric === rule.metric
+        : e.kind === kind &&
+          e.name === rule.name &&
+          e.metric === rule.metric &&
+          e.operator === rule.operator &&
+          e.threshold === alarm &&
+          (e.log_pattern ?? null) === logPattern,
     );
-    if (!existing.rows[0]) {
-      const alarm = rule.alarmThreshold ?? rule.threshold;
-      const warn = rule.warnThreshold ?? null;
+    if (!exists) {
+      // An empty selection stays empty: widening it to every channel would send alerts somewhere new.
+      const channelIds = rule.channelKinds
+        ? JSON.stringify(orgChannels.filter((c) => rule.channelKinds!.includes(c.kind)).map((c) => c.id))
+        : null;
       await db.query(
         `INSERT INTO alert_rules (
-           id, org_id, name, metric, operator, threshold, warn_threshold, alarm_threshold, enabled
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+           id, org_id, name, metric, operator, threshold, warn_threshold, alarm_threshold, enabled,
+           kind, severity, sustain_seconds, log_pattern, channel_ids
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [
           newId("rul"),
           input.orgId,
@@ -81,9 +97,14 @@ export async function restoreOrgBackup(input: {
           rule.metric,
           rule.operator,
           alarm,
-          warn,
+          rule.warnThreshold ?? null,
           alarm,
           rule.enabled,
+          kind,
+          rule.severity ?? null,
+          rule.sustainSeconds ?? null,
+          logPattern,
+          channelIds,
         ],
       );
     }

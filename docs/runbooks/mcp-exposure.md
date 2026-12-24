@@ -2,7 +2,7 @@
 
 The hub serves a read-only MCP endpoint at `/mcp` (streamable HTTP, one JSON-RPC call per POST). It reports fleet state for `HEIMDALL_ORG_ID` when that org exists, otherwise the org that has an admin, otherwise the oldest org. It cannot mute, dismiss, enroll, or change anything. Dashboard session cookies do not authorize it.
 
-## Available tools (Phase 42 — 10 tools)
+## Available tools (11)
 
 | Tool | Scope group | What it returns |
 |------|-------------|----------------|
@@ -11,6 +11,7 @@ The hub serves a read-only MCP endpoint at `/mcp` (streamable HTTP, one JSON-RPC
 | `heimdall_agent` | `fleet` | One agent's latest metrics, containers, and k8s snapshot |
 | `heimdall_alerts` | `alerts` | Open alert counts by rule + event page (rule/host/offset filters) |
 | `heimdall_findings` | `alerts` | Security finding counts + short list |
+| `heimdall_incidents` | `alerts` | Grouped incidents with timeline |
 | `heimdall_logs` | `logs` | Log event search: q, hostname, agentId, ruleId, matchesOnly, range, limit. Lines are secret-redacted. |
 | `heimdall_metric_history` | `metrics` | CPU/memory/disk or named-series history (≤200 points). Args: id/hostname, metric, series, mount, range (1h/6h/24h/7d/30d). |
 | `heimdall_uptime` | `uptime` | Uptime check summary + status list. Heartbeat tokens/paths stripped. |
@@ -48,7 +49,7 @@ See the OAuth section below.
 
 ### Restricting a token to specific tool groups (Phase 42)
 
-Set `HEIMDALL_MCP_TOKEN_SCOPES` to a comma-separated list of scope group names. Empty (default) = all 10 tools.
+Set `HEIMDALL_MCP_TOKEN_SCOPES` to a comma-separated list of scope group names. Empty (default) = all 11 tools.
 
 ```bash
 # Static bearer restricted to logs and metrics only

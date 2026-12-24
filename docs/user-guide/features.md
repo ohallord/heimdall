@@ -2,6 +2,8 @@
 
 The console follows one rule: **problems first**. Each page shows what is wrong before it shows what is fine. Status dots are green (healthy), yellow (warning band) or red (alarm). Use the **Light / Dark** toggle in the top right to switch themes.
 
+On phones the console shows cards and a bottom tab bar (**Fleet · Alarms · Security · Logs · More**), and it can be installed to the home screen as a web app.
+
 Navigation: **Fleet · Servers · Kubernetes · Containers · Network · Services · Uptime · Forecast · Security · Logs · Alarms · Settings · Admin**
 
 ## Fleet (`/dashboard`)
@@ -24,13 +26,13 @@ A compact, Beszel-style host console organized into tabs:
 - **Containers**: Docker/Podman containers running on this host (hidden when no container runtime is present).
 - **K8s**: Kubernetes nodes, namespace usage, and pods when this agent watches a cluster.
 - **Filesystems**: Per-mount disk usage and band status.
-- **Security**: Trivy host posture findings for this machine, or copy-paste enable commands (`install-agent.sh --with-trivy` / Helm `agent.hostPosture.enabled=true`) when host posture is not yet enabled.
+- **Security**: Trivy host posture findings for this machine, or copy-paste enable commands (`install-agent.sh --with-trivy` / Helm `agent.hostPosture.enabled=true` with `agent.hostMounts.enabled=true`) when host posture is not yet enabled.
 - **Details**: Processes, TCP connections, and host uptime.
 - Agent actions for operators and admins: **Revoke**, **Re-enroll**, **Delete**.
 
 ## Kubernetes
 
-Built from the in-cluster agent. Pod detail pages (`/dashboard/k8s/pods/<ns>/<name>`) show phase, restarts and reason. Clusters are managed under **Admin → Clusters** (`/dashboard/clusters`). There you register cluster IDs and choose which one the fleet summary shows.
+Built from the in-cluster agent. Pod detail pages (`/dashboard/k8s/pods/<ns>/<name>`) show phase, restarts and reason. Clusters are managed under **Fleet → Kubernetes → Clusters** (`/dashboard/clusters`). There you register cluster IDs and choose which one the fleet summary shows.
 
 On the host page of the agent that watches the cluster, the Kubernetes section also shows:
 
@@ -72,7 +74,7 @@ One list of findings from every source, with severity tiles at the top. Filter b
 | `gitlab` | Vulnerabilities from connected GitLab projects |
 | `runtime` | Falco events through the runtime webhook |
 
-Open a finding for details and to change its status (resolve). When **Critical findings → alarms** is on (Settings), new critical (and high/critical Dependabot) findings also open an alarm.
+Open a finding for details and to change its status (resolve). Findings at or above the **Settings → Findings → Alarms** threshold (default high) also open an alarm.
 
 **Remotes** (`/dashboard/remotes`) lists the GitHub organizations and GitLab projects to sync (on an hourly or custom cron schedule, with a warning when Dependabot is disabled on a repo). Large accounts are synced page by page (up to 20 pages of 100 per list); if a list is cut off the sync reports a `truncated` warning. See the [security sync runbook](../runbooks/security-sync.md).
 
@@ -120,7 +122,7 @@ Heimdall tokens (`hdt_`, `hda_`, `hdb_`, `hdo_`, `hdu_`, `hdr_`) are **redacted*
 
 ![Alarm console](../screenshots/alerts.png)
 
-The alarm console has three tabs — **Open**, **History**, and **Incidents** — covering metric rules, log rules, uptime, SLO burn rates, forecast/anomaly alarms, UniFi and critical findings.
+The alarm console has three tabs — **Open**, **History**, and **Incidents** — covering metric rules, log rules, uptime, SLO burn rates, forecast/anomaly alarms, UniFi and security findings.
 
 - **Incidents tab**: groups related alerts by host or org into incidents with start/end times, duration, and an expandable event timeline. API: `GET /api/v1/incidents`, `GET /api/v1/incidents/:id`; MCP tool: `heimdall_incidents`.
 - **Acknowledge, maintenance windows and escalation** (operator or admin): open an alert on the Alarms page and press **Acknowledge** to say you are on it; it stays open and shows who and when. In Settings, **Maintenance windows** take a name, a start, an end (up to 31 days) and a scope of one host or all hosts. An alert that opens inside a window is recorded as usual but no notification is sent, and recoveries are held back too. **Escalation** (Settings → Escalation) picks one channel and a delay in minutes (1 to 1440): if a notified alert is still not acknowledged, and has not recovered or been dismissed or muted, that channel gets one extra "ESCALATED" notice after the delay. The delayed send is stored in the outbox (with automatic retries on transient failures), so it survives a hub restart. API: `POST /api/v1/alerts/:id/ack`, `GET/POST /api/v1/alerts/maintenance`, `DELETE /api/v1/alerts/maintenance/:id`, and `alertEscalation` on `PATCH /api/v1/org/settings`; audit actions `alert.ack`, `alert.maintenance.create`, `alert.maintenance.delete`.
@@ -142,7 +144,12 @@ The alarm console has three tabs — **Open**, **History**, and **Incidents** �
 | Notification preferences | Everyone, for themselves | Which channels you want, your SMS number, quiet hours and timezone |
 | Host thresholds | Operator, admin | Warn and alarm levels, and an optional per-rule sustain window, for CPU, memory and disk (defaults 85/95, 90/98, 90/98) |
 | Metric history retention | Operator, admin | Metrics and logs (30–365 days, default 60; closed alarms follow the logs window), traces (1–60 days, default 7) |
-| Critical findings → alarms | Operator, admin | Open an alarm for new critical security findings |
+| Findings → Alarms | Operator, admin | Minimum finding severity that opens an alarm (default high) |
+| Custom alert rules | Operator, admin | Metric and log-text rules |
+| Escalation and maintenance windows | Operator, admin | See Alarms |
+| MCP tokens | Admin | Named, scoped, revocable MCP tokens |
+| OTel filter and span sampling | Operator, admin | Reduce stored OTel data |
+| Scheduled security sync | Admin | Cron schedule for GitHub/GitLab sync |
 | Agents | Admin (tokens: operator too) | **+ Add a server**, enrollment tokens (expiry, max uses, replace, revoke), bootstrap token mode |
 | Integrations | Admin | Rotate OTel (`hdo_`), UniFi (`hdu_`) and runtime (`hdr_`) tokens; shows endpoint URLs |
 
@@ -153,7 +160,6 @@ The alarm console has three tabs — **Open**, **History**, and **Incidents** �
 - **Identity**: add OIDC SSO providers (issuer, client ID and secret, scopes).
 - **Backup / restore**: export the organization's configuration as JSON (secrets redacted unless you ask for them) and restore it.
 - **Audit log**: who changed what (settings, alert rules, enrollment and bootstrap tokens, OIDC, backup export/restore, security remotes, alert channels), filterable by action. Entries are kept for the logs retention window. API: `GET /api/v1/admin/audit?action=&limit=&cursor=` (admin only).
-- **Clusters** link.
 
 ## Settings: users, channels and sign-in security
 

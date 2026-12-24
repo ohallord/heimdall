@@ -45,7 +45,7 @@ Do not requeue old alerts in bulk; they can be stale.
 ## Generic webhook
 
 Channel kind `webhook`, config `{ "url": "...", "secret": "..." }` (see the
-[how-to](../user-guide/how-to.md#phone-and-on-call-channels-api-only)). Verify a request: compute
+[how-to](../user-guide/how-to.md#phone-and-on-call-channels)). Verify a request: compute
 `HMAC-SHA256(secret, X-Heimdall-Timestamp + "." + raw body)` as hex and compare with the part after `sha256=` in
 `X-Heimdall-Signature`; reject timestamps older than about 5 minutes. Targets go through the same SSRF guard as the other
 channels (`HEIMDALL_ALLOW_PRIVATE_HOSTS`).

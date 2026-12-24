@@ -60,7 +60,7 @@ A second pass read every route handler, the auth stack, outbound fetch, backup, 
 - **Client IP without a proxy.** Next.js route handlers do not expose the socket address. Without `HEIMDALL_TRUST_PROXY`, per-IP buckets (login, setup, unauthenticated ingest) are shared by all clients, so one client can exhaust them. Run the hub behind a reverse proxy and set `HEIMDALL_TRUST_PROXY`.
 - **Rate limits are per process** (multi-replica splits counters).
 - **Sealed secrets carry no AAD.** A DB writer can swap two `enc:v1:` values between rows. Binding row identity needs a `v2` format and a re-seal migration; tracked.
-- **WebAuthn is registration-only.** Sign-in verification for security keys is not implemented; admins who enrol only a key sign in with recovery codes. Enrol TOTP as well.
+- **Passkeys are a second factor only.** Passkey sign-in verification is implemented (phase 34); a password is still required first.
 - **`/install.sh` without `HEIMDALL_PUBLIC_URL`** bakes the request Host into the script (sanitised, `no-store`). Set `HEIMDALL_PUBLIC_URL` in production.
 
 ## Hardening shipped in Phase 22
@@ -126,6 +126,8 @@ Clearing them requires `golang.org/x/net` ≥ ~0.60 and a newer Go toolchain tha
 
 **Disposition:** **Deferred** — tracked as supply-chain follow-up (bump CI Go + client-go together). Not treated as P0 product authz.
 
+**Update (December 2026):** the agent now builds with Go 1.26 and a current client-go, and CI runs `govulncheck` and `npm audit`. The figures above are the 2026-10-22 snapshot.
+
 ### Secret scan (repo)
 
 Skimmed `.env.example`, Helm values, and code for hard-coded production credentials. The shipped bootstrap-token default was removed in Phase 24 (the dev token now needs `HEIMDALL_DEV=1`); the session-secret dev fallback is only used outside production, and production refuses it and every other value that has appeared in a shipped file (R1).
@@ -141,6 +143,6 @@ Skimmed `.env.example`, Helm values, and code for hard-coded production credenti
 
 ## References
 
-- Spec Kit: `docs/phases/phase-22-security-review/`, `docs/phases/phase-24-security-hardening/`
+- Spec Kit: private phase records
 - Deploy: `docs/deploy.md` (Agent authentication)
 - Architecture: `docs/architecture.md`

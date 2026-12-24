@@ -89,8 +89,8 @@ hub:
     HEIMDALL_MCP_TOKEN_SCOPES: ""
     # Outbound dead man's switch heartbeat (Phase 47). Optional.
     # Set to a Healthchecks.io (or compatible) URL. The hub sends GET <url> each tick when healthy,
-    # GET <url>/fail when degraded. The URL is a secret — store it in a Kubernetes Secret and pass
-    # via hub.extraEnv referencing the Secret, or use --set-string hub.env.HEIMDALL_HEARTBEAT_URL.
+    # GET <url>/fail when degraded. The URL is a secret: do not commit it. Set it with
+    # hub.extraEnv.HEIMDALL_HEARTBEAT_URL (the chart does not render the hub.env entry below).
     # Never commit a live URL in values.yaml.
     HEIMDALL_HEARTBEAT_URL: ""
     # Tick interval in seconds. Default 60, minimum 30.
