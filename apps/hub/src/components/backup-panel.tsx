@@ -48,7 +48,7 @@ export function BackupPanel() {
       if (!res.ok) throw new Error(data.error ?? "restore failed");
       const r = data.restored;
       setMessage(
-        `Restored clusters=${r.clusters} channels=${r.channels} rules=${r.rules} remotes=${r.remotes} oidc=${r.oidcProviders}`,
+        `Restored clusters=${r.clusters} channels=${r.channels} rules=${r.rules} remotes=${r.remotes} oidc=${r.oidcProviders} mcpTokens=${r.mcpTokens}`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "restore failed");

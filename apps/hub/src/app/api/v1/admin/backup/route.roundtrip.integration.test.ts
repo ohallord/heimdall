@@ -6,12 +6,16 @@ vi.mock("iron-session", () => ({ getIronSession: async () => session }));
 
 import { createCustomAlertRule } from "@/lib/alerts/custom-rules-store";
 import { customRuleView, parseChannelIds } from "@/lib/alerts/custom-rules";
-import { resetDbForTests } from "@/lib/db/client";
+import { getDb, resetDbForTests } from "@/lib/db/client";
 import {
+  createMcpToken,
   createOrgAndAdmin,
   ensureDefaultThresholdRule,
+  findMcpTokenByHash,
   listAlertChannels,
   listAlertRules,
+  listMcpTokens,
+  revokeMcpToken,
   upsertAlertChannel,
 } from "@/lib/db/store";
 import { GET, POST } from "./route";
@@ -84,5 +88,50 @@ describe("backup export -> restore round trip", () => {
     // Restoring the same file again adds nothing.
     expect((await restore()).status).toBe(200);
     expect(await rulesOf(target.orgId)).toEqual(expected);
+  });
+
+  const post = (backup: unknown) =>
+    POST(new Request("http://hub.test/api/v1/admin/backup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ backup }),
+    }));
+
+  /** Exports two tokens (one revoked), then removes them, as on a freshly rebuilt hub. */
+  async function exportedTokens() {
+    const source = await newOrg("source");
+    const live = await createMcpToken({ orgId: source.orgId, name: "ci", scopes: "fleet,logs" });
+    const dead = await createMcpToken({ orgId: source.orgId, name: "old", scopes: "fleet" });
+    await revokeMcpToken(dead.row.id, source.orgId);
+    signIn(source);
+    const { backup } = await (await GET(new Request("http://hub.test/api/v1/admin/backup"))).json();
+    await (await getDb()).query(`DELETE FROM mcp_tokens`);
+    const target = await newOrg("target");
+    signIn(target);
+    return { backup, target, live: live.token, dead: dead.token };
+  }
+
+  it("restores MCP tokens: live ones work again, revoked ones stay revoked", async () => {
+    const { backup, target, live, dead } = await exportedTokens();
+
+    expect(await (await post(backup)).json()).toMatchObject({ restored: { mcpTokens: 2 } });
+    expect(await findMcpTokenByHash(live)).toMatchObject({ org_id: target.orgId, name: "ci", scopes: "fleet,logs" });
+    expect(await findMcpTokenByHash(dead)).toBeNull();
+
+    // Restoring the same file again adds nothing.
+    expect(await (await post(backup)).json()).toMatchObject({ restored: { mcpTokens: 0 } });
+    expect(await listMcpTokens(target.orgId)).toHaveLength(2);
+  });
+
+  it.each([
+    ["an unknown scope", { scopes: "fleet,root" }],
+    ["a hash that is not SHA-256 hex", { tokenHash: "plaintext" }],
+    ["no revocation state", { revokedAt: undefined }],
+  ])("rejects a token with %s", async (_label, patch) => {
+    const { backup, target } = await exportedTokens();
+    backup.mcpTokens = [{ ...backup.mcpTokens[0], ...patch }];
+
+    expect((await post(backup)).status).toBe(400);
+    expect(await listMcpTokens(target.orgId)).toHaveLength(0);
   });
 });

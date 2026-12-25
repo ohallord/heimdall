@@ -15,6 +15,7 @@ import {
   CUSTOM_SEVERITIES,
   MAX_LOG_PATTERN_LENGTH,
 } from "@/lib/alerts/custom-rules";
+import { SCOPE_GROUPS } from "@/lib/mcp/scopes";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +91,22 @@ const restoreSchema = z.object({
       .max(20)
       .optional(),
     agents: z.array(z.unknown()).optional(),
+    // A restored hash makes its original token valid again, so every field is checked.
+    mcpTokens: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1).max(80),
+          tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
+          tokenHint: z.string().max(8),
+          scopes: z.string().refine((s) => s.split(",").every((x) => Object.hasOwn(SCOPE_GROUPS, x)), "unknown scope"),
+          createdAt: z.iso.datetime(),
+          lastUsedAt: z.iso.datetime().nullish(),
+          // Required: a missing value must not turn a revoked token into an active one.
+          revokedAt: z.iso.datetime().nullable(),
+        }),
+      )
+      .max(1000)
+      .optional(),
   }),
 });
 

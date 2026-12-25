@@ -272,7 +272,9 @@ If you get locked out, see the [bootstrap token runbook](../runbooks/bootstrap-t
 ## Data
 
 ### Back up and restore
-**Configuration** (*admin*): **Admin → Backup / restore → Export** downloads a JSON file with clusters, alert channels, rules, remotes and OIDC providers. Secrets are **redacted** unless you choose to include them. A file that includes secrets holds them in plaintext. **Restore** upserts the same items into the current org. User password hashes are not restored.
+**Configuration** (*admin*): **Admin → Backup / restore → Export** downloads a JSON file with clusters, alert channels, rules, remotes, OIDC providers and MCP token hashes. Secrets are **redacted** unless you choose to include them. A file that includes secrets holds them in plaintext. **Restore** upserts the same items into the current org. User password hashes are not restored.
+
+Restoring also brings back named MCP tokens, so clients holding the old token values work again. Revoked tokens stay revoked, and a token whose name or value already exists is skipped. Only restore files you trust: an edited file can add a token that someone else already knows. Check **Settings → MCP tokens** afterwards.
 
 **Everything** (users, history, findings): back up Postgres with `pg_dump`, **and** keep `HEIMDALL_SECRET_KEY`. See [upgrading](upgrading.md#before-you-upgrade).
 
