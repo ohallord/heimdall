@@ -20,7 +20,7 @@ RUN npm run build
 # Phase 31: agent binaries + host installers served at /downloads and /install.sh.
 # Named build contexts (compose additional_contexts / buildx --build-context):
 #   agent=apps/agent  scripts=scripts  deploy=deploy
-FROM golang:1.26-bookworm AS dist
+FROM golang:1.27-bookworm AS dist
 ARG AGENT_VERSION=dev
 WORKDIR /src
 COPY --from=agent . apps/agent
