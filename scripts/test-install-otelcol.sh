@@ -13,16 +13,16 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/rel/v$V" "$T/bad/v$V" "$T/pkg"
 printf '%s\n' "$TOKEN" >"$T/token"
 
-# Fake release: one tarball per arch, plus the checksums file.
+# Fake release in the upstream layout: one tarball per arch, each with a bare-digest .sha256
+# file beside it (there is no combined checksums file).
 for a in amd64 arm64; do
+  f="otelcol-contrib_${V}_linux_${a}.tar.gz"
   printf '#!/bin/sh\necho fake-otelcol-%s\n' "$a" >"$T/pkg/otelcol-contrib"
   chmod +x "$T/pkg/otelcol-contrib"
-  tar -C "$T/pkg" -czf "$T/rel/v$V/otelcol-contrib_${V}_linux_${a}.tar.gz" otelcol-contrib
-  cp "$T/rel/v$V/otelcol-contrib_${V}_linux_${a}.tar.gz" "$T/bad/v$V/"
-  echo "$(sha256 "$T/rel/v$V/otelcol-contrib_${V}_linux_${a}.tar.gz")  otelcol-contrib_${V}_linux_${a}.tar.gz" \
-    >>"$T/rel/v$V/opentelemetry-collector-releases_otelcol-contrib_checksums.txt"
-  echo "$(printf '0%.0s' {1..64})  otelcol-contrib_${V}_linux_${a}.tar.gz" \
-    >>"$T/bad/v$V/opentelemetry-collector-releases_otelcol-contrib_checksums.txt"
+  tar -C "$T/pkg" -czf "$T/rel/v$V/$f" otelcol-contrib
+  cp "$T/rel/v$V/$f" "$T/bad/v$V/"
+  printf '%s' "$(sha256 "$T/rel/v$V/$f")" >"$T/rel/v$V/$f.sha256"
+  printf '0%.0s' {1..64} >"$T/bad/v$V/$f.sha256"
 done
 
 for cmd in systemctl docker useradd groupadd usermod; do

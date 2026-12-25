@@ -130,15 +130,20 @@ render_env() {
 fetch_otelcol() {
   local dir="$1" arch="$2"
   local tarball="otelcol-contrib_${OTELCOL_VERSION}_linux_${arch}.tar.gz"
-  local sums="opentelemetry-collector-releases_otelcol-contrib_checksums.txt"
   local base="${OTELCOL_DOWNLOAD_BASE%/}/v${OTELCOL_VERSION}"
   command -v curl >/dev/null 2>&1 || die "curl is required to download otelcol-contrib (or set OTELCOL_BIN)"
   say "Download ${base}/${tarball}"
   curl -fsSL -o "$dir/$tarball" "$base/$tarball" || die "download failed: $base/$tarball"
-  curl -fsSL -o "$dir/$sums" "$base/$sums" || die "download failed: $base/$sums"
   local want got
-  want="$(awk -v f="$tarball" '$2 == f || $2 == "*"f {print $1}' "$dir/$sums")"
-  [[ -n "$want" ]] || die "no checksum for $tarball in $sums"
+  # Upstream publishes the digest beside each tarball; older releases had one combined file.
+  if curl -fsSL -o "$dir/$tarball.sha256" "$base/$tarball.sha256" 2>/dev/null; then
+    want="$(awk 'NR == 1 {print $1}' "$dir/$tarball.sha256")"
+  else
+    local sums="opentelemetry-collector-releases_otelcol-contrib_checksums.txt"
+    curl -fsSL -o "$dir/$sums" "$base/$sums" || die "download failed: no checksum for $tarball under $base"
+    want="$(awk -v f="$tarball" '$2 == f || $2 == "*"f {print $1}' "$dir/$sums")"
+  fi
+  [[ -n "$want" ]] || die "no checksum for $tarball"
   got="$(sha256_of "$dir/$tarball")"
   [[ "$got" == "$want" ]] || die "checksum mismatch for $tarball (want $want, got $got); nothing installed"
   say "Checksum OK ($got)"
@@ -174,7 +179,7 @@ do_install() {
     arch="$(otel_arch)" || die "unsupported architecture: $(uname -m) (need x86_64 or aarch64)"
     if dry; then
       echo "+ download ${OTELCOL_DOWNLOAD_BASE%/}/v${OTELCOL_VERSION}/otelcol-contrib_${OTELCOL_VERSION}_linux_${arch}.tar.gz"
-      echo "+ verify sha256 against opentelemetry-collector-releases_otelcol-contrib_checksums.txt"
+      echo "+ verify sha256 against the release digest (otelcol-contrib_${OTELCOL_VERSION}_linux_${arch}.tar.gz.sha256)"
       src_bin="otelcol-contrib"
     else
       WORK="$(mktemp -d)"

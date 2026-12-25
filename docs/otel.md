@@ -94,7 +94,7 @@ sudo env HUB_URL=https://hub.example.com OTEL_TOKEN_FILE=$HOME/hdo.txt \
   ./scripts/install-otelcol.sh
 ```
 
-- Downloads `otelcol-contrib` `OTELCOL_VERSION` (default `0.167.0`, same as Helm) for amd64/arm64 from GitHub releases and checks its sha256 against the release checksums file. A mismatch installs nothing.
+- Downloads `otelcol-contrib` `OTELCOL_VERSION` (default `0.167.0`, same as Helm) for amd64/arm64 from GitHub releases and checks its sha256 against the digest the release publishes for that file. A mismatch installs nothing.
 - The shipped configs use the current component names (`host_metrics`, `file_log`, `otlp_http`). Pinning an old collector with `OTELCOL_VERSION` or `OTELCOL_BIN` is not supported (older collectors may reject them, and releases before 0.165.0 have GHSA-vf52-ppm4-c35w).
 - Offline: `OTELCOL_BIN=/path/to/otelcol-contrib` skips the download. Mirror: `OTELCOL_DOWNLOAD_BASE`.
 - Writes `/etc/heimdall/otel-collector.yaml` (0644), `/etc/heimdall/otel.env` (0600), and `heimdall-otelcol.service`, then enables and restarts it. Re-running replaces everything.
