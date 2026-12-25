@@ -178,7 +178,7 @@ describe("authorizeMcpRequest — named MCP tokens (Phase 48)", () => {
     }
   });
 
-  it("existing static-token and localhost-only flows still work", async () => {
+  it("static-token flow works; no anonymous access, even from localhost", async () => {
     // Static token from env
     process.env.HEIMDALL_MCP_TOKEN = "static-secret";
     const staticResult = await authorizeMcpRequest(
@@ -191,9 +191,13 @@ describe("authorizeMcpRequest — named MCP tokens (Phase 48)", () => {
     // Localhost no token
     delete process.env.HEIMDALL_MCP_TOKEN;
     const localResult = await authorizeMcpRequest(
-      new Request("http://localhost/mcp"),
+      new Request("http://hub.lan/mcp", { headers: { host: "localhost" } }),
     );
-    expect(localResult.ok).toBe(true);
+    expect(localResult.ok).toBe(false);
+    if (!localResult.ok) {
+      expect(localResult.response.status).toBe(401);
+      expect(localResult.response.headers.get("WWW-Authenticate")).toContain("Bearer ");
+    }
 
     // Non-local no token
     const remoteResult = await authorizeMcpRequest(

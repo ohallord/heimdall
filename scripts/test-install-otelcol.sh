@@ -7,7 +7,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
 perms() { ls -l "$1" | cut -c1-10; }
 
-V=0.111.0
+V=0.167.0
 TOKEN=hdo_secret_never_in_config
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/rel/v$V" "$T/bad/v$V" "$T/pkg"
@@ -52,6 +52,9 @@ install_otelcol() { # root, then extra env/args
 
 # --- install (amd64) ---
 R="$T/root"
+# an older collector is already installed: the install must replace it
+mkdir -p "$R/usr/local/bin"
+printf '#!/bin/sh\necho old-otelcol\n' >"$R/usr/local/bin/otelcol-contrib"; chmod +x "$R/usr/local/bin/otelcol-contrib"
 install_otelcol "$R" LOG_UNITS="sshd.service, nginx.service" LOG_PATHS="/var/log/app/*.log" AGENT_ID=agt_1 \
   ./scripts/install-otelcol.sh >"$T/out" 2>&1 || { cat "$T/out" >&2; fail "install exited non-zero"; }
 B="$R/usr/local/bin/otelcol-contrib"; C="$R/etc/heimdall/otel-collector.yaml"; E="$R/etc/heimdall/otel.env"
@@ -60,7 +63,7 @@ U="$R/etc/systemd/system/heimdall-otelcol.service"
 "$B" | grep -q fake-otelcol-amd64 || fail "wrong arch binary for x86_64"
 grep -q 'units: \["sshd.service", "nginx.service"\]' "$C" || fail "LOG_UNITS not templated"
 grep -q 'include: \["/var/log/app/\*.log"\]' "$C" || fail "LOG_PATHS not templated"
-grep -q 'receivers: \[journald, filelog\]' "$C" || fail "LOG_PATHS did not add filelog to logs pipeline"
+grep -q 'receivers: \[journald, file_log\]' "$C" || fail "LOG_PATHS did not add filelog to logs pipeline"
 grep -q '^ *- key: heimdall.agent_id' "$C" || fail "AGENT_ID attribute not enabled"
 [[ "$(perms "$C")" == -rw-r--r-- ]] || fail "config mode $(perms "$C") != 0644"
 [[ "$(perms "$E")" == -rw------- ]] || fail "otel.env mode $(perms "$E") != 0600"
@@ -94,7 +97,7 @@ grep -qx 'restart heimdall-otelcol.service' "$T/systemctl.log" || fail "unit not
 install_otelcol "$R" LOG_UNITS=cron.service ./scripts/install-otelcol.sh >"$T/out" 2>&1 \
   || { cat "$T/out" >&2; fail "re-run exited non-zero"; }
 grep -q 'units: \["cron.service"\]' "$C" || fail "re-run did not replace config"
-grep -q 'receivers: \[journald, filelog\]' "$C" && fail "filelog in logs pipeline without LOG_PATHS (empty include fails startup)"
+grep -q 'receivers: \[journald, file_log\]' "$C" && fail "filelog in logs pipeline without LOG_PATHS (empty include fails startup)"
 grep -q '^ *- key: heimdall.agent_id' "$C" && fail "re-run kept stale AGENT_ID"
 
 # --- arm64 ---
@@ -156,6 +159,8 @@ DE="$D/etc/heimdall/otel.env"
 [[ "$(perms "$DE")" == -rw------- ]] || fail "docker otel.env mode $(perms "$DE") != 0600"
 grep -qx "HEIMDALL_OTEL_TOKEN=$TOKEN" "$DE" || fail "docker otel.env missing token"
 run_line="$(grep '^run ' "$T/docker.log")" || fail "docker run not called"
+# an older container may be running: it must be removed before the new image is run
+[[ "$(grep -E '^(rm|run) ' "$T/docker.log" | head -n 1)" == 'rm -f heimdall-otelcol' ]] || fail "old container not removed before run"
 for want in "--name heimdall-otelcol" "--restart unless-stopped" "--env-file $DE" "/:/hostfs:ro" \
  "-p 127.0.0.1:4318:4318" "-p 127.0.0.1:4317:4317" \
   "otel/opentelemetry-collector-contrib:$V"; do
@@ -166,6 +171,7 @@ grep -q "$TOKEN" "$T/docker.log" && fail "token in docker argv"
 cfg="$(sed -E 's/.* -v ([^ ]+):\/etc\/otelcol-contrib\/config.yaml:ro.*/\1/' <<<"$run_line")"
 grep -q 'root_path: /hostfs' "$cfg" || fail "docker config not reading /hostfs"
 grep -q "^    traces:" "$cfg" || fail "docker config has no traces pipeline"
+grep -q '^  host_metrics:' "$cfg" || fail "docker config has no host_metrics receiver"
 
 : >"$T/docker.log"
 env PATH="$T/bin:$PATH" DESTDIR="$T/docker-dry" HUB_URL=https://h OTEL_TOKEN=hdo_x DRY_RUN=1 \
@@ -183,4 +189,52 @@ for s in install-otelcol.sh install-otelcol-docker.sh; do
   if env -u HUB_URL PATH="$T/bin:$PATH" SUDO_USER=me DESTDIR="$T/sudo" ./scripts/$s >"$T/out" 2>&1; then fail "$s: missing HUB_URL accepted"; fi
   grep -q "sudo env HUB_URL=" "$T/out" || fail "$s: no sudo env hint when HUB_URL lost under sudo"
 done
+# --- plain http: same hub URL policy as install-agent.sh (the hdo_ token would cross in cleartext) ---
+for s in install-otelcol.sh install-otelcol-docker.sh; do
+  : >"$T/docker.log"
+  if env -u HEIMDALL_ALLOW_INSECURE PATH="$T/bin:$PATH" DESTDIR="$T/http-$s" HUB_URL=http://hub.example.com \
+    OTEL_TOKEN=hdo_x OTELCOL_BIN="$T/local-otelcol" ./scripts/$s >"$T/out" 2>&1; then
+    fail "$s: plain-http public HUB_URL accepted"
+  fi
+  grep -q 'refusing non-https HUB_URL' "$T/out" || fail "$s: http refusal not explained: $(cat "$T/out")"
+  [[ ! -e "$T/http-$s" && ! -s "$T/docker.log" ]] || fail "$s: refused install still wrote or ran something"
+  for url in http://hub.lan:43123 http://localhost:43123; do
+    env -u HEIMDALL_ALLOW_INSECURE PATH="$T/bin:$PATH" DESTDIR="$T/lan-$s" HUB_URL="$url" OTEL_TOKEN=hdo_x \
+      OTELCOL_BIN="$T/local-otelcol" ./scripts/$s >"$T/out" 2>&1 || { cat "$T/out" >&2; fail "$s: $url refused"; }
+  done
+  env PATH="$T/bin:$PATH" DESTDIR="$T/insecure-$s" HUB_URL=http://hub.example.com HEIMDALL_ALLOW_INSECURE=1 \
+    OTEL_TOKEN=hdo_x OTELCOL_BIN="$T/local-otelcol" ./scripts/$s >"$T/out" 2>&1 \
+    || { cat "$T/out" >&2; fail "$s: HEIMDALL_ALLOW_INSECURE=1 ignored"; }
+done
+fn() { sed -n '/^hub_url_secure() {$/,/^}$/p' "$1"; }
+[[ -n "$(fn scripts/lib/otel-token.sh)" && "$(fn scripts/lib/otel-token.sh)" == "$(fn scripts/install-agent.sh)" ]] \
+  || fail "hub_url_secure differs between otel-token.sh and install-agent.sh"
+
+# --- collector image: the default is pinned by digest (same ref as Helm); an override is tag only ---
+image="$(awk '$1 == "image:" && $2 ~ /opentelemetry-collector-contrib/ {print $2}' deploy/helm/heimdall/values.yaml)"
+[[ "$image" =~ ^otel/opentelemetry-collector-contrib:$V@sha256:[0-9a-f]{64}$ ]] || fail "Helm image not pinned by digest: $image"
+docker_image() { # extra env; prints the image the docker installer runs
+  : >"$T/docker.log"
+  env "$@" PATH="$T/bin:$PATH" DESTDIR="$T/pin" HUB_URL=https://h OTEL_TOKEN=hdo_x \
+    ./scripts/install-otelcol-docker.sh >"$T/out" 2>&1 || { cat "$T/out" >&2; fail "docker install failed"; }
+  grep '^run ' "$T/docker.log" | grep -oE 'otel/opentelemetry-collector-contrib:[^ ]+'
+}
+[[ "$(docker_image -u OTELCOL_VERSION)" == "$image" ]] || fail "docker default image differs from Helm: $image"
+[[ "$(docker_image OTELCOL_VERSION=9.9.9)" == otel/opentelemetry-collector-contrib:9.9.9 ]] || fail "OTELCOL_VERSION override broken"
+
+# --- install-baremetal.sh keeps both tokens off process command lines ---
+mkdir -p "$T/envstub"
+cat >"$T/envstub/env" <<EOF
+#!/bin/bash
+echo "\$*" >>"$T/env.log"
+exec /usr/bin/env "\$@"
+EOF
+chmod +x "$T/envstub/env"
+(
+  export PATH="$T/envstub:$T/bin:$PATH" DRY_RUN=1 HUB_URL=https://hub.example.com TOKEN=hdt_argv_secret \
+    OTEL_TOKEN=hdo_argv_secret OTELCOL_BIN="$T/local-otelcol" BINARY="$T/local-otelcol" DESTDIR="$T/bare"
+  ./scripts/install-baremetal.sh
+) >"$T/out" 2>&1 || { cat "$T/out" >&2; fail "install-baremetal dry run failed"; }
+grep -q 'heimdall-otelcol.service' "$T/out" || fail "install-baremetal did not reach the collector install"
+grep -qE 'hd[ot]_argv_secret' "$T/env.log" 2>/dev/null && fail "install-baremetal put a token on a command line"
 echo "ok"

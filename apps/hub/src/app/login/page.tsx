@@ -53,7 +53,7 @@ function LoginInner() {
         setMfaRequired(true);
         return;
       }
-      router.push("/dashboard");
+      router.push(data.mfaEnrollRequired ? "/mfa/enroll" : "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "login failed");
     } finally {

@@ -3,10 +3,13 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import {
   claimTotpStep,
   consumeRecoveryCode,
+  findUserById,
   findUserByLogin,
 } from "@/lib/db/store";
+import type { User } from "@/lib/db/types";
 import { totpStep } from "@/lib/mfa/totp";
-import { clientIp, limit, presetFor } from "@/lib/http-guard/rate-limit";
+import { readBytesLimited, readJsonLimited } from "@/lib/http-guard/body";
+import { clearLimit, clientIp, limit, presetFor, tooMany } from "@/lib/http-guard/rate-limit";
 import { type McpScope, scopesFromOAuthScopeParam } from "@/lib/mcp/scopes";
 
 /** Access-token prefix. Static HEIMDALL_MCP_TOKEN values are not this shape. */
@@ -17,6 +20,9 @@ const ACCESS_SECONDS = 3600;
 const REFRESH_SECONDS = 30 * 24 * 3600;
 const SESSION_SECONDS = 12 * 3600;
 const MAX_REDIRECTS = 5;
+const REGISTER_MAX_BYTES = 8 * 1024;
+/** Token and authorize forms echo the signed client_id, so they need more room than register. */
+const FORM_MAX_BYTES = 32 * 1024;
 const COOKIE = "hm_oauth";
 
 const REDIRECT_HOSTS = [
@@ -95,9 +101,31 @@ function fresh(payload: Record<string, unknown>, kind: string): boolean {
   return payload.k === kind && typeof payload.exp === "number" && payload.exp > Date.now() / 1000;
 }
 
-export function accessTokenOk(token: string): boolean {
+/** Admins must have a second factor before any MCP credential works for them. */
+function needsEnrolment(user: User): boolean {
+  return user.role === "admin" && !user.mfa_enrolled;
+}
+
+/**
+ * The user a signed credential names, or null when it must no longer work: no
+ * `uid`/`sv` claim, user deleted or disabled, session_version bumped since, or an
+ * admin without MFA.
+ */
+async function liveUser(payload: Record<string, unknown>): Promise<User | null> {
+  if (typeof payload.uid !== "string" || typeof payload.sv !== "number") return null;
+  const user = await findUserById(payload.uid);
+  if (!user || user.disabled_at || needsEnrolment(user)) return null;
+  if (Number(user.session_version ?? 0) !== payload.sv) return null;
+  return user;
+}
+
+function userClaims(user: User): { uid: string; sv: number } {
+  return { uid: user.id, sv: Number(user.session_version ?? 0) };
+}
+
+export async function accessTokenOk(token: string): Promise<boolean> {
   const payload = open(token);
-  return Boolean(payload && fresh(payload, "access"));
+  return Boolean(payload && fresh(payload, "access") && (await liveUser(payload)));
 }
 
 /**
@@ -108,9 +136,9 @@ export function accessTokenOk(token: string): boolean {
 export function accessTokenScopes(token: string): McpScope[] | null {
   const payload = open(token);
   if (!payload || !fresh(payload, "access")) return null;
-  if (!Array.isArray(payload.scp) || payload.scp.length === 0) return null;
-  // Filter to known McpScope values via scopesFromOAuthScopeParam
-  return scopesFromOAuthScopeParam((payload.scp as string[]).join(","));
+  if (!Array.isArray(payload.scp)) return null;
+  // Filter to known McpScope values. A claim with none of them grants nothing.
+  return scopesFromOAuthScopeParam((payload.scp as string[]).join(",")) ?? [];
 }
 
 export function redirectAllowed(uri: string): boolean {
@@ -167,7 +195,7 @@ button{align-self:flex-start;background:var(--signal);color:#fff;border:0;paddin
   return response;
 }
 
-function sessionUser(request: Request): string | null {
+async function sessionUser(request: Request): Promise<User | null> {
   const raw = request.headers
     .get("cookie")
     ?.split(";")
@@ -176,13 +204,13 @@ function sessionUser(request: Request): string | null {
     ?.slice(COOKIE.length + 1);
   if (!raw) return null;
   const payload = open(decodeURIComponent(raw));
-  if (!payload || !fresh(payload, "session") || typeof payload.uid !== "string") return null;
-  return payload.uid;
+  if (!payload || !fresh(payload, "session")) return null;
+  return liveUser(payload);
 }
 
-function sessionCookie(userId: string, request: Request): string {
+function sessionCookie(user: User, request: Request): string {
   const exp = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
-  const token = sign({ k: "session", uid: userId, exp }) ?? "";
+  const token = sign({ k: "session", ...userClaims(user), exp }) ?? "";
   const secure = issuer(request).startsWith("https://") ? "; Secure" : "";
   return `${COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/oauth; Max-Age=${SESSION_SECONDS}${secure}`;
 }
@@ -219,14 +247,27 @@ export function authorizationServer(request: Request): Response {
   });
 }
 
+/** Capped form read: the parsed form (empty if unparseable), or null when over the cap. */
+async function cappedForm(request: Request): Promise<FormData | null> {
+  const raw = await readBytesLimited(request, FORM_MAX_BYTES);
+  if (!raw.ok) return null;
+  const headers = { "content-type": request.headers.get("content-type") ?? "" };
+  try {
+    return await new Response(raw.value, { headers }).formData();
+  } catch {
+    return new FormData();
+  }
+}
+
 export async function oauthRegister(request: Request): Promise<Response> {
   if (!secret()) return Response.json({ error: "server_error" }, { status: 500 });
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "invalid_client_metadata" }, { status: 400 });
+  const hit = limit({ key: `oauth-register|${clientIp(request)}`, ...presetFor("REGISTER") });
+  if (!hit.allowed) return tooMany(hit.retryAfter);
+  const raw = await readJsonLimited(request, REGISTER_MAX_BYTES);
+  if (!raw.ok) {
+    return Response.json({ error: "invalid_client_metadata" }, { status: raw.status });
   }
+  const body = raw.value;
   const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   const listed = record.redirect_uris;
   if (
@@ -283,19 +324,25 @@ function loginForm(fields: Record<string, string>, error = ""): string {
 }
 
 function allowForm(fields: Record<string, string>): string {
-  return `<p>Allow this client to read Heimdall?</p><form method="post" action="/oauth/authorize">${hidden({ ...fields, intent: "allow" })}<button>Allow</button></form>`;
+  const host = new URL(fields.redirect_uri).host;
+  return `<p>Allow this client to read Heimdall?</p><p>The sign-in code will be sent to <strong>${attr(host)}</strong>. Allow only if you recognise it.</p><form method="post" action="/oauth/authorize">${hidden({ ...fields, intent: "allow" })}<button>Allow</button></form>`;
 }
 
 async function userForLogin(login: string, password: string): Promise<Awaited<ReturnType<typeof findUserByLogin>>> {
   dummyHash ??= hashPassword(randomBytes(16).toString("hex"));
   const user = await findUserByLogin(login);
   const ok = await verifyPassword(password, user ? user.password_hash : await dummyHash);
-  return user && ok ? user : null;
+  return user && ok && !user.disabled_at ? user : null;
 }
 
 export async function oauthAuthorize(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  const form = request.method === "POST" ? await request.formData() : null;
+  const form = request.method === "POST" ? await cappedForm(request) : null;
+  if (request.method === "POST" && !form) {
+    return page("Authorize", "<p>Request too large.</p>", 413);
+  }
+  // Consent and credentials come from the POST body only, never the query string.
+  const posted = (name: string) => String(form?.get(name) ?? "");
   const field = (name: string) => String(form?.get(name) ?? url.searchParams.get(name) ?? "");
   const fields = {
     client_id: field("client_id"),
@@ -313,29 +360,39 @@ export async function oauthAuthorize(request: Request): Promise<Response> {
     return page("Authorize", "<p>This client is not registered.</p>", 400);
   }
 
-  let userId = sessionUser(request);
-  if (field("intent") === "login") {
-    const login = (field("login") || field("email")).trim().toLowerCase();
+  const intent = posted("intent");
+  let user = await sessionUser(request);
+  if (intent === "login") {
+    const login = (posted("login") || posted("email")).trim().toLowerCase();
     const hit = limit({ key: `oauth|${clientIp(request)}|${login}`, ...presetFor("LOGIN") });
     if (!hit.allowed) return page("Sign in", "<p>Too many attempts.</p>", 429);
-    const user = await userForLogin(login, field("password"));
-    if (!user) return page("Sign in", loginForm(fields, "Username, password, or code did not match."), 401);
-    if (user.mfa_enrolled) {
-      const code = field("code");
-      const step = user.totp_secret ? totpStep(user.totp_secret, code) : null;
-      const totpOk = step !== null && (await claimTotpStep(user.id, step));
-      const recoveryOk = !totpOk && (await consumeRecoveryCode(user.id, code));
+    const found = await userForLogin(login, posted("password"));
+    if (!found) return page("Sign in", loginForm(fields, "Username, password, or code did not match."), 401);
+    if (needsEnrolment(found)) {
+      return page("Sign in", "<p>Enrol MFA for this account in the Heimdall dashboard, then try again.</p>", 403);
+    }
+    if (found.mfa_enrolled) {
+      // Same per-account bucket as the dashboard MFA routes, counted before verifying.
+      const mfaKey = `mfa|${found.id}`;
+      if (!limit({ key: mfaKey, ...presetFor("MFA") }).allowed) {
+        return page("Sign in", "<p>Too many attempts.</p>", 429);
+      }
+      const code = posted("code");
+      const step = found.totp_secret ? totpStep(found.totp_secret, code) : null;
+      const totpOk = step !== null && (await claimTotpStep(found.id, step));
+      const recoveryOk = !totpOk && (await consumeRecoveryCode(found.id, code));
       if (!totpOk && !recoveryOk) {
         return page("Sign in", loginForm(fields, "Username, password, or code did not match."), 401);
       }
+      clearLimit(mfaKey);
     }
-    userId = user.id;
+    user = found;
   }
 
-  if (!userId) return page("Sign in", loginForm(fields));
-  if (field("intent") !== "allow") {
+  if (!user) return page("Sign in", loginForm(fields));
+  if (intent !== "allow") {
     const headers = new Headers();
-    if (field("intent") === "login") headers.append("set-cookie", sessionCookie(userId, request));
+    if (intent === "login") headers.append("set-cookie", sessionCookie(user, request));
     return page("Allow", allowForm(fields), 200, headers);
   }
 
@@ -348,6 +405,7 @@ export async function oauthAuthorize(request: Request): Promise<Response> {
     ch: fields.code_challenge,
     jti: randomBytes(16).toString("hex"),
     exp,
+    ...userClaims(user),
     ...(requestedScopes ? { scp: requestedScopes } : {}),
   });
   if (!code) return page("Authorize", "<p>HEIMDALL_SESSION_SECRET is unset.</p>", 500);
@@ -357,9 +415,13 @@ export async function oauthAuthorize(request: Request): Promise<Response> {
   return Response.redirect(target, 303);
 }
 
-function issued(clientId: string, scopes?: McpScope[] | null): Record<string, string | number> | null {
+function issued(
+  clientId: string,
+  user: User,
+  scopes?: McpScope[] | null,
+): Record<string, string | number> | null {
   const exp = Math.floor(Date.now() / 1000);
-  const scopeExtra = scopes ? { scp: scopes } : {};
+  const scopeExtra = { ...userClaims(user), ...(scopes ? { scp: scopes } : {}) };
   const access = sign({ k: "access", cid: clientId, exp: exp + ACCESS_SECONDS, ...scopeExtra });
   const refresh = sign({
     k: "refresh",
@@ -378,7 +440,10 @@ function issued(clientId: string, scopes?: McpScope[] | null): Record<string, st
 }
 
 export async function oauthToken(request: Request): Promise<Response> {
-  const form = await request.formData();
+  const hit = limit({ key: `oauth-token|${clientIp(request)}`, ...presetFor("WEBHOOK") });
+  if (!hit.allowed) return tooMany(hit.retryAfter);
+  const form = await cappedForm(request);
+  if (!form) return Response.json({ error: "invalid_request" }, { status: 413 });
   const grant = String(form.get("grant_type") || "");
   const clientId = String(form.get("client_id") || "");
   if (grant === "authorization_code") {
@@ -391,13 +456,16 @@ export async function oauthToken(request: Request): Promise<Response> {
       payload.cid !== clientId ||
       payload.redir !== redirectUri ||
       payload.ch !== pkce(verifier) ||
-      typeof payload.jti !== "string" ||
-      !remember(payload.jti)
+      typeof payload.jti !== "string"
     ) {
       return Response.json({ error: "invalid_grant" }, { status: 400 });
     }
+    const user = await liveUser(payload);
+    if (!user || !remember(payload.jti)) {
+      return Response.json({ error: "invalid_grant" }, { status: 400 });
+    }
     const codeScp = Array.isArray(payload.scp) ? (payload.scp as McpScope[]) : null;
-    const tokens = issued(clientId, codeScp);
+    const tokens = issued(clientId, user, codeScp);
     return tokens
       ? Response.json(tokens)
       : Response.json({ error: "server_error" }, { status: 500 });
@@ -408,13 +476,16 @@ export async function oauthToken(request: Request): Promise<Response> {
       !payload ||
       !fresh(payload, "refresh") ||
       payload.cid !== clientId ||
-      typeof payload.jti !== "string" ||
-      !remember(payload.jti)
+      typeof payload.jti !== "string"
     ) {
       return Response.json({ error: "invalid_grant" }, { status: 400 });
     }
+    const user = await liveUser(payload);
+    if (!user || !remember(payload.jti)) {
+      return Response.json({ error: "invalid_grant" }, { status: 400 });
+    }
     const refreshScp = Array.isArray(payload.scp) ? (payload.scp as McpScope[]) : null;
-    const tokens = issued(clientId, refreshScp);
+    const tokens = issued(clientId, user, refreshScp);
     return tokens
       ? Response.json(tokens)
       : Response.json({ error: "server_error" }, { status: 500 });

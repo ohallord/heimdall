@@ -82,6 +82,18 @@ export async function upsertOidcProvider(input: {
   return (await getOidcProvider(id))!;
 }
 
+/**
+ * HEIMDALL_OIDC_ALLOWED_DOMAINS (comma-separated). Unset allows any account the IdP
+ * authenticates; set, SSO needs a verified email in one of these exact domains.
+ */
+function domainAllowed(email: string, verified: boolean): boolean {
+  const raw = (process.env.HEIMDALL_OIDC_ALLOWED_DOMAINS ?? "").trim();
+  if (!raw) return true;
+  // A value with no usable domain (",") allows nobody.
+  const domains = raw.split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
+  return verified && domains.includes(email.slice(email.lastIndexOf("@") + 1).toLowerCase());
+}
+
 export async function findOrCreateOidcUser(input: {
   orgId: string;
   providerId: string;
@@ -91,6 +103,10 @@ export async function findOrCreateOidcUser(input: {
   /** True only when the IdP asserted email_verified=true for this address. */
   emailVerified?: boolean;
 }): Promise<User> {
+  if (!domainAllowed(input.email, input.emailVerified === true)) {
+    const { OidcError } = await import("./client");
+    throw new OidcError("domain_not_allowed");
+  }
   const db = await getDb();
   const bySub = await db.query<User>(
     `SELECT * FROM users WHERE oidc_provider_id = $1 AND oidc_sub = $2 LIMIT 1`,

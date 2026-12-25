@@ -115,7 +115,7 @@ export function MetricsRetentionForm({
             </button>
           ) : (
             <p className="text-sm text-muted">
-              Retention editing requires operator or admin role.
+              Retention editing requires the admin role.
             </p>
           )}
         </div>

@@ -7,8 +7,9 @@
 #
 # Env:
 #   HUB_URL                        hub origin (required to install)
+#   HEIMDALL_ALLOW_INSECURE=1      accept a plain-http HUB_URL on a public host
 #   OTEL_TOKEN_FILE / OTEL_TOKEN   hdo_… ingest token (file preferred)
-#   OTELCOL_VERSION                default 0.111.0 (same as the Helm chart)
+#   OTELCOL_VERSION                default 0.167.0 (same as the Helm chart)
 #   OTELCOL_BIN                    use this binary; skips download (offline / air-gapped)
 #   OTELCOL_DOWNLOAD_BASE          release URL base (mirror); default GitHub releases
 #   AGENT_ID                       agt_… to bind metrics/logs to a Heimdall agent
@@ -24,7 +25,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/lib/otel-token.sh
 source "${ROOT}/scripts/lib/otel-token.sh"
 
-OTELCOL_VERSION="${OTELCOL_VERSION:-0.111.0}"
+OTELCOL_VERSION="${OTELCOL_VERSION:-0.167.0}"
 OTELCOL_DOWNLOAD_BASE="${OTELCOL_DOWNLOAD_BASE:-https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download}"
 HUB_URL="${HUB_URL:-}"
 INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"
@@ -81,7 +82,7 @@ render_config() {
   if [[ -n "$LOG_PATHS" ]]; then
     content="$(sed \
       -e "s|include: \[\]|include: $(yaml_list_from_csv "$LOG_PATHS")|" \
-      -e 's|receivers: \[journald\]|receivers: [journald, filelog]|' <<<"$content")"
+      -e 's|receivers: \[journald\]|receivers: [journald, file_log]|' <<<"$content")"
   fi
   if [[ -n "$AGENT_ID" ]]; then
     content="$(sed \
@@ -237,7 +238,7 @@ do_install() {
 }
 
 case "${1:-}" in
-  -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
   --uninstall) do_uninstall ;;
   "") do_install ;;
   *) die "unknown argument: $1 (use --help)" ;;

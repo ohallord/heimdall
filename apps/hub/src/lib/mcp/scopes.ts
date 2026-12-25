@@ -26,6 +26,7 @@ function validScope(s: string): s is McpScope {
  * Parse a comma-separated list of scope group names (e.g. the
  * `HEIMDALL_MCP_TOKEN_SCOPES` env var).  Unknown names are ignored.
  * Empty / unset → null (all tools allowed).
+ * Only unknown names (a typo) → [] (no tools).
  */
 export function parseScopes(raw?: string | null): McpScope[] | null {
   if (!raw?.trim()) return null;
@@ -33,7 +34,7 @@ export function parseScopes(raw?: string | null): McpScope[] | null {
     .split(",")
     .map((s) => s.trim())
     .filter(validScope);
-  return scopes.length > 0 ? scopes : null;
+  return scopes;
 }
 
 /**
@@ -42,7 +43,7 @@ export function parseScopes(raw?: string | null): McpScope[] | null {
  *   - "mcp:logs"        → ["logs"]
  *   - "logs"            → ["logs"]  (bare group name)
  *   - space- or comma-separated combinations
- * Empty / unset → null (all tools).
+ * Empty / unset → null (all tools).  Only unknown names → [] (no tools).
  */
 export function scopesFromOAuthScopeParam(raw?: string | null): McpScope[] | null {
   if (!raw?.trim()) return null;
@@ -54,7 +55,7 @@ export function scopesFromOAuthScopeParam(raw?: string | null): McpScope[] | nul
     const name = part.startsWith("mcp:") ? part.slice(4) : part;
     if (validScope(name) && !scopes.includes(name)) scopes.push(name);
   }
-  return scopes.length > 0 ? scopes : null;
+  return scopes;
 }
 
 /** Returns true when the tool is allowed by the given scope list (null = all). */

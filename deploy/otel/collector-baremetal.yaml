@@ -11,7 +11,7 @@
 #
 # Log filters (edit after install, or let install-otelcol.sh template):
 #   journald.units — leave empty for all units (noisy); prefer an allow-list
-#   filelog.include — optional extra files (e.g. /var/log/myapp/*.log)
+#   file_log.include — optional extra files (e.g. /var/log/myapp/*.log)
 
 receivers:
   # Phase 29: apps send OTLP traces here (OTEL_EXPORTER_OTLP_ENDPOINT=http://<collector>:4318).
@@ -22,7 +22,7 @@ receivers:
       http:
         endpoint: 127.0.0.1:4318
 
-  hostmetrics:
+  host_metrics:
     collection_interval: 30s
     scrapers:
       cpu:
@@ -37,7 +37,7 @@ receivers:
     units: []
     start_at: end
 
-  filelog:
+  file_log:
     # Disabled by default (empty include). Example:
     # include: [/var/log/myapp/*.log]
     include: []
@@ -57,7 +57,7 @@ processors:
       #   action: upsert
 
 exporters:
-  otlphttp/heimdall:
+  otlp_http/heimdall:
     endpoint: ${env:HEIMDALL_OTLP_ENDPOINT}
     encoding: json
     headers:
@@ -68,17 +68,17 @@ exporters:
 service:
   pipelines:
     metrics:
-      receivers: [hostmetrics]
+      receivers: [host_metrics]
       processors: [resource, batch]
-      exporters: [otlphttp/heimdall]
+      exporters: [otlp_http/heimdall]
     logs:
-      # filelog with include: [] fails startup ("'include' must be specified"), so it is
-      # left out here. Set include above and use [journald, filelog] (LOG_PATHS does both).
+      # file_log with include: [] fails startup ("'include' must be specified"), so it is
+      # left out here. Set include above and use [journald, file_log] (LOG_PATHS does both).
       receivers: [journald]
       processors: [resource, batch]
-      exporters: [otlphttp/heimdall]
+      exporters: [otlp_http/heimdall]
     traces:
       # No resource processor: keep each app's own service.name.
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlphttp/heimdall]
+      exporters: [otlp_http/heimdall]

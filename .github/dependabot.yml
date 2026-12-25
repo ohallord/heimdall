@@ -41,3 +41,22 @@ updates:
     directory: /apps/agent
     schedule:
       interval: weekly
+
+  # Compose images (postgres). The heimdall images come from variables and are skipped.
+  - package-ecosystem: docker-compose
+    directory: /deploy/docker
+    schedule:
+      interval: weekly
+    ignore:
+      # A new Postgres major cannot start on the old data directory.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
+  # `image:` references in the chart's values.yaml (postgres, otel collector, beyla).
+  - package-ecosystem: helm
+    directory: /deploy/helm/heimdall
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

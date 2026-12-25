@@ -86,8 +86,41 @@ np=$(render "${O[@]}" | doc NetworkPolicy heimdall-otelcol)
 [[ -n "$np" ]] || fail "no OTLP NetworkPolicy by default"
 grep -q 'namespaceSelector: {}' <<<"$np" || fail "default policy must admit all in-cluster namespaces"
 grep -q 'port: 4318' <<<"$np" || fail "policy misses 4318"
-render "${O[@]}" --set otel.collector.networkPolicy.enabled=false | grep -q 'kind: NetworkPolicy' && fail "policy with enabled=false"
-render "${O[@]}" --set otel.collector.traces=false | grep -q 'kind: NetworkPolicy' && fail "policy without traces"
+[[ -z "$(render "${O[@]}" --set otel.collector.networkPolicy.enabled=false | doc NetworkPolicy heimdall-otelcol)" ]] || fail "policy with enabled=false"
+[[ -z "$(render "${O[@]}" --set otel.collector.traces=false | doc NetworkPolicy heimdall-otelcol)" ]] || fail "policy without traces"
 render "${O[@]}" --set 'otel.collector.networkPolicy.namespaces={heimdall}' | doc NetworkPolicy heimdall-otelcol \
   | grep -q 'values: \["heimdall"\]' || fail "namespace restriction not rendered"
+# Postgres NetworkPolicy: 5432 only from the hub and the backup job.
+B_ON=(--set postgres.backup.enabled=true)
+out=$(render "${B_ON[@]}")
+np=$(doc NetworkPolicy heimdall-postgres <<<"$out")
+[[ -n "$np" ]] || fail "no Postgres NetworkPolicy by default"
+# The policy selects the Postgres pod, ingress only, on 5432.
+grep -A4 '^  podSelector:' <<<"$np" | grep -q 'app.kubernetes.io/component: postgres$' || fail "policy does not select postgres"
+grep -q 'policyTypes: \["Ingress"\]' <<<"$np" || fail "policy must be ingress only"
+grep -q 'port: 5432' <<<"$np" || fail "policy misses 5432"
+grep -qE 'namespaceSelector|ipBlock' <<<"$np" && fail "policy admits more than named pods"
+[[ "$(sed -n '/^  ingress:/,$p' <<<"$np" | grep -c 'podSelector:')" == 2 ]] || fail "policy must name exactly the two clients"
+# Every client pod carries the labels the policy admits.
+for pair in Deployment:heimdall-hub:hub CronJob:heimdall-postgres-backup:postgres-backup; do
+  IFS=: read -r kind name comp <<<"$pair"
+  sed -n '/^  ingress:/,$p' <<<"$np" | grep -q "app.kubernetes.io/component: $comp$" || fail "policy does not admit $comp"
+  d=$(doc "$kind" "$name" <<<"$out")
+  awk '/^ *template:/{t=1} t' <<<"$d" | grep -q "app.kubernetes.io/component: $comp$" || fail "$name pod lacks component $comp"
+  awk '/^ *template:/{t=1} t' <<<"$d" | grep -q 'app.kubernetes.io/name: heimdall$' || fail "$name pod lacks name label"
+done
+# No other rendered workload connects to the bundled database without being admitted.
+[[ "$(grep -cE 'name: (DATABASE_URL|PGHOST)$' <<<"$out")" == 2 ]] || fail "new database client: add it to the NetworkPolicy"
+# The backup job waits for the policy to admit its new pod.
+doc CronJob heimdall-postgres-backup <<<"$out" | grep -q 'pg_isready' || fail "backup does not wait for Postgres"
+
+extra=$(render --set 'postgres.networkPolicy.extraFrom[0].ipBlock.cidr=192.0.2.0/24' | doc NetworkPolicy heimdall-postgres)
+grep -q 'cidr: 192.0.2.0/24' <<<"$extra" || fail "extraFrom not rendered"
+[[ -z "$(render --set postgres.networkPolicy.enabled=false | doc NetworkPolicy heimdall-postgres)" ]] \
+  || fail "Postgres policy with enabled=false"
+[[ -z "$(render --set postgres.enabled=false | doc NetworkPolicy heimdall-postgres)" ]] \
+  || fail "Postgres policy with an external database"
+# --reuse-values from an older release has no postgres.networkPolicy key: still on.
+[[ -n "$(render --set postgres.networkPolicy=null | doc NetworkPolicy heimdall-postgres)" ]] \
+  || fail "policy missing when the values key is absent"
 echo "ok"

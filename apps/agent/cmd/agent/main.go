@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -314,39 +317,97 @@ func runWatchLogs(args []string) {
 	}
 }
 
+// The hub accepts 500 lines and 2 MiB per log request (apps/hub/src/lib/logs/ingest.ts,
+// app/api/v1/agents/logs/route.ts); stay under both.
+const (
+	maxBatchLines = 500
+	maxBatchBytes = 1536 << 10
+	maxPathLines  = 200
+)
+
+// pushLogs sends the next batch of log lines. Offsets move only once the hub has
+// accepted the lines, or has rejected them in a way a retry cannot fix.
 func pushLogs(client *handshake.Client, agentID string, cfg config.Config, offsets map[string]int64) error {
 	if len(cfg.LogPaths) == 0 {
 		return nil
 	}
 	var batch []handshake.LogLinePayload
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	pending := map[string]int64{}
+	// Each path gets an equal share, so a busy file cannot starve the others.
+	lineShare := min(maxPathLines, max(1, maxBatchLines/len(cfg.LogPaths)))
+	byteShare := maxBatchBytes / len(cfg.LogPaths)
+	batchBytes := 0
 	for _, path := range cfg.LogPaths {
-		off := offsets[path]
-		lines, next, err := logs.ReadNewLines(path, off, 200)
+		room := min(lineShare, maxBatchLines-len(batch))
+		if room <= 0 {
+			break
+		}
+		lines, next, err := logs.ReadNewLines(path, offsets[path], room)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "tail %s: %v\n", path, err)
 			continue
 		}
-		offsets[path] = next
+		pathBytes, taken := 0, 0
 		for _, line := range lines {
-			batch = append(batch, handshake.LogLinePayload{
-				Source:     line.Source,
-				Line:       line.Text,
-				ObservedAt: now,
-			})
+			item := handshake.LogLinePayload{Source: line.Source, Line: line.Text, ObservedAt: now}
+			// Measure as encoded: escaping can grow a line six-fold.
+			raw, err := json.Marshal(item)
+			if err != nil {
+				return err
+			}
+			size := len(raw) + 1
+			if batchBytes+size > maxBatchBytes || (taken > 0 && pathBytes+size > byteShare) {
+				break
+			}
+			batch = append(batch, item)
+			batchBytes += size
+			pathBytes += size
+			taken++
+		}
+		switch {
+		case taken == len(lines):
+			pending[path] = next
+		case taken > 0:
+			pending[path] = lines[taken-1].End
+		}
+	}
+	commit := func() {
+		for path, off := range pending {
+			offsets[path] = off
 		}
 	}
 	if len(batch) == 0 {
+		commit()
 		return nil
 	}
 	res, err := client.IngestLogs(agentID, batch)
 	if err != nil {
+		if permanentlyRejected(err) {
+			commit()
+			return fmt.Errorf("hub rejected %d log lines, skipping them: %w", len(batch), err)
+		}
 		return err
 	}
+	commit()
 	if res.Matches > 0 {
 		fmt.Printf("log ingest lines=%d matches=%d alerts=%d\n", res.Lines, res.Matches, res.AlertsFired)
 	}
 	return nil
+}
+
+// permanentlyRejected reports a status that means the batch itself is bad, so resending it
+// cannot help. Everything else, including a proxy's 404, is retried.
+func permanentlyRejected(err error) bool {
+	var se *handshake.StatusError
+	if !errors.As(err, &se) {
+		return false
+	}
+	switch se.Status {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
+		return true
+	}
+	return false
 }
 
 func runScanImage(args []string) {

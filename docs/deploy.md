@@ -82,9 +82,10 @@ curl -fsSL https://<hub>/install.sh | sudo bash -s -- --uninstall   # PURGE=1 al
 - Every file comes from `/downloads/<name>` and is checked against the hub's `/downloads/SHA256SUMS` before anything is installed; a mismatch installs nothing. `SHA256SUMS` comes from the same hub, so on its own it only catches corruption or a truncated download, not a tampered hub or a man in the middle. Trust rests on TLS to the hub.
 - **https is required.** The installer refuses a plain `http://` hub unless it is loopback (`127.0.0.1`, `localhost`, `[::1]`). On a trusted LAN opt in with `curl -fsSL http://<hub>/install.sh | sudo HEIMDALL_ALLOW_INSECURE=1 bash`; the opt-in is written to `/etc/heimdall/agent.env` so the agent keeps accepting it.
 - **Pin the manifest** when you have the hash from another channel (release notes, another admin, a host you already trust): `curl -fsSL https://<hub>/install.sh | sudo EXPECTED_SHA256=<sha256 of SHA256SUMS> bash`. A different `SHA256SUMS` installs nothing. Get the value with `curl -fsSL https://<hub>/downloads/SHA256SUMS | sha256sum`.
-- Prefer the prompt or `TOKEN_FILE`. With `sudo TOKEN=… bash` the token is part of sudo's command line, which systemd-journald records (`_CMDLINE`) and log shippers forward. The hub redacts Heimdall tokens (`hdt_`, `hda_`, `hdb_`, `hdo_`, `hdu_`, `hdr_`) from ingested logs, but the host journal and any other log tool keep the plain value.
+- Prefer the prompt or `TOKEN_FILE`. With `sudo TOKEN=… bash` the token is part of sudo's command line, which systemd-journald records (`_CMDLINE`) and log shippers forward. The hub redacts Heimdall tokens (`hdt_`, `hda_`, `hdb_`, `hdo_`, `hdu_`, `hdr_`, `hmcp_`, `hmo.`) from ingested logs, but the host journal and any other log tool keep the plain value.
 - Tokens come from `TOKEN_FILE`, `TOKEN`, or a prompt on the terminal (works under `curl | bash`); `OTEL_TOKEN_FILE` / `OTEL_TOKEN` likewise. Pass-through: `HOSTNAME_VALUE`, `CLUSTER_ID`, `ENABLE_K8S`, `LOG_UNITS`, `LOG_PATHS`, `DRY_RUN=1`.
 - When a `docker` group exists the agent user joins it so container metrics work. That is root-equivalent access to Docker on that host; pass `DOCKER=0` to skip (container metrics are then skipped, logged once). Re-running the installer restarts the agent, so it also upgrades it.
+- S.M.A.R.T. disk health is off by default, see [below](#smart-disk-health).
 - Linux + systemd, x86_64 / aarch64. Under the hood it runs the same `install-agent.sh` / `install-otelcol.sh` documented below.
 - The hub image builds the agent at image build time (`scripts/build-dist.sh`; the agent version is the git SHA under `deploy-cluster.sh`). Compose needs v2.17+ for `additional_contexts`. Outside Docker, run `scripts/build-dist.sh` once; `/downloads/*` returns 404 with that hint until you do.
 
@@ -104,6 +105,17 @@ HUB_URL=http://127.0.0.1:43123 TOKEN=hdt_dev DRY_RUN=1 ./scripts/install-agent.s
 ```
 
 Unit: [`deploy/systemd/heimdall-agent.service`](../deploy/systemd/heimdall-agent.service). Env: `/etc/heimdall/agent.env`. Script creates system user `heimdall` and `/var/lib/heimdall` when missing.
+
+#### S.M.A.R.T. disk health
+
+The agent unit has no extra groups and no capabilities. `smartctl` needs group `disk`, `CAP_SYS_ADMIN` and `CAP_SYS_RAWIO`, which is root-equivalent, so it is opt-in:
+
+```bash
+curl -fsSL https://<hub>/install.sh | sudo bash -s -- --with-smart   # or sudo WITH_SMART=1 bash
+HUB_URL=… TOKEN=… ./scripts/install-agent.sh --with-smart            # also install-baremetal.sh
+```
+
+This writes `/etc/systemd/system/heimdall-agent.service.d/smart.conf`. An upgrade of an install that already has the `disk` group (the previous unit, or your own drop-in) keeps disk health on and says so. `WITH_SMART=0` removes the installer's drop-in (your own drop-ins are left, with a warning), and uninstall removes it too.
 
 **Agent + OpenTelemetry (metrics + journal/file logs)** — preferred for bare metal that should report service logs:
 
@@ -142,9 +154,10 @@ Agent log tailing (`HEIMDALL_LOG_PATHS`) refuses a path whose last component is 
 | `HEIMDALL_ALERTS_PAUSED` | Hub | `true`/`1` kills all outbound notifications (email, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty, webhook) (lab emergency stop); also `POST /api/v1/alerts/pause` |
 | `HEIMDALL_BOOTSTRAP_TOKEN` | Hub + agents | First-agent / bootstrap register **and** legacy ingest (Bearer). **Required everywhere: no shipped default** (Compose and Helm refuse to start/render without it; the dev token needs `HEIMDALL_DEV=1`, never in production). Generate with `openssl rand -hex 32`. In Helm prefer `hub.existingSecret.name` (key `bootstrap-token`) over a plaintext value. |
 | `HEIMDALL_ORG_ID` | Hub | Optional pin: bootstrap-token register and the read-only MCP use this org id (otherwise the org that already has admin users) |
-| `HEIMDALL_MCP_TOKEN` | Hub | Bearer for read-only `POST /mcp`. **Empty default, never generated.** Unset or empty: only localhost / 127.0.0.1 / ::1. Generate with `openssl rand -hex 32`. Helm stores it in `<release>-secrets` key `mcp-token` (or `hub.mcp.existingSecret`). Session cookies do not authorize `/mcp`. | 
-| `HEIMDALL_MCP_ALLOWED_HOSTS` | Hub | Comma-separated Host allowlist when the MCP token is set (LAN host and the public tunnel host). Empty: any Host, bearer is the guard. Localhost is always allowed. |
+| `HEIMDALL_MCP_TOKEN` | Hub | Bearer for read-only `POST /mcp`. **Empty default, never generated.** `/mcp` always needs a bearer token; unset or empty means no static bearer. Generate with `openssl rand -hex 32`. Helm stores it in `<release>-secrets` key `mcp-token` (or `hub.mcp.existingSecret`). Session cookies do not authorize `/mcp`. | 
+| `HEIMDALL_MCP_ALLOWED_HOSTS` | Hub | Comma-separated MCP Host allowlist (LAN host and the public tunnel host). Empty: any Host, bearer is the guard. Localhost is always allowed. |
 | `DATABASE_URL` | Hub | `postgres://…` (omit for PGlite/dev) |
+| `HEIMDALL_OIDC_ALLOWED_DOMAINS` | Hub | Optional comma-separated email domains for OIDC sign-in. Needs `email_verified=true`. Unset = any IdP account. |
 | `HEIMDALL_PUBLIC_URL` | Hub | Canonical public origin (OIDC + WebAuthn); use `https://` in production so session cookies are Secure |
 | `HEIMDALL_RP_ID` / `HEIMDALL_ORIGIN` | Hub | Passkey relying party |
 
@@ -213,7 +226,9 @@ Set a distinct `agent.clusterId` per cluster Deployment. Activate the cluster in
 
 **Resources and probes.** Hub, agent and Postgres ship with requests and limits (`hub.resources`, `agent.resources`, `postgres.resources`; defaults 256Mi/1Gi, 64Mi/256Mi, 512Mi/2Gi memory request/limit) so they are Burstable rather than BestEffort and are not the first pods the kernel kills when a node runs out of memory. The hub has startup, readiness and liveness probes on `/api/v1/health` (`hub.startupProbe`, `hub.readinessProbe`, `hub.livenessProbe`; set one to `{}` to drop it). The agent has no HTTP listener, so it has no probe.
 
-**Postgres backup.** `postgres.backup.enabled=true` adds a CronJob (`postgres.backup.schedule`, default daily 03:17) that runs `pg_dump` with the Postgres image, gzips to `<release>-postgres-backup` (PVC, `postgres.backup.persistence.size`, default 5Gi, kept on uninstall) and retains the newest `postgres.backup.keep` (default 7). Restore: `gunzip -c <file> | psql -h <release>-postgres -U <user> -d <database>`. Off by default; `values-host-mounts.yaml` turns it on. The dumps live on the same node as the database, so copy them off-host for real disaster recovery.
+**Postgres backup.** `postgres.backup.enabled=true` adds a CronJob (`postgres.backup.schedule`, default daily 03:17) that runs `pg_dump` with the Postgres image, gzips to `<release>-postgres-backup` (PVC, `postgres.backup.persistence.size`, default 5Gi, kept on uninstall) and retains the newest `postgres.backup.keep` (default 7). Restore: `gunzip -c <file> | kubectl exec -i deploy/<release>-postgres -- psql -U <user> -d <database>`. Off by default; `values-host-mounts.yaml` turns it on. The dumps live on the same node as the database, so copy them off-host for real disaster recovery.
+
+**Postgres NetworkPolicy.** With the bundled Postgres the chart allows port 5432 only from the hub and backup pods (`postgres.networkPolicy.enabled`, default on; not rendered with an external database). Admit your own clients with `postgres.networkPolicy.extraFrom` (NetworkPolicyPeer entries); `kubectl exec` and `kubectl port-forward` keep working. An install that predates generated passwords may still use the old default password `heimdall`: rotate it with [the Postgres password runbook](runbooks/postgres-password.md).
 
 **OTLP receivers.** With `otel.collector.traces` (daemonset) the chart adds a NetworkPolicy (`otel.collector.networkPolicy.enabled`, default on) so only pods inside the cluster reach 4317/4318; the receivers have no auth. Narrow it with `networkPolicy.namespaces`, or admit hostNetwork senders with `networkPolicy.extraFrom` (e.g. `[{ipBlock: {cidr: <node CIDR>}}]`). It needs a CNI that enforces NetworkPolicy (k3s does).
 
@@ -319,7 +334,8 @@ Wizard collects the first GitHub org + GitLab project. Add more anytime under **
 1. Admin → **Identity & backup** (`/dashboard/admin`): add issuer, client id/secret, scopes.
 2. Register redirect URI `{public}/api/v1/auth/oidc/callback` on the IdP.
 3. Login page lists enabled providers. New SSO users land as `viewer` (link existing email to reuse an account).
-4. Local password + MFA remain available; admins with MFA enrolled still verify TOTP after SSO.
+   Set `HEIMDALL_OIDC_ALLOWED_DOMAINS` (comma-separated, exact domains) to refuse SSO, both account creation and sign-in, unless the IdP asserts a verified email in one of them. Unset admits any account at the IdP.
+4. Local password + MFA remain available; admins with MFA enrolled still verify TOTP after SSO, and admins without it must enrol before using the console.
 
 ## Backup / restore
 

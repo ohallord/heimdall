@@ -19,4 +19,9 @@ describe("redactSecrets", () => {
     const line = "agent agt_hosu3bf41d8cm38h hdt_short shadow_password=x";
     expect(redactSecrets(line)).toBe(line);
   });
+
+  it("redacts the hub's MCP and OAuth tokens", () => {
+    const line = "a=hmcp_0123456789abcdefABCDEF b=hmo.eyJrIjoiYWNjZXNzIn0.0123456789abcdefABCDEF-_x end";
+    expect(redactSecrets(line)).toBe("a=hmcp_[REDACTED] b=hmo.[REDACTED] end");
+  });
 });

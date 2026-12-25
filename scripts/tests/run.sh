@@ -31,11 +31,20 @@ run setup-hostname \
 run install-server-dry-run \
   ./scripts/tests/test-install-server.sh
 
+run install-agent-trivy \
+  ./scripts/tests/test-install-agent-trivy.sh
+
+run install-agent-smart \
+  ./scripts/tests/test-install-agent-smart.sh
+
 run enroll-agent-dry-run \
   ./scripts/tests/test-enroll-agent.sh
 
 run publish-push-refusal \
   ./scripts/tests/test-publish-gates.sh
+
+run publish-test-isolation \
+  ./scripts/tests/test-publish-isolation.sh
 
 run expose-mcp-ingress \
   ./scripts/tests/test-expose-mcp.sh

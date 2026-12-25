@@ -111,4 +111,39 @@ spec:
     - name: postgres
       port: 5432
       targetPort: postgres
+{{- /* `dig` keeps the default (on) under `helm upgrade --reuse-values`. */ -}}
+{{- if dig "networkPolicy" "enabled" true .Values.postgres }}
+---
+# Only the hub and the backup job reach the bundled database. A new client needs a rule here
+# (or postgres.networkPolicy.extraFrom). `kubectl exec` and `port-forward` are not affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "heimdall.name" . }}-postgres
+  labels:
+    {{- include "heimdall.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "heimdall.name" . }}
+      app.kubernetes.io/component: postgres
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "heimdall.name" . }}
+              app.kubernetes.io/component: hub
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "heimdall.name" . }}
+              app.kubernetes.io/component: postgres-backup
+        {{- with (dig "networkPolicy" "extraFrom" (list) .Values.postgres) }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 5432
+{{- end }}
 {{- end }}

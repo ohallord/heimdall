@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { getSession } from "@/lib/auth/session";
+import { signOutAction } from "@/lib/auth/sign-out";
 import {
   findUserById,
   getPrimaryOrg,
@@ -9,13 +9,6 @@ import {
 } from "@/lib/db/store";
 
 export const dynamic = "force-dynamic";
-
-async function logoutAction() {
-  "use server";
-  const session = await getSession();
-  session.destroy();
-  redirect("/login");
-}
 
 export default async function DashboardLayout({
   children,
@@ -29,7 +22,8 @@ export default async function DashboardLayout({
   }
 
   const session = await getSession();
-  if (!session.isLoggedIn) {
+  // No chrome (org name, alarm count) before an admin has passed MFA.
+  if (!session.isLoggedIn || (session.role === "admin" && !session.mfaVerified)) {
     return <>{children}</>;
   }
 
@@ -53,7 +47,7 @@ export default async function DashboardLayout({
             : null
       }
       openAlarmsCount={openAlarms.length}
-      logoutAction={logoutAction}
+      logoutAction={signOutAction}
     >
       {children}
     </DashboardShell>

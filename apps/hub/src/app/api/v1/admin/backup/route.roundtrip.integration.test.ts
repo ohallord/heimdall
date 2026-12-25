@@ -15,6 +15,7 @@ import {
   listAlertChannels,
   listAlertRules,
   listMcpTokens,
+  markMfaEnrolled,
   revokeMcpToken,
   upsertAlertChannel,
 } from "@/lib/db/store";
@@ -24,6 +25,7 @@ async function newOrg(name: string) {
   const { org, user } = await createOrgAndAdmin({
     orgName: name, adminName: "A", email: `${name}@example.com`, password: "Correct-Horse-Battery-9",
   });
+  await markMfaEnrolled(user.id);
   return { orgId: org.id, userId: user.id };
 }
 

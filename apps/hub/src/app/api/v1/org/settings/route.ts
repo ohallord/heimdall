@@ -159,6 +159,14 @@ async function patchHandler(request: Request) {
     if (!body.success) {
       return NextResponse.json({ error: body.error.flatten() }, { status: 400 });
     }
+    // Retention also prunes audit rows, so it needs the admin-level permission.
+    if (
+      body.data.metricsRetentionDays !== undefined ||
+      body.data.logsRetentionDays !== undefined ||
+      body.data.tracesRetentionDays !== undefined
+    ) {
+      await requireSession({ permission: "settings:write" });
+    }
 
     let metricsRetentionDays = await getMetricsRetentionDays(orgId);
     let logsRetentionDays = await getLogsRetentionDays(orgId);

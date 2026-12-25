@@ -5,7 +5,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
 vi.mock("iron-session", () => ({ getIronSession: async () => session }));
 
 import { resetDbForTests } from "@/lib/db/client";
-import { createOrgAndAdmin, ensureBootstrapOrg } from "@/lib/db/store";
+import { createOrgAndAdmin, markMfaEnrolled, ensureBootstrapOrg } from "@/lib/db/store";
 import { areAlertsPaused, setAlertsPaused } from "@/lib/alerts/pause";
 import { POST } from "./route";
 
@@ -28,6 +28,8 @@ describe("hub-wide alert pause on a multi-org hub", () => {
     const first = await createOrgAndAdmin({ orgName: "Main", adminName: "A", email: "a@example.com", password: "Correct-Horse-Battery-9" });
     expect((await ensureBootstrapOrg()).id).toBe(first.org.id);
     const second = await createOrgAndAdmin({ orgName: "Tenant", adminName: "B", email: "b@example.com", password: "Correct-Horse-Battery-9" });
+    await markMfaEnrolled(first.user.id);
+    await markMfaEnrolled(second.user.id);
     Object.assign(session, { isLoggedIn: true, userId: second.user.id, orgId: second.org.id, role: "admin", mfaVerified: true });
     expect((await POST(post(true))).status).toBe(403);
     expect(areAlertsPaused()).toBe(false);

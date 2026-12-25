@@ -50,9 +50,11 @@ services:
       HEIMDALL_COOKIE_SECURE: "false"
       # Lab kill switch: set true to stop all outbound SMTP/Slack/Discord/SMS.
       HEIMDALL_ALERTS_PAUSED: "${HEIMDALL_ALERTS_PAUSED:-false}"
-      # Read-only MCP. Empty (the default) is localhost-only and does not invent a token.
+      # Read-only MCP. Always needs a bearer token. Empty (the default) does not invent one.
       HEIMDALL_MCP_TOKEN: "${HEIMDALL_MCP_TOKEN:-}"
       HEIMDALL_MCP_ALLOWED_HOSTS: "${HEIMDALL_MCP_ALLOWED_HOSTS:-}"
+      # Optional: restrict SSO to verified emails in these domains (comma-separated).
+      HEIMDALL_OIDC_ALLOWED_DOMAINS: "${HEIMDALL_OIDC_ALLOWED_DOMAINS:-}"
       HEIMDALL_RP_ID: localhost
       HEIMDALL_ORIGIN: http://127.0.0.1:43123
       # Outbound dead man's switch heartbeat (Phase 47). Optional.

@@ -65,12 +65,8 @@ async function postHandler(request: Request) {
   session.role = user.role;
   session.isLoggedIn = true;
   session.sessionVersion = Number(user.session_version ?? 0);
-  // Admins with MFA enrolled must verify MFA next.
-  if (user.role === "admin" && user.mfa_enrolled) {
-    session.mfaVerified = false;
-  } else {
-    session.mfaVerified = true;
-  }
+  // Admins verify MFA next, or enrol it first. Until then the session can only do that.
+  session.mfaVerified = user.role !== "admin";
   await session.save();
 
   return NextResponse.json({
@@ -81,6 +77,7 @@ async function postHandler(request: Request) {
       mfaEnrolled: user.mfa_enrolled,
     },
     mfaRequired: user.role === "admin" && user.mfa_enrolled,
+    mfaEnrollRequired: user.role === "admin" && !user.mfa_enrolled,
   });
 }
 

@@ -6,11 +6,17 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 )
+
+// MaxLineBytes is the longest line kept; the hub stores 8000 characters.
+const MaxLineBytes = 8000
 
 type Line struct {
 	Source string
 	Text   string
+	// End is the file offset just past this line.
+	End int64
 }
 
 // ReadNewLines reads lines from path after offset bytes and returns the new
@@ -24,11 +30,7 @@ func ReadNewLines(path string, offset int64, maxLines int) ([]Line, int64, error
 		maxLines = 200
 	}
 
-	if err := checkSymlink(path); err != nil {
-		return nil, offset, err
-	}
-
-	f, err := os.Open(path)
+	f, err := openLog(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, 0, nil
@@ -40,6 +42,9 @@ func ReadNewLines(path string, offset int64, maxLines int) ([]Line, int64, error
 	info, err := f.Stat()
 	if err != nil {
 		return nil, offset, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, offset, fmt.Errorf("refusing to read %s: not a regular file", path)
 	}
 	size := info.Size()
 	if offset > size {
@@ -56,13 +61,11 @@ func ReadNewLines(path string, offset int64, maxLines int) ([]Line, int64, error
 	var lines []Line
 	pos := offset
 	for len(lines) < maxLines {
-		text, err := reader.ReadString('\n')
-		if len(text) > 0 {
-			n := int64(len(text))
+		text, n, err := readLine(reader)
+		if n > 0 {
 			pos += n
-			trimmed := strings.TrimRight(text, "\r\n")
-			if strings.TrimSpace(trimmed) != "" {
-				lines = append(lines, Line{Source: path, Text: trimmed})
+			if strings.TrimSpace(text) != "" {
+				lines = append(lines, Line{Source: path, Text: text, End: pos})
 			}
 		}
 		if err == io.EOF {
@@ -73,6 +76,34 @@ func ReadNewLines(path string, offset int64, maxLines int) ([]Line, int64, error
 		}
 	}
 	return lines, pos, nil
+}
+
+// readLine consumes one line, keeping at most MaxLineBytes of it in memory.
+// n is the number of bytes consumed. NUL bytes are dropped: the hub's database
+// rejects them.
+func readLine(r *bufio.Reader) (text string, n int64, err error) {
+	var kept []byte
+	for {
+		chunk, rerr := r.ReadSlice('\n')
+		n += int64(len(chunk))
+		// One byte over the cap shows whether the line was cut.
+		if room := MaxLineBytes + 1 - len(kept); room > 0 {
+			kept = append(kept, chunk[:min(room, len(chunk))]...)
+		}
+		if rerr != bufio.ErrBufferFull {
+			err = rerr
+			break
+		}
+	}
+	text = strings.TrimRight(string(kept), "\r\n")
+	if len(text) > MaxLineBytes {
+		cut := MaxLineBytes
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut]
+	}
+	return strings.ReplaceAll(text, "\x00", ""), n, err
 }
 
 // ReadAllLines reads an entire small fixture/file (tests / one-shot collect).

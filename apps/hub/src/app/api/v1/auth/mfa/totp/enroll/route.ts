@@ -10,6 +10,7 @@ import {
   setUserTotpPending,
 } from "@/lib/db/store";
 import { generateTotpSecret, verifyTotp } from "@/lib/mfa/totp";
+import { readJsonLimited } from "@/lib/http-guard/body";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,11 @@ async function postHandler(request: Request) {
     return NextResponse.json({ error: "mfa_required" }, { status: 403 });
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
+  const raw = await readJsonLimited(request, 8 * 1024);
+  if (!raw.ok && raw.status === 413) {
+    return NextResponse.json({ error: "payload_too_large" }, { status: 413 });
+  }
+  const body = ((raw.ok ? raw.value : {})) as {
     action?: string;
     token?: string;
   };

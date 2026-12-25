@@ -134,11 +134,11 @@ export async function GET(request: Request) {
     session.role = user.role;
     session.isLoggedIn = true;
     session.sessionVersion = Number(user.session_version ?? 0);
-    // OIDC users skip local MFA on this path; admins who also enrolled MFA still enforce it.
-    if (user.role === "admin" && user.mfa_enrolled) {
+    // Admins still need local MFA after SSO: verify it, or enrol it first.
+    if (user.role === "admin") {
       session.mfaVerified = false;
       await session.save();
-      return NextResponse.redirect(`${base}/login?mfa=1`);
+      return NextResponse.redirect(`${base}${user.mfa_enrolled ? "/login?mfa=1" : "/mfa/enroll"}`);
     }
     session.mfaVerified = true;
     await session.save();

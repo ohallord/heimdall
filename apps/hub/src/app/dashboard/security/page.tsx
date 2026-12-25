@@ -46,7 +46,7 @@ export default async function SecurityPage({
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const sp = await searchParams;
   const source = parseSource(sp.source);

@@ -9,6 +9,7 @@
 #
 # Optional:
 #   BINARY / INSTALL_DIR / DRY_RUN=1
+#   WITH_SMART=1 / --with-smart   S.M.A.R.T. disk health (see install-agent.sh)
 #   OTELCOL_BIN / OTELCOL_VERSION / OTELCOL_DOWNLOAD_BASE   see install-otelcol.sh
 #   AGENT_ID     agt_… for host metric mirror + log binding
 #   LOG_UNITS    comma-separated systemd units for journald (e.g. sshd.service,nginx.service)
@@ -42,15 +43,19 @@ Environment:
   LOG_PATHS                        comma-separated file globs for filelog
   HEIMDALL_ALLOW_INSECURE=1        accept a plain-http HUB_URL (install-agent.sh refuses it otherwise)
   WITH_TRIVY=1                     download Trivy and enable host posture scans (passed to install-agent.sh)
-  TRIVY_VERSION                    Trivy release to download (default: 0.70.0)
+  TRIVY_VERSION                    Trivy release to download (default: 0.77.0)
+  TRIVY_SHA256                     tarball SHA256; required when TRIVY_VERSION is overridden
+  WITH_SMART=1 | --with-smart      S.M.A.R.T. disk health (passed to install-agent.sh)
   DRY_RUN=1                        print steps only
 USAGE
 }
 
-if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  usage
-  exit 0
-fi
+for _arg in "$@"; do
+  case "$_arg" in
+    -h|--help)    usage; exit 0 ;;
+    --with-smart) export WITH_SMART=1 ;;
+  esac
+done
 
 if [[ -z "$HUB_URL" || -z "$TOKEN" || ( -z "${OTEL_TOKEN:-}" && -z "${OTEL_TOKEN_FILE:-}" ) ]]; then
   echo "error: HUB_URL, TOKEN, and OTEL_TOKEN_FILE (or OTEL_TOKEN) are required" >&2
@@ -60,32 +65,27 @@ fi
 
 HUB_URL="${HUB_URL%/}"
 
+# Variables are exported, not passed as `env NAME=value` arguments: command lines are visible to
+# every local user, and both installers need a token.
 echo "==> Installing Heimdall agent"
-agent_env=(
-  "HUB_URL=$HUB_URL"
-  "TOKEN=$TOKEN"
-  "DRY_RUN=$DRY_RUN"
-  "INSTALL_DIR=$INSTALL_DIR"
+(
+  export HUB_URL TOKEN DRY_RUN INSTALL_DIR
+  for v in HOSTNAME_VALUE CLUSTER_ID ENABLE_K8S BINARY WITH_TRIVY TRIVY_VERSION TRIVY_SHA256 WITH_SMART; do
+    if [[ -n "${!v:-}" ]]; then export "${v?}"; fi
+  done
+  "$ROOT/scripts/install-agent.sh"
 )
-[[ -n "${HOSTNAME_VALUE:-}" ]] && agent_env+=("HOSTNAME_VALUE=$HOSTNAME_VALUE")
-[[ -n "${CLUSTER_ID:-}" ]] && agent_env+=("CLUSTER_ID=$CLUSTER_ID")
-[[ -n "${ENABLE_K8S:-}" ]] && agent_env+=("ENABLE_K8S=$ENABLE_K8S")
-[[ -n "${BINARY:-}" ]] && agent_env+=("BINARY=$BINARY")
-[[ -n "${WITH_TRIVY:-}" ]] && agent_env+=("WITH_TRIVY=$WITH_TRIVY")
-[[ -n "${TRIVY_VERSION:-}" ]] && agent_env+=("TRIVY_VERSION=$TRIVY_VERSION")
-env "${agent_env[@]}" "$ROOT/scripts/install-agent.sh"
 
 echo "==> Installing OpenTelemetry Collector (install-otelcol.sh)"
-otel_env=(
-  "HUB_URL=$HUB_URL" "DRY_RUN=$DRY_RUN" "INSTALL_DIR=$INSTALL_DIR"
-  "AGENT_ID=$AGENT_ID" "LOG_UNITS=$LOG_UNITS" "LOG_PATHS=$LOG_PATHS"
+(
+  export HUB_URL DRY_RUN INSTALL_DIR AGENT_ID LOG_UNITS LOG_PATHS
+  # Export optional overrides only when set, so install-otelcol.sh keeps its defaults.
+  for v in OTEL_TOKEN OTEL_TOKEN_FILE OTELCOL_BIN OTELCOL_VERSION OTELCOL_DOWNLOAD_BASE DESTDIR \
+    OTEL_ENV_FILE OTEL_CONFIG_DST COLLECTOR_SRC OTEL_UNIT_SRC OTEL_UNIT_DST; do
+    if [[ -n "${!v:-}" ]]; then export "${v?}"; fi
+  done
+  "$ROOT/scripts/install-otelcol.sh"
 )
-# Pass through optional overrides only when set, so install-otelcol.sh keeps its defaults.
-for v in OTEL_TOKEN OTEL_TOKEN_FILE OTELCOL_BIN OTELCOL_VERSION OTELCOL_DOWNLOAD_BASE DESTDIR \
-  OTEL_ENV_FILE OTEL_CONFIG_DST COLLECTOR_SRC OTEL_UNIT_SRC OTEL_UNIT_DST; do
-  if [[ -n "${!v:-}" ]]; then otel_env+=("$v=${!v}"); fi
-done
-env "${otel_env[@]}" "$ROOT/scripts/install-otelcol.sh"
 
 echo "Done baremetal install."
 echo "  Hub:        ${HUB_URL}"

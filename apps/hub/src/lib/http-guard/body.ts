@@ -2,14 +2,18 @@ export type JsonResult =
   | { ok: true; value: unknown }
   | { ok: false; status: 400 | 413 };
 
-/** Read a JSON request body with a hard byte cap (content-length check, then counted stream). */
-export async function readJsonLimited(request: Request, maxBytes: number): Promise<JsonResult> {
+export type BytesResult =
+  | { ok: true; value: Uint8Array<ArrayBuffer> }
+  | { ok: false; status: 413 };
+
+/** Read a request body with a hard byte cap (content-length check, then counted stream). */
+export async function readBytesLimited(request: Request, maxBytes: number): Promise<BytesResult> {
   const declared = request.headers.get("content-length");
   if (declared !== null) {
     const n = Number(declared);
     if (Number.isFinite(n) && n > maxBytes) return { ok: false, status: 413 };
   }
-  if (!request.body) return { ok: false, status: 400 };
+  if (!request.body) return { ok: true, value: new Uint8Array(0) };
 
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -24,15 +28,22 @@ export async function readJsonLimited(request: Request, maxBytes: number): Promi
     }
     chunks.push(value);
   }
-  if (total === 0) return { ok: false, status: 400 };
   const buf = new Uint8Array(total);
   let off = 0;
   for (const c of chunks) {
     buf.set(c, off);
     off += c.byteLength;
   }
+  return { ok: true, value: buf };
+}
+
+/** Read a JSON request body with a hard byte cap. */
+export async function readJsonLimited(request: Request, maxBytes: number): Promise<JsonResult> {
+  const raw = await readBytesLimited(request, maxBytes);
+  if (!raw.ok) return raw;
+  if (raw.value.byteLength === 0) return { ok: false, status: 400 };
   try {
-    return { ok: true, value: JSON.parse(new TextDecoder().decode(buf)) };
+    return { ok: true, value: JSON.parse(new TextDecoder().decode(raw.value)) };
   } catch {
     return { ok: false, status: 400 };
   }

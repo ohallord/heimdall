@@ -76,17 +76,20 @@ hub:
     # Optional: pin bootstrap-token agent register to this org id (overrides
     # "prefer org with admins"). Leave empty to auto-select.
     HEIMDALL_ORG_ID: ""
-    # Empty: localhost-only MCP, and the chart-managed Secret stores an empty mcp-token
+    # Empty: no static MCP bearer, and the chart-managed Secret stores an empty mcp-token
     # (it is never generated). Set with --set-string hub.env.HEIMDALL_MCP_TOKEN=$(openssl rand -hex 32)
     # or hub.mcp.existingSecret.name.
     HEIMDALL_MCP_TOKEN: ""
-    # Comma-separated Host allowlist used when the MCP token is set. Empty accepts any Host.
+    # Comma-separated MCP Host allowlist. Empty accepts any Host.
     # Helm --set-string splits on commas; use a values file or escape them (hub.lan\,mcp.example.com).
     HEIMDALL_MCP_ALLOWED_HOSTS: ""
     # Optional comma-separated scope groups for the static MCP bearer token.
     # Empty (default) = all tools. Example: "logs,metrics" to restrict to those two groups.
     # OAuth tokens carry scopes in their scp claim; this env var only affects the static bearer.
     HEIMDALL_MCP_TOKEN_SCOPES: ""
+    # Comma-separated email domains allowed to sign in with OIDC (verified email only).
+    # Empty (default) = any account at the IdP, created as viewer. Escape commas with --set-string.
+    HEIMDALL_OIDC_ALLOWED_DOMAINS: ""
     # Outbound dead man's switch heartbeat (Phase 47). Optional.
     # Set to a Healthchecks.io (or compatible) URL. The hub sends GET <url> each tick when healthy,
     # GET <url>/fail when degraded. The URL is a secret: do not commit it. Set it with
@@ -149,7 +152,7 @@ agent:
   # Requires agent.hostMounts.enabled=true (host root mounted at /host) to scan the node.
   hostPosture:
     enabled: false
-    trivyImage: aquasec/trivy:0.70.0
+    trivyImage: aquasec/trivy:0.77.0
 
 postgres:
   enabled: true
@@ -172,8 +175,14 @@ postgres:
   resources:
     requests: {cpu: 100m, memory: 512Mi}
     limits: {memory: 2Gi}
+  # NetworkPolicy: port 5432 only from the hub and backup pods (needs a CNI that enforces it, as k3s does).
+  networkPolicy:
+    enabled: true
+    # Extra NetworkPolicyPeer entries for your own clients, e.g.
+    # [{podSelector: {matchLabels: {app: my-reporting}}}]
+    extraFrom: []
   # Scheduled pg_dump of the bundled database (gzip, written to its own PVC). Off by default.
-  # Restore: gunzip -c <file> | psql -h <release>-postgres -U <user> -d <database>
+  # Restore: gunzip -c <file> | kubectl exec -i deploy/<release>-postgres -- psql -U <user> -d <database>
   backup:
     enabled: false
     schedule: "17 3 * * *"
@@ -193,7 +202,7 @@ otel:
     # daemonset: one per node (hostmetrics + container logs).
     # sidecar: extra container in the agent pod (hostmetrics only; no log tailing).
     mode: daemonset
-    image: otel/opentelemetry-collector-contrib:0.111.0
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     # Hub origin; the exporter appends /v1/metrics and /v1/logs. Empty = in-cluster hub Service.
     endpoint: ""
     # Preferred: pre-created Secret holding the hdo_… token.

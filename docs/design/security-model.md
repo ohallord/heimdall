@@ -41,13 +41,18 @@ Every token comparison hashes both sides with SHA-256 and compares in constant t
 
 ## Authentication and authorization
 
-- **Users.** bcrypt passwords. Login runs a dummy bcrypt compare for unknown emails, so response timing does not reveal which accounts exist. MFA uses TOTP, WebAuthn passkeys (assertion at login via `auth/mfa/webauthn/authenticate/{options,verify}`), or single-use recovery codes. Disabled users cannot sign in and their sessions are revoked. Changing MFA factors requires a session that has already passed MFA (fixes F11). Login and MFA attempts are counted before the check, so parallel bursts cannot exceed the limit; a TOTP code works once, and recovery codes are spent atomically.
-- **SSO.** OIDC discovery with an issuer match, PKCE S256, nonce, and ID token signature verification against the IdP JWKS (alg allowlist, `iss`/`aud`/`exp` checks). New users get `viewer`. An existing account is linked only when the IdP asserts `email_verified=true`, and an account already linked to another subject is never re-pointed. Admins with MFA still verify TOTP after SSO.
-- **Sessions.** `httpOnly`, `SameSite=lax`. `Secure` is derived from `HEIMDALL_PUBLIC_URL` (override with `HEIMDALL_COOKIE_SECURE`). The hub refuses to start in production without a session secret of at least 32 characters, or with one that has appeared in a published file. Sessions last 12 hours and are re-checked against the database on every request: logout (`session_version`), deletion and demotion take effect at once.
+- **Users.** bcrypt passwords. Login runs a dummy bcrypt compare for unknown emails, so response timing does not reveal which accounts exist. MFA uses TOTP, WebAuthn passkeys (assertion at login via `auth/mfa/webauthn/authenticate/{options,verify}`), or single-use recovery codes. Disabled users cannot sign in and their sessions are revoked. An admin with no second factor gets an unverified session, after password or SSO sign-in, that can only enrol one (`/mfa/enroll` and the enrolment API routes) or sign out; this also applies to cookies issued earlier. Changing MFA factors requires a session that has already passed MFA (fixes F11). Login and MFA attempts are counted before the check, so parallel bursts cannot exceed the limit; a TOTP code works once, and recovery codes are spent atomically.
+- **SSO.** OIDC discovery with an issuer match, PKCE S256, nonce, and ID token signature verification against the IdP JWKS (alg allowlist, `iss`/`aud`/`exp` checks). New users get `viewer`. An existing account is linked only when the IdP asserts `email_verified=true`, and an account already linked to another subject is never re-pointed. Admins with MFA still verify TOTP after SSO; admins without it must enrol first. `HEIMDALL_OIDC_ALLOWED_DOMAINS`, when set, refuses creation and sign-in unless the verified email is in a listed domain; it is checked at sign-in, so existing sessions last until they expire or are revoked.
+- **Sessions.** `httpOnly`, `SameSite=lax`. `Secure` is derived from `HEIMDALL_PUBLIC_URL` (override with `HEIMDALL_COOKIE_SECURE`). The hub refuses to start in production without a session secret of at least 32 characters, or with one that has appeared in a published file. Sessions last 12 hours and are re-checked against the database on every request: logout (`session_version`, from the API or the dashboard's sign-out), deletion and demotion take effect at once.
+- **MCP.** `/mcp` always needs a bearer token. OAuth sign-ins, codes and tokens are checked against the user on every use and end when the user is disabled, deleted or signs out. OAuth sign-in shares the dashboard MFA attempt limit. An admin with no second factor is refused at sign-in and on every OAuth credential.
 - **First-run setup.** Creating the first admin requires the bootstrap token and succeeds once. Wizard routes refuse once setup is complete.
 - **Response headers.** CSP (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri`/`form-action 'self'`), `X-Frame-Options: DENY`, `nosniff`, HSTS, Referrer-Policy, Permissions-Policy. Unexpected errors return `internal_error`; details stay in the server log.
 - **RBAC.** A fixed matrix of three roles (viewer, operator, admin) over nine permissions (`lib/rbac/permissions.ts`). Every session route calls `requireSession({ permission })`, and every query is scoped to the session's org.
+- **Admin-only actions.** Creating or seeing an integration ingest token (OTel, UniFi, runtime) and changing retention (which also prunes audit rows) need `settings:write`. Other roles see token status only.
+- **MCP scopes.** An empty or unset scope list means all tools. A list naming only unknown scopes (a typo, or an OAuth `scope` Heimdall does not know) grants no tools.
+- **OTel host metrics.** An `hdo_` token can name any agent in the org, so its CPU and memory are mirrored onto a host only when the native agent has not reported metrics for 5 minutes (or never has). Raw OTel points are always stored. A host that is offline, or an agent with an interval over 5 minutes, can still be overwritten.
 - **CSRF.** Mutating session routes require a same-origin `Origin` or `Sec-Fetch-Site`. Token-authenticated ingest routes are exempt because they never use cookies.
+- **Host agent privileges.** The systemd unit runs as `heimdall` with no capabilities. S.M.A.R.T. disk health (`WITH_SMART=1`) adds group `disk`, `CAP_SYS_ADMIN` and `CAP_SYS_RAWIO`, and membership of the `docker` group (`DOCKER=0` to skip) is also root-equivalent.
 - **Agents.** Per-agent secrets bound to one agent ID. A hostname cannot be rebound by someone holding a shared token (`409`). Revocation is immediate.
 
 ## Abuse resistance
@@ -57,9 +62,10 @@ Every token comparison hashes both sides with SHA-256 and compares in constant t
 | Failed-login limit (IP + email) | 10 per 15 min |
 | MFA failure limit (user) | 5 per 5 min |
 | Ingest limit (per token) | 600 per min |
-| Register limit | 30 per min |
+| Register limit (agents, `/oauth/register`) | 30 per min |
+| `/oauth/token` limit (per client IP) | 120 per min |
 | Webhook limit | 120 per min |
-| Body caps | 64 KB – 10 MB by route |
+| Body caps | 8 KB – 10 MB by route (OAuth: 8 KB register, 32 KB token and authorize) |
 
 Limits are in memory and per process (see [limitations](#known-limitations)). `X-Forwarded-For` is trusted only with `HEIMDALL_TRUST_PROXY`.
 
@@ -87,7 +93,7 @@ URLs are also checked when they are saved, so mistakes show up in the form.
 
 ## Data handling
 
-- Heimdall tokens are redacted from ingested log lines. **Other secrets in logs are stored as-is.** Choose what you ship.
+- Heimdall tokens (including `hmcp_` and `hmo.` credentials) are redacted from ingested log lines and from Kubernetes pod log tails and pod event messages. **Other secrets in logs are stored as-is.** Choose what you ship.
 - Logs, metrics and traces are deleted by retention. Open alarms are kept.
 - The hub is the only component with database access. Agents never read data back.
 

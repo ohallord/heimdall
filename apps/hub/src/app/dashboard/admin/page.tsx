@@ -13,7 +13,7 @@ export default async function AdminPage() {
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
   if (!can(session.role!, "settings:write")) redirect("/dashboard");
 
   const providers = session.orgId

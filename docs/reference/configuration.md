@@ -29,7 +29,8 @@ Heimdall is configured through environment variables. Settings stored in the dat
 | Variable | Default | Description |
 | --- | --- | --- |
 | `HEIMDALL_MCP_TOKEN` | unset | Shared bearer for `POST /mcp`. Unset: only `localhost`, `127.0.0.1`, and `::1` (unless a named `hmcp_` token is used). Generate with `openssl rand -hex 32`. Do not commit it. See [MCP exposure](../runbooks/mcp-exposure.md) |
-| `HEIMDALL_MCP_TOKEN_SCOPES` | unset | Comma-separated scope list for the static bearer (`fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `traces`). Unset = all tools |
+| `HEIMDALL_MCP_TOKEN_SCOPES` | unset | Comma-separated scope list for the static bearer (`fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `traces`). Unset = all tools; only unknown names = no tools |
+| `HEIMDALL_OIDC_ALLOWED_DOMAINS` | unset | Comma-separated email domains allowed to sign in with OIDC (verified email only). Unset = any IdP account |
 | `HEIMDALL_MCP_ALLOWED_HOSTS` | unset | Comma-separated Host allowlist enforced for all MCP auth paths (static token, named tokens, and OAuth). Localhost is always included. Empty = accept any Host |
 
 ### Agents and tokens
@@ -158,7 +159,9 @@ Installed agents read these from `/etc/heimdall/agent.env`. Restart with `system
 | `HOSTNAME_VALUE`, `CLUSTER_ID`, `ENABLE_K8S`, `LOG_PATHS` | Written to `agent.env` |
 | `LOG_UNITS` | journald units for the collector (`sshd.service,nginx.service`) |
 | `AGENT_ID` | Bind OTel data to this agent (`heimdall.agent_id`) |
-| `OTELCOL_BIN`, `OTELCOL_VERSION`, `OTELCOL_DOWNLOAD_BASE` | Use a local collector binary, pin its version (default `0.111.0`), or download from a mirror |
+| `OTELCOL_BIN`, `OTELCOL_VERSION`, `OTELCOL_DOWNLOAD_BASE` | Use a local collector binary, pin its version (default `0.167.0`), or download from a mirror |
+| `WITH_TRIVY=1` (`--with-trivy`) | Install Trivy and enable host posture scans |
+| `TRIVY_VERSION`, `TRIVY_SHA256` | Trivy release (default `0.77.0`); an override requires the tarball SHA256 |
 | `DOCKER=0` | Do not add the agent user to the `docker` group |
 | `--with-trivy` / `WITH_TRIVY=1`, `TRIVY_VERSION` | Install Trivy (default `0.70.0`) and enable host posture |
 | `DRY_RUN=1` | Print what would happen, change nothing |

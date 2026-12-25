@@ -102,6 +102,8 @@ describe("host samples are numeric only; per-mount percents go to agent_mount_po
   it("OTel host mirror also writes numeric-only samples and mount points from the last full report", async () => {
     const { orgId, agentId } = await agent();
     await ingestAgentMetrics({ agentId, collectedAt: new Date(NOW - 60_000).toISOString(), cpuPercent: 1, memPercent: 2, disks: [disk("/", 61)] });
+    // Mirroring only applies once the native agent has gone quiet.
+    await (await getDb()).query(`UPDATE agents SET metrics_reported_at = NOW() - INTERVAL '10 minutes'`);
     const t = String(BigInt(NOW) * 1_000_000n);
     await ingestOtlpMetrics({
       orgId,

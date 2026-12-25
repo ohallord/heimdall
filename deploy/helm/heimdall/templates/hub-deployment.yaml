@@ -71,6 +71,8 @@ spec:
             - name: HEIMDALL_ORG_ID
               value: {{ .Values.hub.env.HEIMDALL_ORG_ID | quote }}
             {{- end }}
+            - name: HEIMDALL_OIDC_ALLOWED_DOMAINS
+              value: {{ dig "env" "HEIMDALL_OIDC_ALLOWED_DOMAINS" "" .Values.hub | quote }}
             - name: HEIMDALL_MCP_ALLOWED_HOSTS
               value: {{ dig "env" "HEIMDALL_MCP_ALLOWED_HOSTS" "" .Values.hub | quote }}
             - name: HEIMDALL_MCP_TOKEN_SCOPES

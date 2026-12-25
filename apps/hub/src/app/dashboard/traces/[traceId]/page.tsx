@@ -15,7 +15,7 @@ export default async function TracePage({
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const { traceId: raw } = await params;
   const traceId = (raw ?? "").toLowerCase();

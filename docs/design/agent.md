@@ -10,7 +10,7 @@ Source: `apps/agent`
 | `internal/config` | Flag and environment resolution |
 | `internal/handshake` | Hub HTTP client: register, heartbeat, metrics, logs, vulns |
 | `internal/state` | Per-agent secret persistence |
-| `internal/collect` | CPU, memory, load, swap, filesystems, mounts, disk and network I/O, TCP, processes, uptime, temperatures, NVIDIA GPU (`nvidia-smi`), S.M.A.R.T. (`/usr/sbin/smartctl`) |
+| `internal/collect` | CPU, memory, load, swap, filesystems, mounts, disk and network I/O, TCP, processes, uptime, temperatures, NVIDIA GPU (`nvidia-smi`), S.M.A.R.T. (`/usr/sbin/smartctl`, opt-in on systemd: `WITH_SMART=1`) |
 | `internal/containers` | Docker Engine API over a unix socket (Docker and Podman) |
 | `internal/k8s` | client-go readers for nodes, pods, deployments, services, NetworkPolicies |
 | `internal/logs` | File tailing by byte offset |
@@ -77,10 +77,13 @@ Agents from releases before per-agent secrets, which ingest with the shared toke
 ### Kubernetes
 - Enabled by `HEIMDALL_ENABLE_K8S=true`. In-cluster config first, then `KUBECONFIG` or `HEIMDALL_KUBECONFIG`.
 - Summary: API reachability, nodes ready/total, pods pending and crash-looping (with a capped problem list), unhealthy deployments, exposed Services (NodePort, LoadBalancer, ExternalIP), and namespaces with and without NetworkPolicies.
+- Unhealthy pods carry a log tail: newest whole lines, at most 8 KiB per pod and 256 KiB per sample (JSON-encoded), so the payload stays under the hub's 1 MiB cap.
 - RBAC is read-only (list/get). A missing permission empties that section without failing the sample.
 
 ### Logs
-- `HEIMDALL_LOG_PATHS` are polled once per tick. Up to 200 new lines per file per tick are read from the last byte offset.
+- `HEIMDALL_LOG_PATHS` are polled once per tick. Up to 200 new lines per file are read from the last byte offset; one request carries at most 500 lines and 1.5 MiB, shared between files.
+- Lines longer than 8000 bytes are truncated and NUL bytes dropped.
+- Offsets advance only when the hub accepts the batch. Network errors, 5xx, 401, 403, 408 and 429 are retried (a retry can ingest a line twice); any other 4xx skips the batch and logs it.
 - If a file shrinks (rotation or truncation), its offset resets to 0.
 - Offsets live in memory. After a restart the file is read again from the start, so lines can be ingested twice. The OTel filelog and journald receivers keep durable cursors and suit high-value logs better.
 

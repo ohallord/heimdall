@@ -147,7 +147,7 @@ Alarms whose condition clears are marked **Recovered** automatically. You do not
 ### Set quiet hours
 *Any user, for themselves.* **Settings → Notification preferences → Quiet hours.** Set start, end (the window may span midnight) and your timezone.
 
-Non-critical notifications are held back only when **every** user who has quiet hours turned on is currently inside their window. **Critical alerts always go out.** Recovery notices are informational, so quiet hours suppress them.
+Non-critical notifications are held back only when **every** operator or admin who has quiet hours turned on is currently inside their window. **Critical alerts always go out.** A viewer's preferences do not change what the organisation's channels receive. Recovery notices are informational, so quiet hours suppress them.
 
 ### Pause all notifications
 *Operator or admin.* **Alarms → Pause alerts**, or `POST /api/v1/alerts/pause`. Use it during maintenance. Nothing is sent while paused. Metric and log rules also stop opening **new** alarms, so a problem that starts during the pause shows up only once you resume (on the next sample that still breaches). Open alarms still auto-recover. To start the hub paused, set `HEIMDALL_ALERTS_PAUSED=true`.
@@ -236,7 +236,7 @@ On Kubernetes, use `http://heimdall-otelcol.<namespace>:4318`. For third-party a
 ## Accounts and access
 
 ### Enroll MFA
-The first admin enrolls a **TOTP** authenticator in the wizard's MFA step and receives recovery codes. Keep the recovery codes: they are the way back in if you lose your device.
+The first admin enrolls a **TOTP** authenticator in the wizard's MFA step and receives recovery codes. Keep the recovery codes: they are the way back in if you lose your device. Any other admin (invited, promoted or signing in through SSO) is taken to the enrolment page at first sign-in and can use nothing else until a factor is enrolled. MCP sign-in is refused until then.
 
 Admins manage their own factors in **Settings → Your sign-in security**: set up or replace the authenticator app, add or remove passkeys, and regenerate recovery codes (the new codes are shown once). Adding or replacing a factor requires a session that has already passed MFA, and you cannot remove your only second factor. At sign-in, after the password, an admin can press **Use a passkey**, enter an authenticator code, or switch to a recovery code.
 
@@ -254,7 +254,7 @@ Passkeys require `HEIMDALL_RP_ID` (the hostname) and `HEIMDALL_ORIGIN` (the full
 2. **Admin → Identity**: add the issuer URL, client ID, client secret and scopes (`openid email profile`).
 3. The login page now shows a button for the provider.
 
-New SSO users are created as **viewer**. A user whose email matches an existing account signs in as that account. Admins who have MFA enrolled still verify TOTP after SSO. Heimdall verifies ID token signatures against the IdP's JWKS and uses PKCE.
+New SSO users are created as **viewer**. A user whose email matches an existing account signs in as that account. Admins who have MFA enrolled still verify TOTP after SSO; admins who have not must enrol first. Heimdall verifies ID token signatures against the IdP's JWKS and uses PKCE.
 
 ### Manage enrollment tokens
 *Operator or admin.* **Settings → Agents.** For each token you can set a name, an expiry (TTL in hours) and a maximum use count. **Replace** issues a new token value and revokes the old one. **Revoke** stops new registrations. Neither action disconnects servers that are already installed, because they authenticate with their own per-agent secret.

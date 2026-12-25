@@ -2,6 +2,7 @@ import { mutating } from "@/lib/http-guard/mutating";
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/http-guard/api-error";
 import { requireSession } from "@/lib/auth/session";
+import { can } from "@/lib/rbac/permissions";
 import {
   ensureIntegrationToken,
   getIntegrationToken,
@@ -20,7 +21,8 @@ export async function GET() {
     const orgId = session.orgId!;
     let row = await getIntegrationToken(orgId, "otel_ingest");
     let minted: string | null = null;
-    if (!row) {
+    // Only settings managers may create or see a token; everyone else gets status.
+    if (!row && can(session.role!, "settings:write")) {
       const ensured = await ensureIntegrationToken({
         orgId,
         kind: "otel_ingest",
@@ -32,8 +34,8 @@ export async function GET() {
       metricsPath: METRICS_PATH,
       logsPath: LOGS_PATH,
       tracesPath: TRACES_PATH,
-      tokenHint: row.token_hint,
-      createdAt: row.created_at,
+      tokenHint: row?.token_hint ?? null,
+      createdAt: row?.created_at ?? null,
       ...(minted ? { token: minted } : {}),
     });
   } catch (err) {

@@ -668,12 +668,18 @@ export async function unmuteAlertEvent(input: {
   return getAlertEvent(input.orgId, input.eventId);
 }
 
+/**
+ * Preferences that shape delivery to the org's channels. Viewers' are left out: a read-only
+ * role must not be able to silence them.
+ */
 export async function listNotificationPrefs(
   orgId: string,
 ): Promise<NotificationPrefsRow[]> {
   const db = await getDb();
   const result = await db.query<NotificationPrefsRow>(
-    `SELECT * FROM user_notification_prefs WHERE org_id = $1`,
+    `SELECT p.* FROM user_notification_prefs p
+     JOIN users u ON u.id = p.user_id
+     WHERE p.org_id = $1 AND u.role <> 'viewer'`,
     [orgId],
   );
   return result.rows;

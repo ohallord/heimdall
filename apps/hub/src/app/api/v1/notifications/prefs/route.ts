@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { apiError } from "@/lib/http-guard/api-error";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
+import { recordAudit } from "@/lib/audit/log";
 import {
   getOrCreateNotificationPrefs,
   upsertNotificationPrefs,
@@ -59,11 +60,25 @@ async function putHandler(request: Request) {
     if (!body.success) {
       return NextResponse.json({ error: body.error.flatten() }, { status: 400 });
     }
-    const prefs = await upsertNotificationPrefs({
-      userId: session.userId!,
-      orgId: session.orgId!,
-      ...body.data,
-    });
+    const who = { userId: session.userId!, orgId: session.orgId! };
+    const before = serialize(await getOrCreateNotificationPrefs(who));
+    const prefs = await upsertNotificationPrefs({ ...who, ...body.data });
+    const after = serialize(prefs);
+    const changed: Record<string, unknown> = {};
+    for (const key of Object.keys(body.data) as (keyof typeof body.data)[]) {
+      if (before[key] === after[key]) continue;
+      // The phone number is personal data: record that it changed, not what to.
+      changed[key] = key === "smsPhone" ? "changed" : { from: before[key], to: after[key] };
+    }
+    if (Object.keys(changed).length > 0) {
+      await recordAudit({
+        session,
+        request,
+        action: "notification_prefs.update",
+        target: who.userId,
+        detail: changed,
+      });
+    }
     return NextResponse.json({ prefs: serialize(prefs) });
   } catch (err) {
     return apiError(err);

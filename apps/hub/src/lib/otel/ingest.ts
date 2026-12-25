@@ -110,6 +110,12 @@ export function parseOtlpMetricsJson(body: unknown): OtelPoint[] {
   return points;
 }
 
+/**
+ * OTel host metrics are only mirrored onto an agent row when the native agent has not
+ * reported metrics within this window, so an ingest token cannot override a live agent.
+ */
+const NATIVE_FRESH_MS = 5 * 60 * 1000;
+
 async function mirrorHostMetrics(
   orgId: string,
   points: OtelPoint[],
@@ -144,6 +150,11 @@ async function mirrorHostMetrics(
     if (vals.cpu == null && vals.mem == null) continue;
     const agent = await getAgentById(agentId);
     if (!agent || agent.org_id !== orgId) continue;
+    const native = await db.query(
+      `SELECT 1 FROM agents WHERE id = $1 AND metrics_reported_at > $2`,
+      [agentId, new Date(Date.now() - NATIVE_FRESH_MS).toISOString()],
+    );
+    if (native.rows.length > 0) continue;
 
     const existing = await db.query<{
       cpu_percent: number;

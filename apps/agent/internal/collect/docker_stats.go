@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -40,17 +41,40 @@ type dockerStats struct {
 	} `json:"memory_stats"`
 }
 
+const statsConcurrency = 4
+
+var (
+	statsClientsMu sync.Mutex
+	statsClients   = map[string]*http.Client{}
+)
+
+// statsClient returns one client per socket, so its keep-alive connections are
+// reused across ticks instead of leaking with a new transport each time.
+func statsClient(socket string) *http.Client {
+	statsClientsMu.Lock()
+	defer statsClientsMu.Unlock()
+	if c := statsClients[socket]; c != nil {
+		return c
+	}
+	c := &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", socket)
+		},
+		MaxConnsPerHost:     statsConcurrency,
+		MaxIdleConnsPerHost: statsConcurrency,
+		IdleConnTimeout:     30 * time.Second,
+	}}
+	statsClients[socket] = c
+	return c
+}
+
 func readContainers(socket string) []ContainerSample {
 	if socket == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	client := &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "unix", socket)
-		},
-	}}
+	client := statsClient(socket)
 	var list []struct {
 		ID    string   `json:"Id"`
 		Names []string `json:"Names"`
@@ -59,7 +83,7 @@ func readContainers(socket string) []ContainerSample {
 		return nil
 	}
 	results := make([]*ContainerSample, len(list))
-	sem := make(chan struct{}, 4)
+	sem := make(chan struct{}, statsConcurrency)
 	var wg sync.WaitGroup
 	for i, c := range list {
 		wg.Add(1)
@@ -113,7 +137,11 @@ func dockerGet(ctx context.Context, client *http.Client, path string, v any) err
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		// Drain so the connection can be reused.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+	}()
 	if resp.StatusCode != http.StatusOK {
 		return http.ErrNotSupported
 	}

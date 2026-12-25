@@ -56,7 +56,7 @@ export default async function SettingsPage() {
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const prefs = await getOrCreateNotificationPrefs({
     userId: session.userId!,
@@ -216,7 +216,7 @@ export default async function SettingsPage() {
       <MetricsRetentionForm
         initialDays={retentionDays}
         initialTracesDays={tracesRetentionDays}
-        canEdit={canEditThresholds}
+        canEdit={Boolean(session.role && can(session.role, "settings:write"))}
       />
 
       <AlertSustainForm initialSeconds={alertSustainSeconds} canEdit={canEditThresholds} />

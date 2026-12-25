@@ -6,7 +6,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
 vi.mock("iron-session", () => ({ getIronSession: async () => session }));
 
 import { getDb, resetDbForTests } from "@/lib/db/client";
-import { createAgentToken, createOrgAndAdmin, registerAgentPersistent } from "@/lib/db/store";
+import { createAgentToken, createOrgAndAdmin, markMfaEnrolled, registerAgentPersistent } from "@/lib/db/store";
 import { authorizeAgentIngest } from "@/lib/agents/ingest-auth";
 import { POST as revoke } from "./[agentId]/revoke/route";
 import { POST as reenroll } from "./[agentId]/reenroll/route";
@@ -45,6 +45,7 @@ describe("agent admin APIs", () => {
     });
     orgId = org.id;
     userId = user.id;
+    await markMfaEnrolled(user.id);
     token = (await createAgentToken({ orgId, name: "t", createdBy: user.id })).token;
     const r = await registerAgentPersistent({ token, hostname: "h1", version: "1" });
     if (!r.ok) throw new Error("setup");
@@ -100,6 +101,7 @@ describe("agent admin APIs", () => {
     const other = await createOrgAndAdmin({
       orgName: "Other", adminName: "B", email: "b@example.com", password: "CorrectHorse1",
     });
+    await markMfaEnrolled(other.user.id);
     login("admin", true, other.org.id);
     session.userId = other.user.id; // a real admin of the other org
     expect((await revoke(post(), ctx(agent.id))).status).toBe(404);

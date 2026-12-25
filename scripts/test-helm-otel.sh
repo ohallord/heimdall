@@ -16,8 +16,11 @@ if render --set otel.collector.enabled=true >/dev/null 2>&1; then fail "enabled 
 # daemonset mode
 out=$(render --set otel.collector.enabled=true --set-string otel.collector.token=hdo_x)
 grep -q 'kind: DaemonSet' <<<"$out" || fail "no DaemonSet"
-grep -q 'filelog' <<<"$out" || fail "no filelog receiver"
-grep -q 'opentelemetry-collector-contrib:0.111.0' <<<"$out" || fail "image not pinned"
+grep -q 'file_log:' <<<"$out" || fail "no file_log receiver"
+grep -q 'host_metrics:' <<<"$out" || fail "no host_metrics receiver"
+grep -q 'otlp_http/heimdall' <<<"$out" || fail "no otlp_http exporter"
+grep -qE '^ *(hostmetrics|filelog|otlphttp/heimdall):' <<<"$out" && fail "deprecated component alias"
+grep -q 'opentelemetry-collector-contrib:0.167.0' <<<"$out" || fail "image not pinned"
 grep -q 'http://heimdall-hub:43123' <<<"$out" || fail "default endpoint"
 grep -q "traces:" <<<"$out" || fail "no traces pipeline by default"
 grep -q "0.0.0.0:4318" <<<"$out" || fail "no otlp http receiver"
@@ -31,7 +34,7 @@ grep -q "4318" <<<"$out" && fail "otlp port with traces=false"
 
 # logs off
 out=$(render --set otel.collector.enabled=true --set-string otel.collector.token=hdo_x --set otel.collector.logs=false)
-grep -q 'filelog' <<<"$out" && fail "filelog present with logs=false"
+grep -qE 'file_?log' <<<"$out" && fail "filelog present with logs=false"
 
 # existing secret: no chart-made Secret
 out=$(render --set otel.collector.enabled=true --set-string otel.collector.existingSecret.name=mine)
@@ -42,7 +45,7 @@ grep -q 'hdo_' <<<"$out" && fail "token leaked"
 out=$(render --set otel.collector.enabled=true --set-string otel.collector.token=hdo_x --set-string otel.collector.mode=sidecar)
 grep -q 'kind: DaemonSet' <<<"$out" && fail "DaemonSet in sidecar mode"
 grep -q 'name: otelcol' <<<"$out" || fail "no sidecar container"
-grep -q 'filelog' <<<"$out" && fail "sidecar must not tail logs"
+grep -qE 'file_?log' <<<"$out" && fail "sidecar must not tail logs"
 grep -q "traces:" <<<"$out" && fail "sidecar must not receive traces"
 
 # Phase 33: Beyla eBPF auto-instrumentation (off by default)

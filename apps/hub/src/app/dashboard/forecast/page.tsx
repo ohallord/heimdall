@@ -41,7 +41,7 @@ export default async function ForecastPage() {
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const mounts = session.orgId ? await forecastDisk(session.orgId) : [];
 

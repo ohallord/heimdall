@@ -56,7 +56,7 @@ export default async function HostDetailPage({
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const { agentId } = await params;
   const agent = await getAgentById(agentId);

@@ -46,7 +46,9 @@ curl -fsSL https://your-hub.example.com/install.sh | sudo bash -s -- --with-triv
 HUB_URL=https://your-hub TOKEN=hdt_… ./scripts/install-agent.sh --with-trivy
 ```
 
-`--with-trivy` downloads Trivy (default `0.70.0`, override with `TRIVY_VERSION=…`), installs it
+`--with-trivy` downloads Trivy (default `0.77.0`), checks the tarball against a SHA256 pinned in
+the script (x86_64 and aarch64), and replaces an installed binary of another version. Overriding
+`TRIVY_VERSION=…` also requires `TRIVY_SHA256=…`. It installs Trivy
 to `${INSTALL_DIR}/trivy`, and writes `HEIMDALL_HOST_POSTURE=1` + `HEIMDALL_TRIVY_BIN` to
 `/etc/heimdall/agent.env` automatically.
 
@@ -59,7 +61,7 @@ helm upgrade --install heimdall deploy/helm/heimdall \
 ```
 
 When `agent.hostPosture.enabled=true`, the chart adds a `trivy-copy` initContainer that copies
-Trivy from `aquasec/trivy:0.70.0` into a shared `emptyDir`, and sets `HEIMDALL_HOST_POSTURE=1`
+Trivy from `aquasec/trivy:0.77.0` into a shared `emptyDir`, and sets `HEIMDALL_HOST_POSTURE=1`
 on the agent. Override the Trivy image with `--set agent.hostPosture.trivyImage=aquasec/trivy:X.Y.Z`.
 
 ### Standalone (one-shot scan)

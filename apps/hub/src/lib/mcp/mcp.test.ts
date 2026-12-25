@@ -574,13 +574,12 @@ describe("heimdall mcp", () => {
     delete process.env.HEIMDALL_MCP_TOKEN_SCOPES;
   });
 
-  it("localhost (no token) auth gives null scopes (all tools)", async () => {
+  it("localhost without a token is 401", async () => {
     delete process.env.HEIMDALL_MCP_TOKEN;
-    const result = await authorizeMcpRequest(new Request("http://localhost/mcp"));
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.scopes).toBeNull();
-    }
+    const result = await authorizeMcpRequest(
+      new Request("http://localhost/mcp", { headers: { host: "localhost" } }),
+    );
+    expect(result.ok).toBe(false);
   });
 });
 

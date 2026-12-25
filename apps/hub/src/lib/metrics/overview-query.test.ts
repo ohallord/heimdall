@@ -6,7 +6,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
 vi.mock("iron-session", () => ({ getIronSession: async () => session }));
 
 import { getDb, resetDbForTests } from "@/lib/db/client";
-import { createOrgAndAdmin, registerAgentPersistent, createAgentToken } from "@/lib/db/store";
+import { createOrgAndAdmin, markMfaEnrolled, registerAgentPersistent, createAgentToken } from "@/lib/db/store";
 import { ingestAgentMetrics } from "./ingest";
 import { queryOverview, OVERVIEW_RANGE_IDS } from "./overview-query";
 import { GET } from "@/app/api/v1/agents/[agentId]/metrics/overview/route";
@@ -36,6 +36,7 @@ describe("overview-query", () => {
     });
     orgId = org.id;
     userId = user.id;
+    await markMfaEnrolled(user.id);
 
     const token = (await createAgentToken({ orgId, name: "t", createdBy: user.id })).token;
     const r = await registerAgentPersistent({ token, hostname: "overview-host", version: "1" });
@@ -50,6 +51,7 @@ describe("overview-query", () => {
     });
     otherOrgId = otherOrg.id;
     otherUserId = otherUser.id;
+    await markMfaEnrolled(otherUser.id);
 
     // Ingest a few samples so there is data to query
     const base = Date.now() - 60_000;

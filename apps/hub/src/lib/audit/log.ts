@@ -23,6 +23,7 @@ export type AuditAction =
   | "security.connection.remove"
   | "alert_channel.save"
   | "alert_channel.delete"
+  | "notification_prefs.update"
   | "uptime.check.create"
   | "uptime.check.update"
   | "uptime.check.delete"

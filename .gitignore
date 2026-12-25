@@ -42,3 +42,6 @@ deploy/docker/.heimdall-secrets/
 deploy/helm/heimdall/.heimdall-secrets/
 deploy/helm/heimdall/values-heimdall-generated.yaml
 apps/agent/bin/
+
+# rendered Helm output
+/.out

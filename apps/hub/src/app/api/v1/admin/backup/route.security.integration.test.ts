@@ -5,7 +5,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
 vi.mock("iron-session", () => ({ getIronSession: async () => session }));
 
 import { resetDbForTests } from "@/lib/db/client";
-import { createOrgAndAdmin, upsertAlertChannel } from "@/lib/db/store";
+import { createOrgAndAdmin, markMfaEnrolled, upsertAlertChannel } from "@/lib/db/store";
 import { listOidcProviders } from "@/lib/oidc/store";
 import { GET, POST } from "./route";
 
@@ -27,6 +27,7 @@ describe("backup restore/export hardening", () => {
       orgName: "Ops", adminName: "A", email: "a@example.com", password: "Correct-Horse-Battery-9",
     });
     orgId = org.id;
+    await markMfaEnrolled(user.id);
     Object.assign(session, { isLoggedIn: true, userId: user.id, orgId, role: "admin", mfaVerified: true });
   });
 

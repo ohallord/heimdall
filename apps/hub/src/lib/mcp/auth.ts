@@ -24,10 +24,6 @@ export function hostnameFromHost(value: string): string {
   return raw;
 }
 
-function isLocalHost(hostname: string): boolean {
-  return LOCAL_HOSTS.has(hostname);
-}
-
 /** Prefer the Host header (what the hub actually received). Fall back to the URL. */
 function requestHostname(request: Request): string {
   const header = request.headers.get("host") ?? request.headers.get("Host");
@@ -65,9 +61,10 @@ function allowedHosts(env: NodeJS.ProcessEnv): Set<string> | null {
  * 2. Bearer starts with `hmcp_`: DB lookup; not found or revoked → 401; scopes from row.
  *    `last_used_at` touched at most once per minute.  Works from non-local hosts even
  *    when `HEIMDALL_MCP_TOKEN` is unset.
- * 3. OAuth access token (stateless, 1 h).
+ * 3. OAuth access token (1 h), checked against the user row on every use.
  * 4. Static bearer (`HEIMDALL_MCP_TOKEN`), scopes from `HEIMDALL_MCP_TOKEN_SCOPES`.
- * 5. No bearer + no static token: localhost only, null scopes (all tools).
+ *
+ * Anything else is 401. There is no anonymous access.
  */
 export async function authorizeMcpRequest(
   request: Request,
@@ -93,24 +90,16 @@ export async function authorizeMcpRequest(
   }
 
   // Step 3: OAuth access token.
-  if (presented && accessTokenOk(presented)) {
+  if (presented && (await accessTokenOk(presented))) {
     return { ok: true, scopes: accessTokenScopes(presented) };
   }
 
   // Step 4: static bearer token.
   const expected = (env.HEIMDALL_MCP_TOKEN ?? "").trim();
-  if (expected) {
-    if (!presented || !safeEqual(presented, expected)) {
-      return { ok: false, response: unauthorized(request) };
-    }
-    return { ok: true, scopes: parseScopes(env.HEIMDALL_MCP_TOKEN_SCOPES) };
-  }
-
-  // Step 5: no token configured — localhost only, all scopes.
-  if (!isLocalHost(hostname)) {
+  if (!expected || !presented || !safeEqual(presented, expected)) {
     return { ok: false, response: unauthorized(request) };
   }
-  return { ok: true, scopes: null };
+  return { ok: true, scopes: parseScopes(env.HEIMDALL_MCP_TOKEN_SCOPES) };
 }
 
 export function unauthorized(request: Request): Response {

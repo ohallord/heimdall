@@ -7,6 +7,7 @@
 #   curl -fsSL https://<hub>/install.sh | sudo OTEL=1 bash              # + OTel collector (prompts hdo_…)
 #   curl -fsSL https://<hub>/install.sh | sudo bash -s -- --uninstall   # remove (PURGE=1: also state)
 #   curl -fsSL https://<hub>/install.sh | sudo bash -s -- --with-trivy  # + Trivy host posture scans
+#   curl -fsSL https://<hub>/install.sh | sudo bash -s -- --with-smart  # + S.M.A.R.T. disk health
 #
 # Downloads the agent for this CPU plus the host installers from the hub's /downloads/, checks
 # every file against the hub's SHA256SUMS, then runs install-agent.sh (and install-otelcol.sh when
@@ -17,8 +18,10 @@
 #   TOKEN_FILE / TOKEN          agent token (hdt_…); prompted on the terminal when unset
 #   OTEL_TOKEN_FILE / OTEL_TOKEN  OTel ingest token (hdo_…); installs the collector
 #   OTEL=1                      install the collector, prompting for its token
-#   HOSTNAME_VALUE CLUSTER_ID ENABLE_K8S LOG_UNITS LOG_PATHS OTELCOL_BIN DOCKER WITH_TRIVY  passed through
+#   HOSTNAME_VALUE CLUSTER_ID ENABLE_K8S LOG_UNITS LOG_PATHS OTELCOL_BIN DOCKER WITH_TRIVY TRIVY_VERSION TRIVY_SHA256  passed through
 #                               (DOCKER=0: do not add user heimdall to the docker group)
+#   WITH_SMART=1                disk group + CAP_SYS_ADMIN/CAP_SYS_RAWIO for disk health (default off;
+#                               kept on upgrade when already granted; 0 turns it off)
 #   EXPECTED_SHA256             sha256 of the hub's SHA256SUMS, obtained out of band (release notes,
 #                               another admin); when set it must match or nothing is installed.
 #                               Without it, SHA256SUMS comes from the same hub as the files, so it
@@ -43,7 +46,7 @@ TTY="${HEIMDALL_TTY:-/dev/tty}"
 die() { echo "error: $*" >&2; exit "${2:-1}"; }
 say() { echo "==> $*"; }
 
-usage() { sed -n "2,29p" "${BASH_SOURCE[0]}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
+usage() { sed -n "2,32p" "${BASH_SOURCE[0]}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
 
 MODE=install
 WITH_TRIVY="${WITH_TRIVY:-0}"
@@ -51,6 +54,7 @@ for arg in "$@"; do
   case "$arg" in
   --uninstall) MODE=uninstall ;;
   --with-trivy) WITH_TRIVY=1 ;;
+  --with-smart) WITH_SMART=1 ;;
   -h|--help) usage; exit 0 ;;
   *) die "unknown argument: $arg (use --help)" ;;
   esac
@@ -170,6 +174,9 @@ fi
 say "Verified against SHA256SUMS"
 
 export HUB_URL DRY_RUN DESTDIR WITH_TRIVY
+[[ -z "${WITH_SMART:-}" ]] || export WITH_SMART
+[[ -z "${TRIVY_VERSION:-}" ]] || export TRIVY_VERSION
+[[ -z "${TRIVY_SHA256:-}" ]] || export TRIVY_SHA256
 
 if [[ "$MODE" == uninstall ]]; then
   bash "$W/scripts/install-agent.sh" --uninstall </dev/null

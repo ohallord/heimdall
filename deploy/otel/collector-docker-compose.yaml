@@ -4,7 +4,7 @@
 #
 # Example compose service:
 #   otel-collector:
-#     image: otel/opentelemetry-collector-contrib:0.111.0
+#     image: otel/opentelemetry-collector-contrib:0.167.0
 #     volumes:
 #       - ./deploy/otel/collector-docker-compose.yaml:/etc/otelcol/config.yaml:ro
 #       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -26,7 +26,7 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 
-  hostmetrics:
+  host_metrics:
     collection_interval: 30s
     scrapers:
       cpu:
@@ -49,7 +49,7 @@ processors:
         action: upsert
 
 exporters:
-  otlphttp/heimdall:
+  otlp_http/heimdall:
     endpoint: ${env:HEIMDALL_OTLP_ENDPOINT}
     encoding: json
     headers:
@@ -60,11 +60,11 @@ exporters:
 service:
   pipelines:
     metrics:
-      receivers: [hostmetrics, docker_stats]
+      receivers: [host_metrics, docker_stats]
       processors: [resource, batch]
-      exporters: [otlphttp/heimdall]
+      exporters: [otlp_http/heimdall]
     traces:
       # No resource processor: keep each app's own service.name.
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlphttp/heimdall]
+      exporters: [otlp_http/heimdall]

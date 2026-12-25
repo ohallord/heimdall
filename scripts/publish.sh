@@ -17,6 +17,7 @@ PUSH_WORK=""
 ASKPASS_FILE=""
 GL_DIR=""
 DIFF_DIR=""
+TEST_ROOT=""
 
 # /tmp is tmpfs on the homelab host. A killed publish left ~1GiB clones in RAM.
 # Prefer /var/tmp unless the caller already set TMPDIR.
@@ -33,7 +34,7 @@ sweep_stale_publish_dirs() {
     [[ -d "$root" ]] || continue
     while IFS= read -r -d '' d; do
       rm -rf -- "$d"
-    done < <(find "$root" -maxdepth 1 -type d -name 'heimdall-publish-push.*' -mmin +180 -print0 2>/dev/null)
+    done < <(find "$root" -maxdepth 1 -type d \( -name 'heimdall-publish-push.*' -o -name 'heimdall-publish-test.*' \) -mmin +180 -print0 2>/dev/null)
   done
 }
 sweep_stale_publish_dirs
@@ -47,12 +48,17 @@ Default --dry-run builds a snapshot, runs gates, prints diffstat, never pushes.
 --push writes that snapshot as one new commit on the public GitHub branch.
 It does not push private history. It refuses unless both are set:
   PUBLISH_ALLOW_PUSH=1
+  DENYLIST_EXTRA with the private denylist patterns, one per line
   a token with write access to the public repo (never printed), from either
     PUBLIC_REPO_TOKEN, or
     `gh auth token` when PUBLIC_REPO_TOKEN is unset and the GitHub CLI is logged in
     (PUBLISH_GH_BIN overrides the gh binary; set it to /nonexistent to disable)
 
-  PUBLISH_ALLOW_PUSH=1 ./scripts/publish.sh --push     # uses your gh login
+  PUBLISH_ALLOW_PUSH=1 DENYLIST_EXTRA="$(cat ~/.config/heimdall/denylist-extra)" \\
+    ./scripts/publish.sh --push                       # uses your gh login
+
+Build and tests run on a throwaway copy of the snapshot with a minimal environment
+(no tokens, empty HOME).
 EOF
 }
 
@@ -98,7 +104,9 @@ if [[ "$MODE" == "push" ]]; then
     fi
   fi
   [[ -n "${PUBLIC_REPO_TOKEN:-}" ]] || refuse_push "PUBLIC_REPO_TOKEN unset and no gh login (run: gh auth login)"
-  export PUBLIC_REPO_TOKEN
+  [[ -n "${DENYLIST_EXTRA:-}" || "$ASSEMBLE_ONLY" -eq 1 ]] || refuse_push "DENYLIST_EXTRA unset (the private denylist)"
+  # Not exported until publish_snapshot: no earlier subprocess gets the token.
+  export -n PUBLIC_REPO_TOKEN
 fi
 
 SNAPSHOT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/heimdall-publish.XXXXXX")"
@@ -112,6 +120,10 @@ cleanup() {
   [[ -n "$ASKPASS_FILE" && -f "$ASKPASS_FILE" ]] && rm -f "$ASKPASS_FILE"
   [[ -n "$GL_DIR" && -d "$GL_DIR" ]] && rm -rf "$GL_DIR"
   [[ -n "$DIFF_DIR" && -d "$DIFF_DIR" ]] && rm -rf "$DIFF_DIR"
+  if [[ -n "$TEST_ROOT" && -d "$TEST_ROOT" ]]; then
+    chmod -R u+w "$TEST_ROOT" 2>/dev/null || true
+    rm -rf "$TEST_ROOT" || true
+  fi
   return 0
 }
 trap cleanup EXIT
@@ -323,16 +335,66 @@ fi
 rm -rf "$GL_DIR"
 log "gitleaks v${GITLEAKS_VERSION}: clean"
 
-# Build/test from snapshot
+# Build/test from snapshot. npm and go run third-party code, so they get a throwaway copy of the
+# snapshot and a minimal environment: no tokens or other credential variables, an empty HOME (so no
+# gh/npm/docker login files are picked up). This is not a sandbox against the same OS user.
+snapshot_digest() {
+  /usr/bin/python3 - "$1" <<'PY'
+import hashlib, os, sys
+root = sys.argv[1]
+total = hashlib.sha256()
+for base, dirs, files in os.walk(root):
+    dirs.sort()
+    for name in sorted(dirs + files):
+        path = os.path.join(base, name)
+        if os.path.islink(path):
+            body = "link:" + os.readlink(path)
+        elif os.path.isfile(path):
+            with open(path, "rb") as fh:
+                body = hashlib.sha256(fh.read()).hexdigest()
+        else:
+            body = "dir"
+        total.update(f"{os.path.relpath(path, root)}\0{os.lstat(path).st_mode}\0{body}\0".encode("utf-8", "surrogateescape"))
+print(total.hexdigest())
+PY
+}
+
 if [[ "$RUN_TESTS" -eq 1 ]]; then
   log "running snapshot tests…"
+  snapshot_before="$(snapshot_digest "$SNAPSHOT_DIR")"
+  TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/heimdall-publish-test.XXXXXX")"
+  TEST_DIR="$TEST_ROOT/snap"
+  mkdir -p "$TEST_DIR" "$TEST_ROOT/home"
+  cp -a "$SNAPSHOT_DIR/." "$TEST_DIR/"
+
+  clean_env=(
+    "PATH=$PATH"
+    "HOME=$TEST_ROOT/home"
+    "TMPDIR=${TMPDIR:-/tmp}"
+    "npm_config_cache=${npm_config_cache:-$HOME/.npm}"
+    "NEXT_TELEMETRY_DISABLED=1"
+  )
+  for v in LANG LC_ALL CI DOCKER_HOST GOTOOLCHAIN GOPROXY; do
+    if [[ -n "${!v:-}" ]]; then clean_env+=("$v=${!v}"); fi
+  done
+  # The empty HOME hides the docker CLI context, so resolve its socket first.
+  if [[ -z "${DOCKER_HOST:-}" ]] && command -v docker >/dev/null 2>&1; then
+    docker_host="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+    if [[ -n "$docker_host" ]]; then clean_env+=("DOCKER_HOST=$docker_host"); fi
+  fi
+  # Keep the Go caches (no credentials in them).
+  if command -v go >/dev/null 2>&1; then
+    clean_env+=("GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)")
+  fi
+  scrubbed() { env -i "${clean_env[@]}" "$@"; }
+
   if command -v npm >/dev/null 2>&1; then
     (
-      cd "$SNAPSHOT_DIR/apps/hub"
-      npm ci
-      npm run lint
-      npm test -- --maxWorkers="${PUBLISH_TEST_MAX_WORKERS:-2}"
-      npm run build
+      cd "$TEST_DIR/apps/hub"
+      scrubbed npm ci
+      scrubbed npm run lint
+      scrubbed npm test -- --maxWorkers="${PUBLISH_TEST_MAX_WORKERS:-2}"
+      scrubbed npm run build
     )
   else
     # Same Node major as .github/workflows/publish.yml and apps/hub/Dockerfile.
@@ -348,7 +410,8 @@ if [[ "$RUN_TESTS" -eq 1 ]]; then
     test_mem="${PUBLISH_TEST_MEMORY:-8g}"
     test_cpus="${PUBLISH_TEST_CPUS:-4}"
     log "npm not on PATH; running hub checks in ${node_image} (mem=${test_mem} cpus=${test_cpus})"
-    docker run --rm \
+    # shellcheck disable=SC2016 # expanded by the container shell
+    scrubbed docker run --rm \
       --memory "$test_mem" \
       --memory-swap "$test_mem" \
       --cpus "$test_cpus" \
@@ -358,7 +421,7 @@ if [[ "$RUN_TESTS" -eq 1 ]]; then
       -e HOME=/tmp \
       -e npm_config_cache=/tmp/npm-cache \
       -e NEXT_TELEMETRY_DISABLED=1 \
-      -v "$SNAPSHOT_DIR:/snap" \
+      -v "$TEST_DIR:/snap" \
       -w /snap/apps/hub \
       "$node_image" \
       sh -c 'npm ci && npm run lint && npm test -- --maxWorkers="$PUBLISH_TEST_MAX_WORKERS" && npm run build'
@@ -366,11 +429,11 @@ if [[ "$RUN_TESTS" -eq 1 ]]; then
   # Same toolchain as .github/workflows/publish.yml. The homelab has
   # Docker (gitleaks already required it) and often no host Go.
   if command -v go >/dev/null 2>&1; then
-    ( cd "$SNAPSHOT_DIR/apps/agent" && go test ./... )
+    ( cd "$TEST_DIR/apps/agent" && scrubbed go test ./... )
   else
     log "go not on PATH; running agent tests in golang:1.26-bookworm"
-    docker run --rm \
-      -v "$SNAPSHOT_DIR/apps/agent:/src" \
+    scrubbed docker run --rm \
+      -v "$TEST_DIR/apps/agent:/src" \
       -w /src \
       -e GOCACHE=/tmp/go-cache \
       -e GOPATH=/tmp/gopath \
@@ -378,22 +441,29 @@ if [[ "$RUN_TESTS" -eq 1 ]]; then
       go test ./...
   fi
   (
-    cd "$SNAPSHOT_DIR"
+    cd "$TEST_DIR"
     # handshake needs built hub; native agent metrics require /proc and go.
     export HEIMDALL_DB_DRIVER=pglite
     export HEIMDALL_SESSION_SECRET=snapshot-gate-session-secret-not-for-prod
     export HEIMDALL_BOOTSTRAP_TOKEN=snapshot-gate-bootstrap
+    clean_env+=(
+      "HEIMDALL_DB_DRIVER=$HEIMDALL_DB_DRIVER"
+      "HEIMDALL_SESSION_SECRET=$HEIMDALL_SESSION_SECRET"
+      "HEIMDALL_BOOTSTRAP_TOKEN=$HEIMDALL_BOOTSTRAP_TOKEN"
+    )
     if command -v go >/dev/null 2>&1 && [[ -r /proc/meminfo ]]; then
-      ./scripts/handshake-smoke.sh
+      scrubbed ./scripts/handshake-smoke.sh
     else
       if ! command -v go >/dev/null 2>&1; then
         log "go not on PATH; using docker linux handshake smoke"
       else
         log "no /proc/meminfo on host; using docker linux handshake smoke"
       fi
-      ./scripts/handshake-smoke-linux.sh
+      scrubbed ./scripts/handshake-smoke-linux.sh
     fi
   )
+  [[ "$(snapshot_digest "$SNAPSHOT_DIR")" == "$snapshot_before" ]] \
+    || die "snapshot changed during build/test; refusing to publish it"
   log "snapshot build/test/lint/handshake: pass"
 else
   log "WARNING: --skip-tests set; not a shippable dry-run"
@@ -429,6 +499,7 @@ case "$1" in
 esac
 EOF
   chmod 700 "$askpass"
+  export PUBLIC_REPO_TOKEN
   export GIT_ASKPASS="$askpass"
   export GIT_TERMINAL_PROMPT=0
   if ! git clone --depth 1 --branch "$PUBLIC_REF" "$PUBLIC_REPO_URL" "$work/repo"; then

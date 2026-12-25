@@ -2,6 +2,7 @@ import {
   alertCooldownKey,
   shouldFireAlert,
 } from "@/lib/alerts/cooldown";
+import { redactSecrets } from "@/lib/logs/redact";
 import { hostBandDefaultsForMetric } from "@/lib/alerts/bands";
 import {
   effectiveAlarm,
@@ -394,6 +395,25 @@ export async function ensureHostMetricRules(orgId: string) {
   await migrateHostBandThresholds(orgId);
 }
 
+/** Pod log tails and event messages are free text from workloads; strip Heimdall secrets. */
+function redactPodText(k8s: K8sClusterMetric): K8sClusterMetric {
+  if (!Array.isArray(k8s.pods)) return k8s;
+  return {
+    ...k8s,
+    pods: k8s.pods.map((pod) => ({
+      ...pod,
+      ...(typeof pod?.logTail === "string" ? { logTail: redactSecrets(pod.logTail) } : {}),
+      ...(Array.isArray(pod?.events)
+        ? {
+            events: pod.events.map((e) =>
+              typeof e?.message === "string" ? { ...e, message: redactSecrets(e.message) } : e,
+            ),
+          }
+        : {}),
+    })),
+  };
+}
+
 export async function ingestAgentMetrics(
   input: MetricsIngestInput,
 ): Promise<MetricsIngestResult> {
@@ -426,7 +446,7 @@ export async function ingestAgentMetrics(
   const sampleId = newId("met");
 
   await db.query(
-    `UPDATE agents SET last_seen_at = NOW(), cluster_id = $2 WHERE id = $1`,
+    `UPDATE agents SET last_seen_at = NOW(), metrics_reported_at = NOW(), cluster_id = $2 WHERE id = $1`,
     [agentId, clusterId],
   );
 
@@ -519,7 +539,7 @@ export async function ingestAgentMetrics(
 
   if (input.kubernetes) {
     const summary = {
-      ...input.kubernetes,
+      ...redactPodText(input.kubernetes),
       clusterId,
     };
     await db.query(

@@ -116,7 +116,7 @@ Search log lines from agent file tailing and OTel log pipelines. Filter by text,
 | Webshell or C2 download indicator | critical | yes |
 | Privilege escalation indicator | high | yes |
 
-Heimdall tokens (`hdt_`, `hda_`, `hdb_`, `hdo_`, `hdu_`, `hdr_`) are **redacted** from log lines before they are stored. Other secrets that appear in your logs (passwords, API keys) are stored as-is, so choose which files and units you ship accordingly.
+Heimdall tokens (`hdt_`, `hda_`, `hdb_`, `hdo_`, `hdu_`, `hdr_`, `hmcp_`, `hmo.`) are **redacted** from log lines and Kubernetes pod log tails and event messages before they are stored. Other secrets that appear in your logs (passwords, API keys) are stored as-is, so choose which files and units you ship accordingly.
 
 ## Alarms (`/dashboard/alerts`)
 
@@ -137,7 +137,7 @@ The alarm console has three tabs â€” **Open**, **History**, and **Incidents** â€
 
 ## Settings (`/dashboard/settings`)
 
-![Alert sustain window and scheduled security sync settings](../screenshots/settings.png)
+![Settings page with enrollment tokens and MCP tokens](../screenshots/settings.png)
 
 | Section | Who | What |
 | --- | --- | --- |

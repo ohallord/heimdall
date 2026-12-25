@@ -49,7 +49,7 @@ All captures use synthetic demo data (fake hosts, `example.com` targets).
 
 ![Synthetic uptime checks](docs/screenshots/uptime.png)
 
-![Alert sustain window and scheduled security sync](docs/screenshots/settings.png)
+![Settings: enrollment tokens and MCP tokens](docs/screenshots/settings.png)
 
 ![Audit log](docs/screenshots/audit-log.png)
 

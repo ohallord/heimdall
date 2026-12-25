@@ -121,6 +121,8 @@ CREATE TABLE IF NOT EXISTS agents (
 -- Phase 24: per-agent credentials.
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS secret_hash TEXT;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
+-- Phase 62: last native metrics report (hub clock). OTel host mirroring yields to it.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS metrics_reported_at TIMESTAMPTZ;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS legacy_warned_at TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS agents_secret_hash_idx ON agents (secret_hash) WHERE secret_hash IS NOT NULL;
 ALTER TABLE agent_tokens ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;

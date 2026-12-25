@@ -16,7 +16,7 @@ export async function MetricHistoryPageShell(input: {
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const agent = await getAgentById(input.agentId);
   if (!agent || (session.orgId && agent.org_id !== session.orgId)) {

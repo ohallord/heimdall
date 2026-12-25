@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
 vi.mock("iron-session", () => ({ getIronSession: async () => Object.assign(session, jar) }));
 
 import { resetDbForTests, getDb } from "@/lib/db/client";
-import { createOrgAndAdmin } from "@/lib/db/store";
+import { createOrgAndAdmin, markMfaEnrolled } from "@/lib/db/store";
 import { requireSession } from "./session";
 import { POST as logout } from "@/app/api/v1/auth/logout/route";
 
@@ -33,6 +33,7 @@ describe("server-side session revocation", () => {
     const { org, user } = await createOrgAndAdmin({
       orgName: "Ops", adminName: "A", email: "a@example.com", password: "CorrectHorse1",
     });
+    await markMfaEnrolled(user.id);
     userId = user.id;
     orgId = org.id;
   });

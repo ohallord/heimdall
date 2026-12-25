@@ -7,6 +7,7 @@ import { setupClosed } from "@/lib/auth/setup-guard";
 import { z } from "zod";
 import { requireSession } from "@/lib/auth/session";
 import { rejectBlockedUrls } from "@/lib/http-guard/validate-url";
+import { readJsonLimited } from "@/lib/http-guard/body";
 import {
   ensureDefaultThresholdRule,
   setSetupStep,
@@ -82,7 +83,11 @@ async function postHandler(request: Request) {
       permission: "setup:run",
       requireMfa: false,
     });
-    const body = schema.safeParse(await request.json().catch(() => null));
+    const raw = await readJsonLimited(request, 16 * 1024);
+    if (!raw.ok && raw.status === 413) {
+      return NextResponse.json({ error: "payload_too_large" }, { status: 413 });
+    }
+    const body = schema.safeParse(raw.ok ? raw.value : null);
     if (!body.success) {
       return NextResponse.json({ error: body.error.flatten() }, { status: 400 });
     }

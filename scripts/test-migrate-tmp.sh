@@ -56,4 +56,32 @@ out=$( (export PUBLIC_URL=http://h:1 BOOTSTRAP_TOKEN=b SESSION_SECRET=
   source ./scripts/migrate-compose-to-k8s.sh; helm_sets; printf '%s\n' "${HELM_SET_ARGS[@]}") 2>&1) \
   || fail "empty SESSION_SECRET rejected: $out"
 grep -q 'HEIMDALL_SESSION_SECRET' <<<"$out" && fail "empty session secret passed to helm"
+
+# Secrets never reach helm's (or any) command line; helm reads them from private files that are removed.
+for c in helm kubectl; do
+  cat >"$T/bin/$c" <<EOF
+#!/usr/bin/env bash
+echo "$c \$*" >>"\$STUB_LOG"
+for a in "\$@"; do
+  if [[ "\$prev" == --set-file ]]; then
+    f="\${a#*=}"; echo "\${a%%=*}=\$(cat "\$f") \$(ls -l "\$f" | cut -c1-10)" >>"$T/setfiles"
+  fi
+  prev="\$a"
+done
+exit 0
+EOF
+  chmod +x "$T/bin/$c"
+done
+mkdir -p "$T/helmtmp"
+env PATH="$T/bin:$PATH" STUB_LOG="$T/helmlog" TMPDIR="$T/helmtmp" COMPOSE_DIR="$T/compose" SKIP_IMAGE_IMPORT=1 \
+  HUB_NODEPORT= PUBLIC_URL=http://h:1 BOOTSTRAP_TOKEN=boot-s3cret,x SESSION_SECRET=sess-s3cret \
+  POSTGRES_PASSWORD=pg-s3cret bash ./scripts/migrate-compose-to-k8s.sh install >"$T/out" 2>&1 \
+  || { cat "$T/out" >&2; fail "install exited non-zero"; }
+grep -q '^helm upgrade --install' "$T/helmlog" || fail "helm not called"
+grep -q 's3cret' "$T/helmlog" && fail "secret on a command line: $(grep -m1 s3cret "$T/helmlog")"
+for want in 'hub.env.HEIMDALL_BOOTSTRAP_TOKEN=boot-s3cret,x' 'hub.env.HEIMDALL_SESSION_SECRET=sess-s3cret' \
+  'postgres.auth.password=pg-s3cret'; do
+  grep -qxF -- "$want -rw-------" "$T/setfiles" || fail "helm did not get $want from a 0600 file"
+done
+[[ -z "$(find "$T/helmtmp" -type f)" ]] || fail "secret files left behind: $(find "$T/helmtmp" -type f)"
 echo "ok"

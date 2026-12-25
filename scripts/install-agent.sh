@@ -20,9 +20,15 @@
 #   DRY_RUN=1        Print actions without writing
 #   DESTDIR          Root prefix for every written path (tests)
 #   WITH_TRIVY=1     Download Trivy and enable host posture scanning (writes HEIMDALL_HOST_POSTURE=1)
-#   TRIVY_VERSION    Trivy version to install (default: 0.70.0)
+#   TRIVY_VERSION    Trivy version to install (default: 0.77.0); an installed binary of another
+#                    version is replaced
+#   TRIVY_SHA256     SHA256 of the release tarball; required when TRIVY_VERSION is overridden
 #   TRIVY_BIN        Trivy binary install path (default: ${INSTALL_DIR}/trivy)
 #   --with-trivy     CLI alias for WITH_TRIVY=1
+#   WITH_SMART=1     Grant what smartctl needs for disk health: group disk, CAP_SYS_ADMIN and
+#                    CAP_SYS_RAWIO, as a systemd drop-in (default: off; an install that already
+#                    has the disk group keeps it). WITH_SMART=0 removes the drop-in.
+#   --with-smart     CLI alias for WITH_SMART=1
 #   --uninstall      Stop + disable the unit; remove binary, unit, env file (PURGE=1 also state dir)
 set -euo pipefail
 
@@ -39,12 +45,20 @@ DRY_RUN="${DRY_RUN:-0}"
 DESTDIR="${DESTDIR:-}"
 PURGE="${PURGE:-0}"
 WITH_TRIVY="${WITH_TRIVY:-0}"
-TRIVY_VERSION="${TRIVY_VERSION:-0.70.0}"
+TRIVY_DEFAULT_VERSION=0.77.0
+# Release tarball digests for TRIVY_DEFAULT_VERSION; update together with it.
+TRIVY_DEFAULT_SHA256_AMD64=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+TRIVY_DEFAULT_SHA256_ARM64=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+TRIVY_VERSION="${TRIVY_VERSION:-$TRIVY_DEFAULT_VERSION}"
+TRIVY_SHA256="${TRIVY_SHA256:-}"
+TRIVY_TMP=""
 TRIVY_BIN="${TRIVY_BIN:-${INSTALL_DIR}/trivy}"
+WITH_SMART="${WITH_SMART:-}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 UNIT_SRC="${UNIT_SRC:-$ROOT/deploy/systemd/heimdall-agent.service}"
 UNIT_DST="${UNIT_DST:-/etc/systemd/system/heimdall-agent.service}"
+SMART_DROPIN="${UNIT_DST}.d/smart.conf"
 
 usage() {
   cat <<'EOF'
@@ -62,7 +76,11 @@ Environment:
   ENABLE_K8S=true        for kubeconfig / in-cluster hosts that should scrape K8s
   WITH_TRIVY=1           download Trivy and write HEIMDALL_HOST_POSTURE=1 to env file
   --with-trivy           CLI alias for WITH_TRIVY=1
-  TRIVY_VERSION          Trivy release to download (default: 0.70.0)
+  TRIVY_VERSION          Trivy release to download (default: 0.77.0)
+  TRIVY_SHA256           tarball SHA256; required when TRIVY_VERSION is overridden
+  WITH_SMART=1           S.M.A.R.T. disk health: group disk + CAP_SYS_ADMIN/CAP_SYS_RAWIO
+                         (root-equivalent; default off, kept if already granted; 0 turns it off)
+  --with-smart           CLI alias for WITH_SMART=1
 
 For agent + OpenTelemetry Collector (metrics + logs), prefer:
   ./scripts/install-baremetal.sh
@@ -74,6 +92,7 @@ for _arg in "$@"; do
   case "$_arg" in
     -h|--help)    usage; exit 0 ;;
     --with-trivy) WITH_TRIVY=1 ;;
+    --with-smart) WITH_SMART=1 ;;
   esac
 done
 
@@ -89,7 +108,9 @@ if [[ "${1:-}" == "--uninstall" ]]; then
   if command -v systemctl >/dev/null 2>&1; then
     run systemctl disable --now heimdall-agent.service || true
   fi
-  run rm -f "${DESTDIR}${INSTALL_DIR}/heimdall-agent" "${DESTDIR}${UNIT_DST}" "${DESTDIR}${ENV_FILE}"
+  run rm -f "${DESTDIR}${INSTALL_DIR}/heimdall-agent" "${DESTDIR}${UNIT_DST}" "${DESTDIR}${ENV_FILE}" \
+    "${DESTDIR}${SMART_DROPIN}"
+  run rmdir "${DESTDIR}${UNIT_DST}.d" 2>/dev/null || true # kept when it holds other drop-ins
   if [[ "$PURGE" == "1" ]]; then
     run rm -rf "${DESTDIR}${STATE_DIR}"
   fi
@@ -107,6 +128,13 @@ if [[ -z "$HUB_URL" || -z "$TOKEN" ]]; then
 fi
 
 HUB_URL="${HUB_URL%/}"
+
+case "$WITH_SMART" in
+  "") ;;
+  1|true|yes|on) WITH_SMART=1 ;;
+  0|false|no|off) WITH_SMART=0 ;;
+  *) echo "error: WITH_SMART must be 1 or 0 (got ${WITH_SMART})" >&2; exit 2 ;;
+esac
 
 # Same rule the agent enforces (apps/agent/internal/config/huburl.go): https, or plain http only on
 # loopback / a single-label or *.svc in-cluster name / a private-network address or LAN name
@@ -213,7 +241,7 @@ EOF
   if [[ "$WITH_TRIVY" == "1" ]]; then
     content+=$'\nHEIMDALL_HOST_POSTURE=1'
     content+=$'\nHEIMDALL_TRIVY_BIN='"${TRIVY_BIN}"
-    content+=$'\nHEIMDALL_HOST_ROOT=${HEIMDALL_HOST_ROOT:-/}'
+    content+=$'\nHEIMDALL_HOST_ROOT='"${HEIMDALL_HOST_ROOT:-/}"
   fi
   if [[ "$DRY_RUN" == "1" ]]; then
     echo "+ write ${ENV_FILE}"
@@ -225,31 +253,104 @@ EOF
   chmod 0600 "${DESTDIR}$ENV_FILE"
 }
 
-install_trivy() {
-  local dest="${DESTDIR}${TRIVY_BIN}"
-  if [[ -x "$dest" ]]; then
-    echo "Trivy already at ${dest}, skipping download"
-    return
+# Files (installed unit or drop-ins) that currently add the disk group.
+disk_grants() {
+  local f
+  for f in "${DESTDIR}${UNIT_DST}" "${DESTDIR}${UNIT_DST}.d"/*.conf; do
+    [[ -f "$f" ]] || continue
+    if grep -Eq '^[[:space:]]*SupplementaryGroups[[:space:]]*=(.*[[:space:]])?disk([[:space:]]|$)' "$f"; then
+      echo "$f"
+    fi
+  done
+}
+
+# Must run before the unit is replaced: an older unit granted the disk group itself.
+decide_smart() {
+  [[ -z "$WITH_SMART" ]] || return 0
+  if [[ -n "$(disk_grants)" ]]; then
+    WITH_SMART=1
+    echo "S.M.A.R.T.: keeping SMART disk health enabled (this install already has the disk group; WITH_SMART=0 turns it off)"
+  else
+    WITH_SMART=0
+    echo "S.M.A.R.T. disk health is off (WITH_SMART=1 or --with-smart enables it)"
   fi
-  local url="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+}
+
+# Must run after the unit is replaced.
+write_smart_dropin() {
+  local dst="${DESTDIR}${SMART_DROPIN}" f
+  if [[ "$WITH_SMART" != "1" ]]; then
+    run rm -f "$dst"
+    if [[ "$DRY_RUN" != "1" ]]; then
+      for f in "${DESTDIR}${UNIT_DST}.d"/*.conf; do
+        [[ -f "$f" ]] && disk_grants | grep -qxF "$f" && echo "warning: ${f} still grants the disk group" >&2
+      done
+    fi
+    return 0
+  fi
+  echo "S.M.A.R.T.: granting group disk, CAP_SYS_ADMIN and CAP_SYS_RAWIO (root-equivalent) via ${SMART_DROPIN}"
+  if [[ "$DRY_RUN" == "1" ]]; then
+    echo "+ write ${SMART_DROPIN}"
+    return 0
+  fi
+  install -d -m 0755 "$(dirname "$dst")"
+  cat >"$dst" <<'EOF'
+# Written by install-agent.sh (WITH_SMART=1); WITH_SMART=0 removes it.
+[Service]
+SupplementaryGroups=disk
+AmbientCapabilities=CAP_SYS_ADMIN CAP_SYS_RAWIO
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO
+EOF
+  chmod 0644 "$dst"
+}
+
+install_trivy() {
+  local dest="${DESTDIR}${TRIVY_BIN}" asset sha have got url
+  case "$(uname -m)" in
+    x86_64|amd64) asset=Linux-64bit; sha="$TRIVY_DEFAULT_SHA256_AMD64" ;;
+    aarch64|arm64) asset=Linux-ARM64; sha="$TRIVY_DEFAULT_SHA256_ARM64" ;;
+    *) echo "error: unsupported architecture for Trivy: $(uname -m) (need x86_64 or aarch64)" >&2; exit 1 ;;
+  esac
+  if [[ "$TRIVY_VERSION" != "$TRIVY_DEFAULT_VERSION" ]]; then
+    if [[ -z "$TRIVY_SHA256" ]]; then
+      echo "error: TRIVY_VERSION=${TRIVY_VERSION} needs TRIVY_SHA256 (SHA256 of trivy_${TRIVY_VERSION}_${asset}.tar.gz)" >&2
+      exit 1
+    fi
+    sha="$(printf '%s' "$TRIVY_SHA256" | tr 'A-F' 'a-f')"
+  fi
+  if [[ -x "$dest" ]]; then
+    have="$("$dest" --version 2>/dev/null | awk '$1 == "Version:" && v == "" { v = $2 } END { print v }')" || have=""
+    if [[ "$have" == "$TRIVY_VERSION" ]]; then
+      echo "Trivy ${TRIVY_VERSION} already at ${dest}, skipping download"
+      return
+    fi
+    echo "Replacing Trivy ${have:-(unknown version)} at ${dest} with ${TRIVY_VERSION}"
+  fi
+  url="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_${asset}.tar.gz"
   if [[ "$DRY_RUN" == "1" ]]; then
     echo "+ install_trivy: download ${url}"
+    echo "+ install_trivy: verify sha256 ${sha}"
     echo "+ install_trivy: extract trivy → ${dest} (mode 0755)"
     return
   fi
-  local tmpdir
-  tmpdir="$(mktemp -d)"
-  trap 'rm -rf "$tmpdir"' EXIT
+  TRIVY_TMP="$(mktemp -d)"
+  trap 'rm -rf "$TRIVY_TMP"' EXIT
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$url" | tar -xz -C "$tmpdir" trivy
+    curl -fsSL "$url" -o "$TRIVY_TMP/trivy.tar.gz"
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO- "$url" | tar -xz -C "$tmpdir" trivy
+    wget -qO "$TRIVY_TMP/trivy.tar.gz" "$url"
   else
     echo "error: neither curl nor wget found; cannot download Trivy" >&2
     exit 1
   fi
+  got="$(if command -v sha256sum >/dev/null 2>&1; then sha256sum "$TRIVY_TMP/trivy.tar.gz"; else shasum -a 256 "$TRIVY_TMP/trivy.tar.gz"; fi | awk '{print $1}')"
+  if [[ "$got" != "$sha" ]]; then
+    echo "error: checksum mismatch for ${url} (expected ${sha}, got ${got}); Trivy not installed" >&2
+    exit 1
+  fi
+  tar -xzf "$TRIVY_TMP/trivy.tar.gz" -C "$TRIVY_TMP" trivy
   run install -d -m 0755 "${DESTDIR}$(dirname "$TRIVY_BIN")"
-  run install -m 0755 "$tmpdir/trivy" "$dest"
+  run install -m 0755 "$TRIVY_TMP/trivy" "$dest"
   echo "Installed Trivy ${TRIVY_VERSION} → ${dest}"
 }
 
@@ -282,8 +383,10 @@ if [[ "$WITH_TRIVY" == "1" ]]; then
   install_trivy
 fi
 write_env
+decide_smart
 run install -d -m 0755 "${DESTDIR}$(dirname "$UNIT_DST")"
 run install -m 0644 "$UNIT_SRC" "${DESTDIR}$UNIT_DST"
+write_smart_dropin
 
 if command -v systemctl >/dev/null 2>&1; then
   run systemctl daemon-reload

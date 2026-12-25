@@ -45,7 +45,7 @@ openssl rand -hex 32
 
 ### 3. OAuth tokens (Grok, Claude)
 
-See the OAuth section below.
+See the OAuth section below. OAuth tokens end when the user is disabled, deleted or signs out; the client then authorizes again. Tokens issued before Phase 52 are refused, so existing clients authorize once after that upgrade. The consent page names the host that receives the sign-in code.
 
 ### Restricting a token to specific tool groups (Phase 42)
 
@@ -66,9 +66,9 @@ Scope groups: `fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `trace
 
 The hub advertises these in `/oauth/.well-known/oauth-protected-resource` and the authorization server metadata.
 
-If `HEIMDALL_MCP_TOKEN` is unset, only `localhost`, `127.0.0.1`, and `::1` can call `/mcp`. Any other Host is `401` with `WWW-Authenticate: Bearer realm="heimdall"`.
+`/mcp` always needs a bearer token (named, OAuth or static), from any Host including `localhost`. Without one the answer is `401` with `WWW-Authenticate: Bearer realm="heimdall"`.
 
-When the token is set, a wrong or missing bearer is the same `401`. `HEIMDALL_MCP_ALLOWED_HOSTS` (comma-separated) is the Host allowlist and should list the LAN host the hub sees and the public host. Localhost is always included. If the allowlist is empty while the token is set, any Host is accepted and the bearer is the guard.
+A wrong bearer is the same `401`. `HEIMDALL_MCP_ALLOWED_HOSTS` (comma-separated) is the Host allowlist and should list the LAN host the hub sees and the public host. Localhost is always included. If the allowlist is empty, any Host is accepted and the bearer is the guard.
 
 ## Dry run
 

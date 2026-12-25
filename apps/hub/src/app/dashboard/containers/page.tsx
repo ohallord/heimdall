@@ -12,7 +12,7 @@ export default async function ContainersPage() {
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const agents = await listAgents(session.orgId);
   const containerRows = session.orgId

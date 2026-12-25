@@ -1,10 +1,12 @@
 package logs
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // FollowSymlinksEnv opts in to tailing a log path whose final component is a symlink.
@@ -14,18 +16,21 @@ const FollowSymlinksEnv = "HEIMDALL_LOG_FOLLOW_SYMLINKS"
 // /var/log/pods/...) that must keep working without the opt-in.
 var symlinkTrustedDirs = []string{"/var/log/containers", "/var/log/pods"}
 
-// checkSymlink refuses a path whose final component is a symlink: a writable log
-// directory would otherwise let a local user point the (often root) agent at any
-// file (/etc/shadow) and ship it to the hub. Missing paths pass (handled by Open).
-func checkSymlink(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&os.ModeSymlink == 0 {
-		return nil
+// openLog opens path for tailing. A symlink as the final component is refused by the open itself
+// (no check-then-open window): a writable log directory would otherwise let a local user point the
+// (often root) agent at any file (/etc/shadow) and ship it to the hub. O_NONBLOCK keeps a FIFO
+// from blocking the open; the caller rejects anything that is not a regular file.
+func openLog(path string) (*os.File, error) {
+	flags := os.O_RDONLY | syscall.O_NONBLOCK
+	follow := followSymlinks() || underTrustedDir(path)
+	if !follow {
+		flags |= syscall.O_NOFOLLOW
 	}
-	if followSymlinks() || underTrustedDir(path) {
-		return nil
+	f, err := os.OpenFile(path, flags, 0)
+	if !follow && errors.Is(err, syscall.ELOOP) {
+		return nil, fmt.Errorf("refusing to follow symlink %s (set %s=1 to allow)", path, FollowSymlinksEnv)
 	}
-	return fmt.Errorf("refusing to follow symlink %s (set %s=1 to allow)", path, FollowSymlinksEnv)
+	return f, err
 }
 
 func followSymlinks() bool {

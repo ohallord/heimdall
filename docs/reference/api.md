@@ -169,7 +169,7 @@ The OTLP endpoints reject protobuf with `415`. Configure collectors with `encodi
 
 Scope groups: `fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `traces`.
 
-**MCP auth order:** (1) `HEIMDALL_MCP_ALLOWED_HOSTS` allowlist enforced when set. (2) `hmcp_` bearer → DB lookup by hash; not found or revoked → `401`. Scopes from the token row; `last_used_at` updated at most once per minute. Works from non-local hosts even when `HEIMDALL_MCP_TOKEN` is unset. (3) OAuth access token (1 h). (4) Static `HEIMDALL_MCP_TOKEN` bearer; scopes from `HEIMDALL_MCP_TOKEN_SCOPES`. (5) No bearer + no static token → localhost only.
+**MCP auth order:** (1) `HEIMDALL_MCP_ALLOWED_HOSTS` allowlist enforced when set. (2) `hmcp_` bearer → DB lookup by hash; not found or revoked → `401`. Scopes from the token row; `last_used_at` updated at most once per minute. Works from non-local hosts even when `HEIMDALL_MCP_TOKEN` is unset. (3) OAuth access token (1 h). (4) Static `HEIMDALL_MCP_TOKEN` bearer; scopes from `HEIMDALL_MCP_TOKEN_SCOPES`. Anything else is `401`: `/mcp` always needs a bearer token. OAuth sign-ins and tokens end when the user is disabled, deleted or signs out.
 
 Tools report `HEIMDALL_ORG_ID` when that org exists, otherwise the org that has an admin, otherwise the oldest org. `heimdall_alerts` returns open counts grouped by rule and one page of events. Optional arguments are `rule` and `host` (case-insensitive substrings) and `offset`. Each event includes severity, source, and a short message. Heimdall tokens in that message are redacted.
 

@@ -18,7 +18,7 @@ export default async function FindingDetailPage({
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const { id } = await params;
   const finding = session.orgId ? await getFinding(session.orgId, id) : null;

@@ -47,7 +47,7 @@ A query language or Grafana-style dashboards; acting as a UniFi controller; clou
 | Hub | Next.js 16 App Router, React 19, TypeScript, Zod, iron-session, jose, SimpleWebAuthn, nodemailer, uPlot | `apps/hub` |
 | Database | PostgreSQL 16 via `pg`; PGlite for dev and tests | `apps/hub/db/schema.sql`, `src/lib/db` |
 | Agent | Go 1.26, static binary, distroless image; Docker Engine API; client-go | `apps/agent` |
-| Collector | OpenTelemetry Collector Contrib 0.111.0 | `deploy/otel`, Helm `otel.*` |
+| Collector | OpenTelemetry Collector Contrib 0.167.0 | `deploy/otel`, Helm `otel.*` |
 | Packaging | Compose, Helm chart, systemd units, shell installers | `deploy/`, `scripts/` |
 
 ## Hub internals
@@ -111,7 +111,7 @@ Scanners and sources produce findings, normalized to `(source, external_id, reso
 
 ### 5. OpenTelemetry
 
-Collectors send OTLP/HTTP **JSON** with an `hdo_` token. Metrics go to `otel_metric_series` and day-partitioned `otel_metric_points` (the legacy `otel_metric_samples` is read through the `otel_metric_samples_all` view). `system.cpu.utilization` and `system.memory.utilization` are mirrored onto the host when the resource carries `heimdall.agent_id`. Logs go to `log_events`. Spans go to `otel_spans`, deduplicated on `(org, trace_id, span_id)`. The Services page computes rate, errors and latency percentiles from spans at query time.
+Collectors send OTLP/HTTP **JSON** with an `hdo_` token. Metrics go to `otel_metric_series` and day-partitioned `otel_metric_points` (the legacy `otel_metric_samples` is read through the `otel_metric_samples_all` view). `system.cpu.utilization` and `system.memory.utilization` are mirrored onto the host when the resource carries `heimdall.agent_id` and the native agent has not reported metrics in the last 5 minutes. Logs go to `log_events`. Spans go to `otel_spans`, deduplicated on `(org, trace_id, span_id)`. The Services page computes rate, errors and latency percentiles from spans at query time.
 
 ### 6. Browser session
 

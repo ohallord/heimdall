@@ -24,6 +24,35 @@ type Client struct {
 	httpClient *http.Client
 }
 
+// maxResponseBytes caps what is read from a hub response; real ones are a few hundred bytes.
+const maxResponseBytes = 1 << 20
+
+// refuseRedirect stops the client following a redirect: a 307/308 replays the request body, which
+// carries the enrollment token and agent secret, to whatever host Location names.
+func refuseRedirect(req *http.Request, _ []*http.Request) error {
+	return fmt.Errorf("refusing redirect from hub to host %q: set HEIMDALL_HUB_URL to the hub's final URL", req.URL.Host)
+}
+
+// readBody returns at most maxResponseBytes of r, and whether there was more.
+func readBody(r io.Reader) (body []byte, truncated bool, err error) {
+	body, err = io.ReadAll(io.LimitReader(r, maxResponseBytes+1))
+	if len(body) > maxResponseBytes {
+		return body[:maxResponseBytes], true, err
+	}
+	return body, false, err
+}
+
+// StatusError is a POST the hub answered with an unwanted status.
+type StatusError struct {
+	Path   string
+	Status int
+	Body   string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("POST %s: status %d: %s", e.Path, e.Status, e.Body)
+}
+
 type RegisterRequest struct {
 	Token       string `json:"token"`
 	Hostname    string `json:"hostname"`
@@ -60,7 +89,8 @@ func NewClient(baseURL, token string) *Client {
 		httpClient: &http.Client{
 			// Allow hub alert dispatch (SMTP) a bit of headroom; ingest should
 			// still respond quickly after cooldown/timeouts on the hub side.
-			Timeout: 30 * time.Second,
+			Timeout:       30 * time.Second,
+			CheckRedirect: refuseRedirect,
 		},
 	}
 }
@@ -109,12 +139,15 @@ func (c *Client) getJSON(path string, out any) error {
 		return err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	body, truncated, err := readBody(resp.Body)
 	if err != nil {
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("GET %s: status %d: %s", path, resp.StatusCode, string(body))
+	}
+	if truncated {
+		return fmt.Errorf("GET %s: response too large (over %d bytes)", path, maxResponseBytes)
 	}
 	return json.Unmarshal(body, out)
 }
@@ -138,7 +171,7 @@ func (c *Client) postJSON(path string, payload any, out any, wantStatuses ...int
 		return err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	body, truncated, err := readBody(resp.Body)
 	if err != nil {
 		return err
 	}
@@ -151,7 +184,10 @@ func (c *Client) postJSON(path string, payload any, out any, wantStatuses ...int
 		}
 	}
 	if _, ok := want[resp.StatusCode]; !ok {
-		return fmt.Errorf("POST %s: status %d: %s", path, resp.StatusCode, string(body))
+		return &StatusError{Path: path, Status: resp.StatusCode, Body: string(body)}
+	}
+	if truncated {
+		return fmt.Errorf("POST %s: response too large (over %d bytes)", path, maxResponseBytes)
 	}
 	if out == nil || len(body) == 0 {
 		return nil

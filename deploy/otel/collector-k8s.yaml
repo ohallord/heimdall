@@ -20,7 +20,7 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
 
-  hostmetrics:
+  host_metrics:
     collection_interval: 30s
     root_path: /hostfs
     scrapers:
@@ -40,7 +40,7 @@ processors:
         action: upsert
 
 exporters:
-  otlphttp/heimdall:
+  otlp_http/heimdall:
     endpoint: ${env:HEIMDALL_OTLP_ENDPOINT}
     encoding: json
     headers:
@@ -51,11 +51,11 @@ exporters:
 service:
   pipelines:
     metrics:
-      receivers: [hostmetrics]
+      receivers: [host_metrics]
       processors: [resource, batch]
-      exporters: [otlphttp/heimdall]
+      exporters: [otlp_http/heimdall]
     traces:
       # No resource processor: keep each app's own service.name.
       receivers: [otlp]
       processors: [batch]
-      exporters: [otlphttp/heimdall]
+      exporters: [otlp_http/heimdall]

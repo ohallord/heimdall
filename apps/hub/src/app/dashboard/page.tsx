@@ -51,7 +51,7 @@ export default async function DashboardPage({
     redirect("/login");
   }
   if (session.role === "admin" && !session.mfaVerified) {
-    redirect("/login");
+    redirect("/mfa/enroll");
   }
 
   const params = await searchParams;

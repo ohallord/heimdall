@@ -7,8 +7,9 @@
 #
 # Env:
 #   HUB_URL                        hub origin reachable from the container (required to install)
+#   HEIMDALL_ALLOW_INSECURE=1      accept a plain-http HUB_URL on a public host
 #   OTEL_TOKEN_FILE / OTEL_TOKEN   hdo_… ingest token (file preferred)
-#   OTELCOL_VERSION                image tag, default 0.111.0 (same as Helm)
+#   OTELCOL_VERSION                image tag, default 0.167.0 (same as Helm)
 #   CONTAINER_NAME                 default heimdall-otelcol
 #   DRY_RUN=1                      print steps only
 #   DESTDIR                        root prefix for written files (tests)
@@ -19,8 +20,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/lib/otel-token.sh
 source "${ROOT}/scripts/lib/otel-token.sh"
 
-OTELCOL_VERSION="${OTELCOL_VERSION:-0.111.0}"
-IMAGE="otel/opentelemetry-collector-contrib:${OTELCOL_VERSION}"
+# The default is pinned by digest (same ref as the Helm chart); an OTELCOL_VERSION override is a tag.
+if [[ -z "${OTELCOL_VERSION:-}" ]]; then
+  IMAGE="otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0"
+else
+  IMAGE="otel/opentelemetry-collector-contrib:${OTELCOL_VERSION}"
+fi
 CONTAINER_NAME="${CONTAINER_NAME:-heimdall-otelcol}"
 HUB_URL="${HUB_URL:-}"
 DRY_RUN="${DRY_RUN:-0}"
@@ -34,9 +39,9 @@ say() { echo "==> $*"; }
 dry() { [[ "$DRY_RUN" == "1" ]]; }
 run() { if dry; then echo "+ $*"; else "$@"; fi; }
 
-# hostmetrics must read the host's /proc and filesystems, mounted at /hostfs.
+# host_metrics must read the host's /proc and filesystems, mounted at /hostfs.
 render_config() {
-  awk '{print} /^  hostmetrics:$/ {print "    root_path: /hostfs"}' "$COLLECTOR_SRC"
+  awk '{print} /^  host_metrics:$/ {print "    root_path: /hostfs"}' "$COLLECTOR_SRC"
 }
 
 do_uninstall() {
@@ -82,7 +87,7 @@ do_install() {
 }
 
 case "${1:-}" in
-  -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
   --uninstall) do_uninstall ;;
   "") do_install ;;
   *) die "unknown argument: $1 (use --help)" ;;

@@ -90,6 +90,8 @@ async function revalidate(session: Partial<SessionData>) {
     return;
   }
   if (session.role && RANK[user.role] < RANK[session.role]) session.role = user.role;
+  // An admin with no second factor is never verified, whatever an older cookie says.
+  if (session.role === "admin" && !user.mfa_enrolled) session.mfaVerified = false;
 }
 
 export async function getSession() {

@@ -20,6 +20,11 @@ Check what Helm stored:
 kubectl -n heimdall get secret heimdall-secrets -o jsonpath='{.data.postgres-password}' | base64 -d; echo
 ```
 
+## Still on the old default?
+
+If the command above prints `heimdall`, the install predates generated passwords and still uses the
+old chart default. The chart does not change it for you; rotate it with the steps below.
+
 ## Rotate (Helm)
 
 1. Pick a URL-safe password (it is substituted into `DATABASE_URL`): `NEW=$(openssl rand -hex 24)`.
@@ -59,5 +64,9 @@ docker compose up -d hub postgres
 volume disagree (for example the Secret was deleted and re-generated, or a PVC was restored into a
 fresh release). Either set the Secret back to what the volume was initialised with (`heimdall` for
 pre-upgrade installs) with step 3 above, or reset the DB password to the Secret's value with step 2.
+
+Inside the cluster, a NetworkPolicy (`postgres.networkPolicy.enabled`, default on) admits only the hub
+and backup pods to 5432. If another client times out after an upgrade, add it to
+`postgres.networkPolicy.extraFrom`.
 
 The Postgres port is never published outside the cluster; on Compose it binds `127.0.0.1:54329` only.

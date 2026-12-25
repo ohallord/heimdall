@@ -8,7 +8,7 @@ vi.mock("iron-session", () => ({
 }));
 
 import { resetDbForTests } from "@/lib/db/client";
-import { createOrgAndAdmin, createUser } from "@/lib/db/store";
+import { createOrgAndAdmin, markMfaEnrolled, createUser } from "@/lib/db/store";
 
 const ORIGIN = "http://127.0.0.1:43123";
 
@@ -51,6 +51,7 @@ describe("POST /api/v1/mcp/tokens and DELETE /api/v1/mcp/tokens/:tokenId", () =>
     });
     ids.org = org.id;
     ids.admin = user.id;
+    await markMfaEnrolled(user.id);
     ids.operator = (
       await createUser({
         orgId: org.id,

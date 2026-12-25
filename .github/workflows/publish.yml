@@ -50,6 +50,7 @@ jobs:
         env:
           PUBLIC_REPO_TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
           PUBLISH_ALLOW_PUSH: ${{ vars.PUBLISH_ALLOW_PUSH }}
+          DENYLIST_EXTRA: ${{ secrets.DENYLIST_EXTRA }}
           CI: "true"
           GITHUB_REF: ${{ github.ref }}
         run: |

@@ -8,7 +8,7 @@ vi.mock("iron-session", () => ({
 }));
 
 import { resetDbForTests } from "@/lib/db/client";
-import { createOrgAndAdmin, createUser } from "@/lib/db/store";
+import { createOrgAndAdmin, markMfaEnrolled, createUser } from "@/lib/db/store";
 
 const ORIGIN = "http://127.0.0.1:43123";
 const send = (method: string, path: string, body?: unknown) =>
@@ -44,6 +44,7 @@ describe("org users + channels RBAC", () => {
     });
     ids.org = org.id;
     ids.admin = user.id;
+    await markMfaEnrolled(user.id);
     ids.operator = (
       await createUser({ orgId: org.id, email: "op@example.com", name: "Op", password: "CorrectHorse1", role: "operator" })
     ).id;

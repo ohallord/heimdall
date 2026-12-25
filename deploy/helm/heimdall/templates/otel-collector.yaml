@@ -29,7 +29,7 @@ metadata:
 data:
   config.yaml: |
     receivers:
-      hostmetrics:
+      host_metrics:
         collection_interval: 30s
         root_path: /hostfs
         scrapers:
@@ -47,7 +47,7 @@ data:
             endpoint: 0.0.0.0:4318
       {{- end }}
       {{- if $logs }}
-      filelog:
+      file_log:
         include: [/var/log/pods/*/*/*.log]
         exclude: [/var/log/pods/{{ .Release.Namespace }}_{{ include "heimdall.name" . }}-otelcol*/*/*.log]
         start_at: end
@@ -65,7 +65,7 @@ data:
             value: ${env:K8S_NODE_NAME}
             action: upsert
     exporters:
-      otlphttp/heimdall:
+      otlp_http/heimdall:
         endpoint: ${env:HEIMDALL_OTLP_ENDPOINT}
         encoding: json
         headers:
@@ -75,21 +75,21 @@ data:
     service:
       pipelines:
         metrics:
-          receivers: [hostmetrics]
+          receivers: [host_metrics]
           processors: [resource, batch]
-          exporters: [otlphttp/heimdall]
+          exporters: [otlp_http/heimdall]
         {{- if $logs }}
         logs:
-          receivers: [filelog]
+          receivers: [file_log]
           processors: [batch]
-          exporters: [otlphttp/heimdall]
+          exporters: [otlp_http/heimdall]
         {{- end }}
         {{- if $traces }}
         traces:
           # No resource processor: keep each app's own service.name.
           receivers: [otlp]
           processors: [batch]
-          exporters: [otlphttp/heimdall]
+          exporters: [otlp_http/heimdall]
         {{- end }}
 {{- if $daemon }}
 ---

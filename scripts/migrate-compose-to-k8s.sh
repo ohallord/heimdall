@@ -289,6 +289,18 @@ cmd_images() {
   log "Images ready: ${IMAGE_HUB} ${IMAGE_AGENT} (pullPolicy=IfNotPresent)"
 }
 
+# Secrets reach helm as --set-file from 0600 files, never as command-line values. The directory
+# is removed when the script exits.
+SECRET_DIR=""
+secret_set() { # chart key, value
+  if [[ -z "${SECRET_DIR}" ]]; then
+    SECRET_DIR="$(umask 077; mktemp -d "${TMPDIR:-/tmp}/heimdall-helm-secrets.XXXXXX")"
+    trap 'rm -rf "${SECRET_DIR}"' EXIT
+  fi
+  (umask 077; printf '%s' "$2" >"${SECRET_DIR}/$1")
+  HELM_SET_ARGS+=(--set-file "$1=${SECRET_DIR}/$1")
+}
+
 # Build --set args aligned with deploy/helm/heimdall/values.yaml (+ hub/agent templates).
 # Chart uses full image refs: image.hub / image.agent (not separate repository/tag).
 # image.pullPolicy default IfNotPresent — required so local imports are used.
@@ -314,7 +326,6 @@ helm_sets() {
     --set "image.hub=${IMAGE_HUB}"
     --set "image.agent=${IMAGE_AGENT}"
     --set "image.pullPolicy=IfNotPresent"
-    --set "hub.env.HEIMDALL_BOOTSTRAP_TOKEN=${BOOTSTRAP_TOKEN}"
     --set "hub.env.HEIMDALL_PUBLIC_URL=${PUBLIC_URL}"
     --set "hub.env.HEIMDALL_RP_ID=${rp_id}"
     --set "hub.env.HEIMDALL_ORIGIN=${PUBLIC_URL}"
@@ -322,12 +333,13 @@ helm_sets() {
     --set-string "agent.enableK8s=true"
     --set "agent.hostname=k8s-${CLUSTER_ID}-01"
   )
+  secret_set hub.env.HEIMDALL_BOOTSTRAP_TOKEN "${BOOTSTRAP_TOKEN}"
   if [[ -n "${SESSION_SECRET}" ]]; then
-    HELM_SET_ARGS+=(--set-string "hub.env.HEIMDALL_SESSION_SECRET=${SESSION_SECRET}")
+    secret_set hub.env.HEIMDALL_SESSION_SECRET "${SESSION_SECRET}"
   fi
   # Restore goes into a fresh cluster Postgres, so the chart-generated password is fine.
   if [[ -n "${POSTGRES_PASSWORD:-}" ]]; then
-    HELM_SET_ARGS+=(--set-string "postgres.auth.password=${POSTGRES_PASSWORD}")
+    secret_set postgres.auth.password "${POSTGRES_PASSWORD}"
   fi
   # Chart values.yaml only has hub.service.{type,port} — no nodePort key in template.
   # We set type=NodePort here; specific port patched after install (see cmd_install).

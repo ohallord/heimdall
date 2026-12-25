@@ -33,7 +33,7 @@ export default async function ServiceDetailPage({
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const { service: raw } = await params;
   const service = decodeURIComponent(raw ?? "").trim();

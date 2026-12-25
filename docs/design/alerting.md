@@ -116,10 +116,10 @@ CPU, memory and disk are the other case. A missing sample does not resolve those
 `enqueueAlert` writes one row per channel to `notification_outbox` without blocking ingest; a dispatcher (every 10 s, and right after enqueue) sends them.
 
 1. **Global pause** (`HEIMDALL_ALERTS_PAUSED` or the runtime toggle) → drop.
-2. **Quiet hours**, evaluated at enqueue time: if severity is not `critical` and **every** user with quiet hours enabled is inside their window (in each user's IANA timezone; windows may wrap midnight; start = end means all day) → drop. Users without quiet hours never block delivery.
+2. **Quiet hours**, evaluated at enqueue time: if severity is not `critical` and **every** operator or admin with quiet hours enabled is inside their window (in each user's IANA timezone; windows may wrap midnight; start = end means all day) → drop. Users without quiet hours never block delivery. Viewers' preferences (quiet hours, channel opt-ins, SMS number) never affect delivery to the org's channels.
 3. For each enabled channel (`smtp`, `slack`, `discord`, `sms`, `ntfy`, `pushover`, `telegram`, `pagerduty`, `webhook`):
-   - skip `smtp`, `slack`, `discord` or `sms` if user preferences exist and **no** user wants it (the other kinds have no per-user opt-out);
-   - for SMS with no org-level `to`, use the first opted-in user's phone;
+   - skip `smtp`, `slack`, `discord` or `sms` if operator or admin preferences exist and **no** such user wants it (the other kinds have no per-user opt-out);
+   - for SMS with no org-level `to`, use the first opted-in operator's or admin's phone;
    - send. Webhook and SMS calls go through `safeFetch` (SSRF guard, 10 s timeout).
 4. Failed sends are retried with backoff (30 s, doubling, at most 1 h) up to `HEIMDALL_OUTBOX_MAX_ATTEMPTS` (6), then kept as dead letters. Pending rows survive a restart.
 
@@ -134,7 +134,7 @@ Payloads carry `subject`, a readable `message`, labelled `fields` (host, metric,
 | Mute (15, 30, 60, 240 min) | One fingerprint | `alert_events.muted_until` |
 | Dismiss / bulk dismiss | Event(s) | `status=dismissed`, `dismissed_by` |
 | Rule enable / thresholds | Org | `alert_rules` |
-| Quiet hours, channel opt-in | User | `user_notification_prefs` |
+| Quiet hours, channel opt-in | User (operator and admin preferences shape delivery) | `user_notification_prefs`; changes are written to the audit log (`notification_prefs.update`) |
 | Pause | Hub process | Memory (initialized from env) |
 | Acknowledge | Event | `alert_events.acked_at`, `acked_by` |
 | Maintenance window | All hosts or one host | `maintenance_windows` |

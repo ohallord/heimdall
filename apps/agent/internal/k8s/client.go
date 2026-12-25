@@ -1,8 +1,8 @@
 package k8s
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -434,6 +434,7 @@ func (r *ClientsetReader) EnrichPods(ctx context.Context, pods []PodHealth) []Po
 
 	out := make([]PodHealth, len(pods))
 	copy(out, pods)
+	tailBudget := maxTotalTailBytes
 	for i := range out {
 		key := out[i].Namespace + "/" + out[i].Name
 		if evs := eventsByKey[key]; len(evs) > 0 {
@@ -442,12 +443,14 @@ func (r *ClientsetReader) EnrichPods(ctx context.Context, pods []PodHealth) []Po
 			}
 			out[i].Events = evs
 		}
-		if out[i].Healthy {
+		if out[i].Healthy || tailBudget <= 0 {
 			continue
 		}
 		tail, err := r.podLogTail(ctx, out[i].Namespace, out[i].Name, DefaultPodLogTailLines)
 		if err == nil && strings.TrimSpace(tail) != "" {
+			tail = capTail(tail, min(maxPodTailBytes, tailBudget))
 			out[i].LogTail = tail
+			tailBudget -= encodedLen(tail)
 		}
 	}
 	return out
@@ -463,12 +466,75 @@ func (r *ClientsetReader) podLogTail(ctx context.Context, namespace, name string
 		return "", err
 	}
 	defer stream.Close()
-	var buf bytes.Buffer
-	_, err = io.Copy(&buf, io.LimitReader(stream, 64*1024))
-	if err != nil && err != io.EOF {
-		return buf.String(), err
+	return readTail(stream)
+}
+
+// Log tails share the metrics payload, which the hub caps at 1 MiB
+// (apps/hub/src/app/api/v1/agents/metrics/route.ts). Sizes are JSON-encoded bytes.
+const (
+	maxPodTailBytes   = 8 << 10
+	maxTotalTailBytes = 256 << 10
+	maxTailReadBytes  = 1 << 20
+	omittedTail       = "[log line too long; omitted]"
+)
+
+// readTail returns the newest maxPodTailBytes of r. A line cut by the limit is
+// dropped whole: without its start the hub may not recognise a secret in it.
+func readTail(r io.Reader) (string, error) {
+	var buf []byte
+	cut := false
+	chunk := make([]byte, 32<<10)
+	lr := io.LimitReader(r, maxTailReadBytes)
+	for {
+		n, err := lr.Read(chunk)
+		buf = append(buf, chunk[:n]...)
+		// Keep one extra byte to tell whether the window starts on a line boundary.
+		if extra := len(buf) - (maxPodTailBytes + 1); extra > 0 {
+			buf = buf[:copy(buf, buf[extra:])]
+			cut = true
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
 	}
-	return buf.String(), nil
+	if cut {
+		return dropFirstLine(string(buf)), nil
+	}
+	return string(buf), nil
+}
+
+func dropFirstLine(s string) string {
+	_, rest, _ := strings.Cut(s, "\n")
+	if rest == "" {
+		return omittedTail
+	}
+	return rest
+}
+
+// capTail drops the oldest lines until s encodes to at most limit bytes.
+func capTail(s string, limit int) string {
+	for encodedLen(s) > limit {
+		_, rest, _ := strings.Cut(s, "\n")
+		if rest == "" {
+			if encodedLen(omittedTail) <= limit {
+				return omittedTail
+			}
+			return ""
+		}
+		s = rest
+	}
+	return s
+}
+
+func encodedLen(s string) int {
+	if s == "" {
+		return 0
+	}
+	raw, _ := json.Marshal(s) // a string cannot fail to marshal
+	return len(raw) - 2
 }
 
 func firstNonEmpty(values ...string) string {

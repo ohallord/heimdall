@@ -15,7 +15,7 @@ export default async function ClustersPage() {
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
   if (!session.isLoggedIn) redirect("/login");
-  if (session.role === "admin" && !session.mfaVerified) redirect("/login");
+  if (session.role === "admin" && !session.mfaVerified) redirect("/mfa/enroll");
 
   const orgId = session.orgId!;
   const [clusters, activeClusterId, k8s] = await Promise.all([

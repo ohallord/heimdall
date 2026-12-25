@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth/session";
 import { claimTotpStep, consumeRecoveryCode, findUserById } from "@/lib/db/store";
 import { totpStep } from "@/lib/mfa/totp";
 import { clearLimit, limit, presetFor, tooMany } from "@/lib/http-guard/rate-limit";
+import { readJsonLimited } from "@/lib/http-guard/body";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,11 @@ async function postHandler(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const body = schema.safeParse(await request.json().catch(() => null));
+  const raw = await readJsonLimited(request, 8 * 1024);
+  if (!raw.ok && raw.status === 413) {
+    return NextResponse.json({ error: "payload_too_large" }, { status: 413 });
+  }
+  const body = schema.safeParse(raw.ok ? raw.value : null);
   if (!body.success) {
     return NextResponse.json({ error: "invalid payload" }, { status: 400 });
   }

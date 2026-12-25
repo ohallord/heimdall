@@ -19,12 +19,9 @@ ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/var/lib/heimdall
 PrivateTmp=true
-# CAP_SYS_ADMIN + CAP_SYS_RAWIO and group disk are required solely so smartctl
-# can open raw disk devices and issue SMART ioctls. The collector omits disk
-# health data without them.
-# Existing installs must reinstall the unit and run daemon-reload + restart.
-SupplementaryGroups=disk
-AmbientCapabilities=CAP_SYS_ADMIN CAP_SYS_RAWIO
+# No extra groups or capabilities. S.M.A.R.T. disk health needs both and is opt-in:
+# install-agent.sh --with-smart (WITH_SMART=1) writes heimdall-agent.service.d/smart.conf.
+CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target

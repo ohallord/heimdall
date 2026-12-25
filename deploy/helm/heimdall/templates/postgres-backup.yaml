@@ -75,6 +75,9 @@ spec:
                   set -o pipefail
                   out="/backup/heimdall-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
                   trap 'rm -f "$out.tmp"' EXIT
+                  # A NetworkPolicy can take a few seconds to admit a new pod.
+                  i=0
+                  until pg_isready -q || [ "$i" -ge 30 ]; do i=$((i + 1)); sleep 2; done
                   pg_dump --no-owner | gzip > "$out.tmp"
                   mv "$out.tmp" "$out"
                   echo "wrote $out ($(wc -c < "$out") bytes)"
