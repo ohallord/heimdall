@@ -29,8 +29,9 @@ func ScanImage(image string, timeout time.Duration) (json.RawMessage, error) {
 }
 
 // ScanRootfs runs `trivy rootfs --scanners vuln,misconfig --format json`.
-// Returns the report, trimmed to fit the upload cap, for the hub to parse as host_posture.
-func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, error) {
+// Returns the report, trimmed to fit the upload cap, for the hub to parse as host_posture,
+// and what the report does not cover.
+func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, Coverage, error) {
 	root = strings.TrimSpace(root)
 	if root == "" {
 		root = ResolveHostRoot()
@@ -40,15 +41,15 @@ func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, error) {
 	}
 	root, err := filepath.Abs(root)
 	if err != nil {
-		return nil, fmt.Errorf("resolve scan root: %w", err)
+		return nil, Coverage{}, fmt.Errorf("resolve scan root: %w", err)
 	}
-	skip := unreadableFiles(root)
+	skip, skipDirs := unreadable(root)
 	if len(skip) > 0 {
 		log.Printf("host posture: skipping %d files this user cannot read", len(skip))
 	}
 	config, err := writeSkipConfig(root, skip)
 	if err != nil {
-		return nil, fmt.Errorf("write trivy config: %w", err)
+		return nil, Coverage{}, fmt.Errorf("write trivy config: %w", err)
 	}
 	defer os.Remove(config)
 	report, err := runTrivy(timeout,
@@ -58,9 +59,39 @@ func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, error) {
 		root,
 	)
 	if err != nil {
-		return nil, err
+		return nil, Coverage{}, err
 	}
-	return trimReport(report)
+	trimmed, dropped, err := trimReport(report)
+	if err != nil {
+		return nil, Coverage{}, err
+	}
+	return trimmed, newCoverage(dropped, root, append(skip, skipDirs...)), nil
+}
+
+// Coverage says what a rootfs report does not cover, so that the hub does not take
+// a finding's absence to mean it is fixed. Nil lists mean that is unknown.
+type Coverage struct {
+	DroppedSeverities []string
+	// Relative to the scan root, like the report's targets.
+	UnreadablePaths []string
+}
+
+// maxPathsBytes is what the upload cap leaves for paths beside the report.
+const maxPathsBytes = 768 << 10
+
+func newCoverage(dropped []string, root string, paths []string) Coverage {
+	relative := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if rel, err := filepath.Rel(root, p); err == nil {
+			relative = append(relative, filepath.ToSlash(rel))
+		}
+	}
+	slices.Sort(relative)
+	if encoded, err := json.Marshal(relative); err != nil || len(encoded) > maxPathsBytes {
+		log.Printf("host posture: too many unreadable paths to report (%d), the hub will resolve nothing", len(relative))
+		return Coverage{}
+	}
+	return Coverage{DroppedSeverities: dropped, UnreadablePaths: relative}
 }
 
 // skippedDirs, relative to the scan root, hold snap and container filesystems
@@ -70,15 +101,17 @@ var skippedDirs = []string{
 	"var/lib/docker", "var/lib/containerd", "var/lib/kubelet",
 }
 
-// unreadableFiles lists the regular files under root that this process may not
-// open. Trivy's post-analyzers (the misconfig walk among them) abort the whole
-// scan on the first one, so they are skipped rather than given to the agent.
-func unreadableFiles(root string) []string {
-	var files []string
+// unreadable lists the regular files and the directories under root that this
+// process may not open. Trivy's post-analyzers (the misconfig walk among them) abort the whole
+// scan on the first such file, so those are skipped rather than given to the agent.
+func unreadable(root string) (files, dirs []string) {
 	// The callback never returns an error: an unreadable directory is passed over
 	// here as Trivy passes over it.
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				dirs = append(dirs, path)
+			}
 			return nil
 		}
 		if d.IsDir() {
@@ -101,7 +134,7 @@ func unreadableFiles(root string) []string {
 		}
 		return nil
 	})
-	return files
+	return files, dirs
 }
 
 // Trivy reads skip-files as glob patterns.

@@ -282,6 +282,12 @@ type VulnsIngestPayload struct {
 	OsvReport   json.RawMessage `json:"osvReport,omitempty"`
 	// ScanKind is "image" (default) or "host_posture".
 	ScanKind string `json:"scanKind,omitempty"`
+	// DroppedSeverities, for host_posture, are the severities trimmed from a whole-host
+	// report ([] for none). The hub resolves findings absent from the report only when it
+	// is set, so it must not be omitempty.
+	DroppedSeverities []string `json:"droppedSeverities"`
+	// UnreadablePaths are what that scan could not read; findings under them stay open.
+	UnreadablePaths []string `json:"unreadablePaths"`
 }
 
 type VulnsIngestResponse struct {
@@ -292,15 +298,18 @@ type VulnsIngestResponse struct {
 }
 
 func (c *Client) IngestVulns(agentID string, trivyReport json.RawMessage) error {
-	return c.IngestVulnsScan(agentID, trivyReport, "image")
+	return c.IngestVulnsScan(agentID, trivyReport, "image", nil, nil)
 }
 
-func (c *Client) IngestVulnsScan(agentID string, trivyReport json.RawMessage, scanKind string) error {
+func (c *Client) IngestVulnsScan(agentID string, trivyReport json.RawMessage, scanKind string, dropped, unreadable []string) error {
 	var out VulnsIngestResponse
 	payload := VulnsIngestPayload{
 		AgentID:     agentID,
 		TrivyReport: trivyReport,
 		ScanKind:    scanKind,
+
+		DroppedSeverities: dropped,
+		UnreadablePaths:   unreadable,
 	}
 	if err := c.postJSON(vulnsPath, payload, &out, 202, 200); err != nil {
 		return err

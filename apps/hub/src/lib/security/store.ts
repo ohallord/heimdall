@@ -8,13 +8,13 @@ import type {
 } from "@/lib/db/types";
 import { newId } from "@/lib/ids";
 import { openConnection, sealJson } from "@/lib/db/secrets";
-import { raiseFindingAlarms } from "./findings-alarms";
+import { closeFindingAlarms, raiseFindingAlarms } from "./findings-alarms";
 import { SEVERITY_ORDER, type FindingsAlarmMinSeverity } from "./settings";
 
 function severityRank(severity: string | null): number {
   return SEVERITY_ORDER.indexOf(severity as FindingsAlarmMinSeverity);
 }
-import type { NormalizedFinding } from "./types";
+import { normalizeSeverity, type NormalizedFinding } from "./types";
 
 export async function upsertSecurityConnection(input: {
   orgId: string;
@@ -286,5 +286,54 @@ export async function resolveUnseenFindings(
      WHERE org_id = $1 AND id = ANY($2::text[])`,
     [orgId, stale],
   );
+  return stale.length;
+}
+
+function isAtOrUnder(resource: string, paths: Set<string>): boolean {
+  const parts = resource.split("/");
+  return parts.some((_, i) => paths.has(parts.slice(0, i + 1).join("/")));
+}
+
+/**
+ * Resolve one agent's open host posture findings that its latest rootfs scan did not report,
+ * and close their Alarms. `dropped` names the severities the agent trimmed to fit the upload:
+ * an absent finding of one of those may still be there, so it stays open. So does one at or under
+ * a path in `unreadable`.
+ */
+export async function resolveUnseenHostFindings(
+  orgId: string,
+  agentId: string,
+  seen: NormalizedFinding[],
+  dropped: string[],
+  unreadable: string[],
+): Promise<number> {
+  const db = await getDb();
+  const keep = new Set(seen.map((f) => `${f.externalId}\u0000${f.resource}`));
+  const trimmed = new Set<string>(dropped.map(normalizeSeverity));
+  const skipped = new Set(unreadable);
+  const open = await db.query<
+    Pick<VulnFindingRow, "id" | "external_id" | "resource" | "severity">
+  >(
+    `SELECT id, external_id, resource, severity FROM vuln_findings
+     WHERE org_id = $1 AND source = 'host_posture' AND agent_key = $2 AND status = 'open'`,
+    [orgId, agentId],
+  );
+  const stale = open.rows
+    .filter(
+      (r) =>
+        !trimmed.has(r.severity) &&
+        !keep.has(`${r.external_id}\u0000${r.resource}`) &&
+        !isAtOrUnder(r.resource ?? "", skipped),
+    )
+    .map((r) => r.id);
+  if (stale.length > 0) {
+    await db.query(
+      `UPDATE vuln_findings SET status = 'resolved', resolved_at = NOW()
+       WHERE org_id = $1 AND id = ANY($2::text[])`,
+      [orgId, stale],
+    );
+  }
+  // Also with nothing stale: an earlier mute may have expired and left an Alarm open.
+  await closeFindingAlarms(orgId, "host_posture", agentId);
   return stale.length;
 }

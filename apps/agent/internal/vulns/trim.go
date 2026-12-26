@@ -52,11 +52,13 @@ type trivyMisconfig struct {
 
 // trimReport cuts a Trivy report down to what the hub reads and keeps it under
 // maxReportBytes, giving up long text first and then the lowest severities.
-// CRITICAL and HIGH findings are never dropped.
-func trimReport(raw json.RawMessage) (json.RawMessage, error) {
+// CRITICAL and HIGH findings are never dropped. The second result names the
+// severities that were given up (empty, not nil, when none were), so that the hub
+// does not take their absence to mean they are fixed.
+func trimReport(raw json.RawMessage) (json.RawMessage, []string, error) {
 	var report trivyReport
 	if err := json.Unmarshal(raw, &report); err != nil {
-		return nil, fmt.Errorf("parse trivy report: %w", err)
+		return nil, nil, fmt.Errorf("parse trivy report: %w", err)
 	}
 	for i := range report.Results {
 		r := &report.Results[i]
@@ -72,7 +74,7 @@ func trimReport(raw json.RawMessage) (json.RawMessage, error) {
 	report.Results = slices.DeleteFunc(report.Results, noFindings)
 	out, err := encodeReport(report)
 	if err != nil || len(out) <= maxReportBytes {
-		return out, err
+		return out, []string{}, err
 	}
 
 	for _, r := range report.Results {
@@ -86,11 +88,13 @@ func trimReport(raw json.RawMessage) (json.RawMessage, error) {
 	}
 
 	dropped := map[string]int{}
+	trimmed := []string{}
 	for _, severities := range [][]string{{"LOW", "UNKNOWN"}, {"MEDIUM"}} {
 		out, err = encodeReport(report)
 		if err != nil || len(out) <= maxReportBytes {
 			break
 		}
+		trimmed = append(trimmed, severities...)
 		drop := func(severity string) bool {
 			severity = strings.ToUpper(strings.TrimSpace(severity))
 			// The hub reads a missing severity as unknown.
@@ -123,7 +127,7 @@ func trimReport(raw json.RawMessage) (json.RawMessage, error) {
 	if total > 0 {
 		log.Printf("host posture: report over the upload budget, dropped %d findings (%s)", total, strings.Join(counts, ", "))
 	}
-	return out, err
+	return out, trimmed, err
 }
 
 func noFindings(r trivyResult) bool {

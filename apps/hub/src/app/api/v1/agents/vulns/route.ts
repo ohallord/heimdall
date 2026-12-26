@@ -29,6 +29,8 @@ export async function POST(request: Request) {
     osvReport: record.osvReport,
     scanKind,
     agentId: auth.agent.id,
+    droppedSeverities: record.droppedSeverities,
+    unreadablePaths: record.unreadablePaths,
   });
 
   return NextResponse.json(

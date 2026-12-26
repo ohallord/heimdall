@@ -22,7 +22,7 @@ func TestVulnsUploadHasItsOwnTimeout(t *testing.T) {
 	}
 	client.httpClient.Timeout = 20 * time.Millisecond
 
-	if err := client.IngestVulnsScan("agt_1", []byte(`{}`), "host_posture"); err != nil {
+	if err := client.IngestVulnsScan("agt_1", []byte(`{}`), "host_posture", nil, nil); err != nil {
 		t.Errorf("vulns upload used the general timeout: %v", err)
 	}
 	if _, err := client.Heartbeat("agt_1"); err == nil {
@@ -39,7 +39,7 @@ func TestVulnsUploadRefusesRedirects(t *testing.T) {
 	}))
 	defer hub.Close()
 
-	if err := NewClient(hub.URL, "tok").IngestVulnsScan("agt_1", []byte(`{}`), "host_posture"); err == nil {
+	if err := NewClient(hub.URL, "tok").IngestVulnsScan("agt_1", []byte(`{}`), "host_posture", nil, nil); err == nil {
 		t.Error("redirect followed")
 	}
 	if reached {

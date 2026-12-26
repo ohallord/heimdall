@@ -23,7 +23,7 @@ func TestScanImageMissingBinary(t *testing.T) {
 
 func TestScanRootfsMissingBinary(t *testing.T) {
 	t.Setenv("HEIMDALL_TRIVY_BIN", "trivy-does-not-exist-heimdall")
-	_, err := ScanRootfs("/tmp", 0)
+	_, _, err := ScanRootfs("/tmp", 0)
 	if err == nil {
 		t.Fatal("expected error when trivy binary missing")
 	}
@@ -77,7 +77,7 @@ func TestScanRootfsWithFakeTrivy(t *testing.T) {
 	if err := os.Mkdir(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := ScanRootfs(root, 0)
+	raw, _, err := ScanRootfs(root, 0)
 	if err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
@@ -132,7 +132,7 @@ echo '{"Results":[]}'
 	}
 	t.Setenv("HEIMDALL_TRIVY_BIN", script)
 
-	if _, err := ScanRootfs(root, 0); err != nil {
+	if _, _, err := ScanRootfs(root, 0); err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
 	raw, err := os.ReadFile(configCopy)
@@ -187,7 +187,7 @@ func indexOf(s, sub string) int {
 }
 
 // rootfsReport runs ScanRootfs against a fake trivy that prints report.
-func rootfsReport(t *testing.T, report any) []byte {
+func rootfsReport(t *testing.T, report any) ([]byte, []string) {
 	t.Helper()
 	dir := t.TempDir()
 	raw, err := json.Marshal(report)
@@ -207,11 +207,11 @@ func rootfsReport(t *testing.T, report any) []byte {
 	if err := os.Mkdir(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, err := ScanRootfs(root, 0)
+	out, coverage, err := ScanRootfs(root, 0)
 	if err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
-	return out
+	return out, coverage.DroppedSeverities
 }
 
 func TestScanRootfsKeepsOnlyWhatTheHubReads(t *testing.T) {
@@ -226,7 +226,7 @@ func TestScanRootfsKeepsOnlyWhatTheHubReads(t *testing.T) {
 			"PrimaryURL": "https://example.com/cve", "References": refs,
 		})
 	}
-	out := rootfsReport(t, map[string]any{
+	out, _ := rootfsReport(t, map[string]any{
 		"SchemaVersion": 2,
 		"Results": []map[string]any{
 			{"Target": "clean", "Type": "debian"},
@@ -296,21 +296,27 @@ func TestScanRootfsDropsLowestSeveritiesOverBudget(t *testing.T) {
 		in     map[string]int
 		want   map[string]int
 		logged string
+		// The severities the hub is told were dropped.
+		dropped []string
 	}{
-		{"descriptions only", map[string]int{"LOW": 10000}, map[string]int{"LOW": 10000}, ""},
+		{"descriptions only", map[string]int{"LOW": 10000}, map[string]int{"LOW": 10000}, "", []string{}},
 		{"low and unknown", map[string]int{"CRITICAL": 10, "MEDIUM": 10, "LOW": 9000, "UNKNOWN": 9000},
-			map[string]int{"CRITICAL": 10, "MEDIUM": 10}, "dropped 18000 findings (LOW 9000, UNKNOWN 9000)"},
+			map[string]int{"CRITICAL": 10, "MEDIUM": 10}, "dropped 18000 findings (LOW 9000, UNKNOWN 9000)", []string{"LOW", "UNKNOWN"}},
 		{"medium", map[string]int{"HIGH": 10, "MEDIUM": 18000, "LOW": 5},
-			map[string]int{"HIGH": 10}, "dropped 18005 findings (MEDIUM 18000, LOW 5)"},
+			map[string]int{"HIGH": 10}, "dropped 18005 findings (MEDIUM 18000, LOW 5)",
+			[]string{"LOW", "UNKNOWN", "MEDIUM"}},
 		{"never high", map[string]int{"CRITICAL": 9000, "HIGH": 9000},
-			map[string]int{"CRITICAL": 9000, "HIGH": 9000}, ""},
+			map[string]int{"CRITICAL": 9000, "HIGH": 9000}, "", []string{"LOW", "UNKNOWN", "MEDIUM"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			log.SetOutput(&logs)
 			defer log.SetOutput(os.Stderr)
 
-			out := rootfsReport(t, findings(tc.in))
+			out, dropped := rootfsReport(t, findings(tc.in))
+			if dropped == nil || !slices.Equal(dropped, tc.dropped) {
+				t.Errorf("dropped = %#v, want %#v", dropped, tc.dropped)
+			}
 			var got struct {
 				Results []struct {
 					Vulnerabilities []struct{ Severity, Description string }
@@ -360,8 +366,8 @@ func TestScanRootfsSkipsSnapAndContainerRuntimeDirs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := unreadableFiles(root); len(got) != 0 {
-		t.Errorf("walk entered skipped directories: %q", got)
+	if files, dirs := unreadable(root); len(files)+len(dirs) != 0 {
+		t.Errorf("walk entered skipped directories: %q %q", files, dirs)
 	}
 
 	configCopy := filepath.Join(dir, "config-copy")
@@ -377,7 +383,7 @@ echo '{"Results":[]}'
 		t.Fatal(err)
 	}
 	t.Setenv("HEIMDALL_TRIVY_BIN", script)
-	if _, err := ScanRootfs(root, 0); err != nil {
+	if _, _, err := ScanRootfs(root, 0); err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
 	raw, err := os.ReadFile(configCopy)
@@ -398,5 +404,49 @@ echo '{"Results":[]}'
 	}
 	if !slices.Equal(cfg.Scan.SkipDirs, want) {
 		t.Fatalf("skip-dirs = %q, want %q", cfg.Scan.SkipDirs, want)
+	}
+}
+
+// The hub keeps findings under a path the scan could not read, so it is told which.
+func TestScanRootfsReportsUnreadablePaths(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read every file")
+	}
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root")
+	private := filepath.Join(root, "srv", "private")
+	if err := os.MkdirAll(private, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "secret.json"), []byte("{}"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(private, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(private, 0o755) })
+	script := filepath.Join(dir, "trivy")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho '{\"Results\":[]}'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HEIMDALL_TRIVY_BIN", script)
+
+	_, coverage, err := ScanRootfs(root, 0)
+	if err != nil {
+		t.Fatalf("ScanRootfs: %v", err)
+	}
+	if want := []string{"secret.json", "srv/private"}; !slices.Equal(coverage.UnreadablePaths, want) {
+		t.Errorf("unreadable = %q, want %q", coverage.UnreadablePaths, want)
+	}
+	if coverage.DroppedSeverities == nil {
+		t.Error("a complete scan must say it dropped nothing")
+	}
+}
+
+// A list too long to upload leaves the hub unable to tell what was scanned.
+func TestCoverageTooLongToSendClaimsNothing(t *testing.T) {
+	got := newCoverage([]string{}, "/r", []string{"/r/" + strings.Repeat("x", maxPathsBytes)})
+	if got.DroppedSeverities != nil || got.UnreadablePaths != nil {
+		t.Errorf("coverage = %d dropped, %d paths, want none", len(got.DroppedSeverities), len(got.UnreadablePaths))
 	}
 }

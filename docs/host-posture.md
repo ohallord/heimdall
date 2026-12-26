@@ -203,6 +203,11 @@ muting a summary silences later ones for that source and agent until the mute en
 Before upload the agent keeps only the fields the hub reads, with long text cut to 500 bytes. A report still over 9 MiB
 loses descriptions and resolutions, then LOW/UNKNOWN and then MEDIUM findings (logged as `dropped N findings`); CRITICAL and HIGH are always sent.
 
+A scheduled scan also resolves that agent's open findings it no longer reports, and closes their
+open alerts without sending a notification. A muted alert is left alone. Severities trimmed from an
+over-budget upload stay open, as do findings in files or directories the agent cannot read. Nothing is resolved by a failed scan, a report with no findings, an
+older agent, or a one-shot `scan-host`.
+
 ## UI walkthrough
 
 1. **One host** — Fleet → click hostname → scroll to **Security / Posture**. Empty state explains Trivy setup when there are no findings.

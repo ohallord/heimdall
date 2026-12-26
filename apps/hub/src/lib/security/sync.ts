@@ -1,7 +1,12 @@
 import { syncGitHubAccount } from "./github";
 import { syncGitLabPath } from "./gitlab";
 import { parseOsvScannerReport } from "./osv";
-import { listSecurityConnections, resolveUnseenFindings, upsertFindings } from "./store";
+import {
+  listSecurityConnections,
+  resolveUnseenFindings,
+  resolveUnseenHostFindings,
+  upsertFindings,
+} from "./store";
 import { parseTrivyReport } from "./trivy";
 import type { NormalizedFinding } from "./types";
 
@@ -15,13 +20,26 @@ export type ScanIngestInput = {
   /** When host_posture, Trivy findings are tagged host_posture + agentId. */
   scanKind?: ScanKind;
   agentId?: string;
+  /**
+   * Severities the agent trimmed from a host posture report ([] for none). Without it the report
+   * is not known to be complete, and no finding is resolved as absent from it.
+   */
+  droppedSeverities?: unknown;
+  /** Paths that scan could not read; also required before anything is resolved. */
+  unreadablePaths?: unknown;
 };
 
 export type ScanIngestResult = {
   written: number;
+  /** Host posture findings resolved because the scan no longer reports them. */
+  resolved: number;
   bySource: Record<string, number>;
   errors: string[];
 };
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === "string");
+}
 
 function countBySource(findings: NormalizedFinding[]): Record<string, number> {
   const out: Record<string, number> = {};
@@ -116,5 +134,27 @@ export async function ingestSecurityScan(
     if (dirtyKinds.has(kind)) continue;
     await resolveUnseenFindings(input.orgId, kind, collected);
   }
-  return { written, bySource: countBySource(collected), errors };
+  // A report with no findings resolves nothing: an empty or wrong scan root looks just like a
+  // host with everything fixed.
+  let resolved = 0;
+  const complete = (input.trivyReport as { Results?: unknown } | null | undefined)?.Results;
+  if (
+    scanKind === "host_posture" &&
+    agentId &&
+    Array.isArray(complete) &&
+    isStringList(input.droppedSeverities) &&
+    isStringList(input.unreadablePaths)
+  ) {
+    const seen = collected.filter((f) => f.source === "host_posture");
+    if (seen.length > 0) {
+      resolved = await resolveUnseenHostFindings(
+        input.orgId,
+        agentId,
+        seen,
+        input.droppedSeverities,
+        input.unreadablePaths,
+      );
+    }
+  }
+  return { written, resolved, bySource: countBySource(collected), errors };
 }

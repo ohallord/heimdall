@@ -238,11 +238,11 @@ func pushHostPosture(client *handshake.Client, agentID string) error {
 			timeout = d
 		}
 	}
-	report, err := vulns.ScanRootfs(vulns.ResolveHostRoot(), timeout)
+	report, coverage, err := vulns.ScanRootfs(vulns.ResolveHostRoot(), timeout)
 	if err != nil {
 		return err
 	}
-	return client.IngestVulnsScan(agentID, report, "host_posture")
+	return client.IngestVulnsScan(agentID, report, "host_posture", coverage.DroppedSeverities, coverage.UnreadablePaths)
 }
 
 func runCollectOnce(args []string) {
@@ -488,7 +488,7 @@ func runScanHost(args []string) {
 		}
 	}
 
-	report, err := vulns.ScanRootfs(scanRoot, timeout)
+	report, _, err := vulns.ScanRootfs(scanRoot, timeout)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "trivy rootfs scan failed: %v\n", err)
 		os.Exit(1)
@@ -504,7 +504,7 @@ func runScanHost(args []string) {
 		fmt.Fprintf(os.Stderr, "register failed: %v\n", err)
 		os.Exit(1)
 	}
-	if err := client.IngestVulnsScan(reg.AgentID, report, "host_posture"); err != nil {
+	if err := client.IngestVulnsScan(reg.AgentID, report, "host_posture", nil, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "vuln ingest failed: %v\n", err)
 		os.Exit(1)
 	}

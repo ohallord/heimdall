@@ -1,5 +1,6 @@
 import { alertFingerprint } from "@/lib/alerts/fingerprint";
 import type { AlertPayload } from "@/lib/alerts/channels";
+import { cancelEscalations } from "@/lib/alerts/escalation";
 import { alertDeepLink } from "@/lib/alerts/format";
 import { enqueueAlert } from "@/lib/alerts/queue";
 import { getDb } from "@/lib/db/client";
@@ -9,7 +10,7 @@ import {
   listAlertChannels,
   listNotificationPrefs,
 } from "@/lib/db/store";
-import type { VulnFindingRow } from "@/lib/db/types";
+import type { VulnFindingRow, VulnSource } from "@/lib/db/types";
 import { newId } from "@/lib/ids";
 import {
   findingMeetsThreshold,
@@ -193,6 +194,57 @@ async function raiseSummaryAlarm(orgId: string, group: AlarmFinding[]): Promise<
     ],
   });
   return true;
+}
+
+/**
+ * Resolve one agent's open finding Alarms that no open finding stands behind any more: a finding
+ * Alarm once its CVE is open on no target, a summary once nothing that would alarm is open. Nobody
+ * is notified, so clearing a backlog does not flood the channels. Muted Alarms are left alone,
+ * because resolving one would end the mute.
+ */
+export async function closeFindingAlarms(
+  orgId: string,
+  source: VulnSource,
+  agentId: string,
+): Promise<number> {
+  const db = await getDb();
+  const open = await db.query<Pick<VulnFindingRow, "external_id" | "severity">>(
+    `SELECT external_id, severity FROM vuln_findings
+     WHERE org_id = $1 AND source = $2 AND agent_key = $3 AND status = 'open'`,
+    [orgId, source, agentId],
+  );
+  const stillOpen = new Set(open.rows.map((r) => r.external_id));
+  const minSeverity = await getMinSeverityForAlarms(orgId);
+  const anyAlarmable = open.rows.some((r) => findingMeetsThreshold(r.severity, minSeverity));
+
+  const events = await db.query<{ id: string; payload_json: string }>(
+    `SELECT id, payload_json FROM alert_events
+     WHERE org_id = $1 AND status = 'open' AND rule_id IS NULL`,
+    [orgId],
+  );
+  const stale = events.rows
+    .filter((row) => {
+      const p = JSON.parse(row.payload_json) as {
+        source?: string;
+        findingSource?: string;
+        agentId?: string | null;
+        externalId?: string;
+        summary?: boolean;
+      };
+      if (p.source !== "finding" || p.findingSource !== source || p.agentId !== agentId) {
+        return false;
+      }
+      return p.summary ? !anyAlarmable : !stillOpen.has(p.externalId ?? "");
+    })
+    .map((row) => row.id);
+  if (stale.length === 0) return 0;
+  await db.query(
+    `UPDATE alert_events SET status = 'resolved', resolved_at = NOW()
+     WHERE org_id = $1 AND id = ANY($2::text[]) AND status = 'open'`,
+    [orgId, stale],
+  );
+  await cancelEscalations(orgId, stale);
+  return stale.length;
 }
 
 /**
