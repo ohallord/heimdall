@@ -3,6 +3,8 @@ package handshake
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/heimdall-ops/heimdall/apps/agent/internal/vulns"
 )
 
 type MountMetric struct {
@@ -291,6 +293,8 @@ type VulnsIngestPayload struct {
 	DroppedSeverities []string `json:"droppedSeverities"`
 	// UnreadablePaths are what that scan could not read; findings under them stay open.
 	UnreadablePaths []string `json:"unreadablePaths"`
+	// HostRuntime, for host_posture, is what the host was running at scan time.
+	HostRuntime *vulns.HostRuntime `json:"hostRuntime,omitempty"`
 }
 
 type VulnsIngestResponse struct {
@@ -301,10 +305,10 @@ type VulnsIngestResponse struct {
 }
 
 func (c *Client) IngestVulns(agentID string, trivyReport json.RawMessage) error {
-	return c.IngestVulnsScan(context.Background(), agentID, trivyReport, "image", nil, nil)
+	return c.IngestVulnsScan(context.Background(), agentID, trivyReport, "image", nil, nil, nil)
 }
 
-func (c *Client) IngestVulnsScan(ctx context.Context, agentID string, trivyReport json.RawMessage, scanKind string, dropped, unreadable []string) error {
+func (c *Client) IngestVulnsScan(ctx context.Context, agentID string, trivyReport json.RawMessage, scanKind string, dropped, unreadable []string, runtime *vulns.HostRuntime) error {
 	var out VulnsIngestResponse
 	payload := VulnsIngestPayload{
 		AgentID:     agentID,
@@ -313,6 +317,7 @@ func (c *Client) IngestVulnsScan(ctx context.Context, agentID string, trivyRepor
 
 		DroppedSeverities: dropped,
 		UnreadablePaths:   unreadable,
+		HostRuntime:       runtime,
 	}
 	if err := c.postJSONContext(ctx, vulnsPath, payload, &out, 202, 200); err != nil {
 		return err

@@ -73,6 +73,7 @@ export function parseTrivyReport(
         cve: externalId.startsWith("CVE-") ? externalId : undefined,
         url: v.PrimaryURL,
         agentId,
+        trivyType: result.Type,
         raw: v,
       });
     }
@@ -92,6 +93,7 @@ export function parseTrivyReport(
         resource,
         url: m.PrimaryURL || undefined,
         agentId,
+        trivyType: result.Type,
         raw: m,
       });
     }

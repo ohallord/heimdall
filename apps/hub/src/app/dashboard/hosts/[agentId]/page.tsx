@@ -29,6 +29,7 @@ import {
   k8sApiLabel,
 } from "@/lib/metrics/k8s-status";
 import { countOpenFindings, listFindings } from "@/lib/security/store";
+import { USAGE_LABELS, toFindingUsage } from "@/lib/security/usage";
 import type {
   ContainerMetric,
   K8sClusterMetric,
@@ -367,6 +368,7 @@ export default async function HostDetailPage({
               <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                 <tr>
                   <th className="px-4 py-2">Severity</th>
+                  <th className="px-4 py-2">Use</th>
                   <th className="px-4 py-2">Title</th>
                   <th className="px-4 py-2">Package</th>
                   <th className="px-4 py-2">Resource</th>
@@ -387,6 +389,9 @@ export default async function HostDetailPage({
                       >
                         {f.severity}
                       </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs">
+                      {USAGE_LABELS[toFindingUsage(f.usage)]}
                     </td>
                     <td className="px-4 py-3">
                       <Link href={`/dashboard/security/findings/${f.id}`} className="text-signal underline">

@@ -28,7 +28,8 @@ import {
   isAgentOnline,
 } from "@/lib/metrics/ingest";
 import { redactSecrets } from "@/lib/logs/redact";
-import { countOpenFindings, listFindings } from "@/lib/security/store";
+import { countOpenByUsage, countOpenFindings, listFindings } from "@/lib/security/store";
+import { toFindingUsage } from "@/lib/security/usage";
 import { searchLogEvents } from "@/lib/logs/ingest";
 import { parseLogRange } from "@/lib/logs/range";
 import { queryMetricHistory } from "@/lib/metrics/history";
@@ -306,15 +307,17 @@ function stringField(raw: string, key: string): string | null {
 export async function heimdallFindings(): Promise<CallToolResult> {
   const org = await primaryOrg();
   if (!org) return toolError("no primary org");
-  const [findings, counts, agents] = await Promise.all([
+  const [findings, counts, byUsage, agents] = await Promise.all([
     listFindings(org.id, { limit: MCP_LIST_CAP }),
     countOpenFindings(org.id),
+    countOpenByUsage(org.id),
     listAgents(org.id),
   ]);
   const hosts = new Map(agents.map((agent) => [agent.id, agent.hostname]));
   return toolOk({
     ok: true,
     counts,
+    byUsage,
     findings: findings.map((finding) => shapeFinding(finding, hosts)),
   });
 }
@@ -324,6 +327,7 @@ function shapeFinding(finding: VulnFindingRow, hosts: Map<string, string>) {
     id: finding.id,
     title: finding.title,
     severity: finding.severity,
+    usage: toFindingUsage(finding.usage),
     host: finding.agent_id ? (hosts.get(finding.agent_id) ?? null) : null,
   };
 }

@@ -125,7 +125,7 @@ export function createHeimdallMcpServer(scopes?: McpScope[] | null): McpServer {
       "heimdall_findings",
       {
         description:
-          "Read-only open finding counts by severity plus a short list (id, title, severity, host). Does not change state.",
+          "Read-only open finding counts by severity, critical and high counts by usage (running, on_demand, not_in_use, not_checked), plus a short list (id, title, severity, usage, host). Does not change state.",
         annotations: READ_ONLY,
       },
       async () => guardTool(() => heimdallFindings()),

@@ -9,7 +9,13 @@ import { SecurityScanActions } from "@/components/security-scan-actions";
 import { getSession } from "@/lib/auth/session";
 import { isSetupComplete } from "@/lib/db/store";
 import type { VulnFindingRow, VulnSource } from "@/lib/db/types";
-import { countOpenFindings, listFindings, listSecurityConnections } from "@/lib/security/store";
+import {
+  countOpenByUsage,
+  countOpenFindings,
+  listFindings,
+  listSecurityConnections,
+} from "@/lib/security/store";
+import { FINDING_USAGES, USAGE_LABELS, toFindingUsage } from "@/lib/security/usage";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +47,7 @@ function parseSource(raw: string | string[] | undefined): VulnSource | undefined
 export default async function SecurityPage({
   searchParams,
 }: {
-  searchParams: Promise<{ source?: string | string[] }>;
+  searchParams: Promise<{ source?: string | string[]; usage?: string | string[] }>;
 }) {
   if (!(await isSetupComplete())) redirect("/setup");
   const session = await getSession();
@@ -50,16 +56,19 @@ export default async function SecurityPage({
 
   const sp = await searchParams;
   const source = parseSource(sp.source);
+  const usage = FINDING_USAGES.find((u) => u === sp.usage);
   const findings = session.orgId
-    ? await listFindings(session.orgId, { source })
+    ? await listFindings(session.orgId, { source, usage })
     : [];
   const connections = session.orgId
     ? await listSecurityConnections(session.orgId)
     : [];
 
   const counts = session.orgId
-    ? await countOpenFindings(session.orgId, { source })
+    ? await countOpenFindings(session.orgId, { source, usage })
     : { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
+  // Not narrowed by the usage filter: the row is how the filter is chosen.
+  const byUsage = session.orgId ? await countOpenByUsage(session.orgId, { source }) : null;
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 
   return (
@@ -86,6 +95,35 @@ export default async function SecurityPage({
         <Tile label="Medium" value={String(counts.medium)} />
         <Tile label="Low" value={String(counts.low)} />
       </section>
+
+      {byUsage ? (
+        <section className="border border-border bg-surface p-4">
+          <h2 className="text-sm font-semibold uppercase tracking-wide">
+            Critical and high by use
+          </h2>
+          <nav className="mt-2 flex flex-wrap gap-4 font-mono text-xs" aria-label="Filter by use">
+            {[undefined, ...FINDING_USAGES].map((u) => {
+              const query = new URLSearchParams({
+                ...(source ? { source } : {}),
+                ...(u ? { usage: u } : {}),
+              }).toString();
+              return (
+                <Link
+                  key={u ?? "all"}
+                  href={query ? `/dashboard/security?${query}` : "/dashboard/security"}
+                  className={
+                    usage === u ? "text-signal underline" : "text-muted hover:text-foreground"
+                  }
+                >
+                  {u
+                    ? `${USAGE_LABELS[u]}: ${byUsage[u].critical} critical, ${byUsage[u].high} high`
+                    : "All"}
+                </Link>
+              );
+            })}
+          </nav>
+        </section>
+      ) : null}
 
       <section className="border border-border bg-surface p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide">
@@ -201,6 +239,10 @@ export default async function SecurityPage({
                   ),
                 },
                 {
+                  label: "Use",
+                  value: (f) => USAGE_LABELS[toFindingUsage(f.usage)],
+                },
+                {
                   label: "Source",
                   value: (f) => f.source,
                 },
@@ -223,6 +265,7 @@ export default async function SecurityPage({
                   <thead className="border-b border-border bg-background font-mono text-xs uppercase text-muted">
                     <tr>
                       <th className="px-4 py-2">Severity</th>
+                      <th className="px-4 py-2">Use</th>
                       <th className="px-4 py-2">Source</th>
                       <th className="px-4 py-2">Title</th>
                       <th className="px-4 py-2">Package</th>
@@ -244,6 +287,9 @@ export default async function SecurityPage({
                           >
                             {f.severity}
                           </span>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs">
+                          {USAGE_LABELS[toFindingUsage(f.usage)]}
                         </td>
                         <td className="px-4 py-3 font-mono text-xs">{f.source}</td>
                         <td className="max-w-[20rem] break-words px-4 py-3">

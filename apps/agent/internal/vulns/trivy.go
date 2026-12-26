@@ -32,7 +32,7 @@ func ScanImage(image string, timeout time.Duration) (json.RawMessage, error) {
 
 // ScanRootfs runs `trivy rootfs --scanners vuln,misconfig --format json`.
 // Returns the report, trimmed to fit the upload cap, for the hub to parse as host_posture,
-// and what the report does not cover. Cancelling ctx kills Trivy and ends the scan.
+// and what the report does not cover with what the host was running. Cancelling ctx kills Trivy and ends the scan.
 func ScanRootfs(ctx context.Context, root string, timeout time.Duration) (json.RawMessage, Coverage, error) {
 	root = strings.TrimSpace(root)
 	if root == "" {
@@ -45,6 +45,8 @@ func ScanRootfs(ctx context.Context, root string, timeout time.Duration) (json.R
 	if err != nil {
 		return nil, Coverage{}, fmt.Errorf("resolve scan root: %w", err)
 	}
+	// Before Trivy starts, so that the scan itself does not change what is running.
+	runtime := snapshotRuntime(root, "/proc")
 	skip, skipDirs := unreadable(ctx, root)
 	if err := ctx.Err(); err != nil {
 		return nil, Coverage{}, err
@@ -60,7 +62,9 @@ func ScanRootfs(ctx context.Context, root string, timeout time.Duration) (json.R
 	if err != nil {
 		return nil, Coverage{}, err
 	}
-	return trimmed, newCoverage(dropped, root, append(skip, skipDirs...)), nil
+	coverage := newCoverage(dropped, root, append(skip, skipDirs...))
+	coverage.Runtime = runtime
+	return trimmed, coverage, nil
 }
 
 // maxRetries bounds the reruns for files the walk did not catch.
@@ -107,6 +111,8 @@ type Coverage struct {
 	DroppedSeverities []string
 	// Relative to the scan root, like the report's targets.
 	UnreadablePaths []string
+	// Runtime is nil when unknown.
+	Runtime *HostRuntime
 }
 
 // maxPathsBytes is what the upload cap leaves for paths beside the report.

@@ -251,7 +251,7 @@ func pushHostPosture(ctx context.Context, client *handshake.Client, agentID stri
 	if err != nil {
 		return err
 	}
-	return client.IngestVulnsScan(ctx, agentID, report, "host_posture", coverage.DroppedSeverities, coverage.UnreadablePaths)
+	return client.IngestVulnsScan(ctx, agentID, report, "host_posture", coverage.DroppedSeverities, coverage.UnreadablePaths, coverage.Runtime)
 }
 
 func runCollectOnce(args []string) {
@@ -513,7 +513,7 @@ func runScanHost(args []string) {
 		fmt.Fprintf(os.Stderr, "register failed: %v\n", err)
 		os.Exit(1)
 	}
-	if err := client.IngestVulnsScan(context.Background(), reg.AgentID, report, "host_posture", nil, nil); err != nil {
+	if err := client.IngestVulnsScan(context.Background(), reg.AgentID, report, "host_posture", nil, nil, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "vuln ingest failed: %v\n", err)
 		os.Exit(1)
 	}

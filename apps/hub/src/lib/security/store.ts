@@ -15,6 +15,7 @@ function severityRank(severity: string | null): number {
   return SEVERITY_ORDER.indexOf(severity as FindingsAlarmMinSeverity);
 }
 import { normalizeSeverity, type NormalizedFinding } from "./types";
+import { toFindingUsage, type FindingUsage } from "./usage";
 
 export async function upsertSecurityConnection(input: {
   orgId: string;
@@ -171,9 +172,9 @@ export async function upsertFindingsDetailed(
         id, org_id, source, external_id, title, severity,
         package_name, package_version, fixed_version, resource,
         cve, url, status, raw_json, agent_id, agent_key,
-        first_seen_at, last_seen_at, resolved_at
+        first_seen_at, last_seen_at, resolved_at, usage
       ) VALUES (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'open',$13,$14,$15,NOW(),NOW(),NULL
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'open',$13,$14,$15,NOW(),NOW(),NULL,$16
       )
       ON CONFLICT (org_id, source, external_id, resource, agent_key) DO UPDATE SET
         title = EXCLUDED.title,
@@ -187,7 +188,8 @@ export async function upsertFindingsDetailed(
         raw_json = EXCLUDED.raw_json,
         agent_id = EXCLUDED.agent_id,
         resolved_at = NULL,
-        last_seen_at = NOW()`,
+        last_seen_at = NOW(),
+        usage = EXCLUDED.usage`,
       [
         id,
         orgId,
@@ -204,6 +206,7 @@ export async function upsertFindingsDetailed(
         JSON.stringify(f.raw ?? {}),
         agentId,
         agentKey,
+        f.usage ?? null,
       ],
     );
     written += 1;
@@ -230,12 +233,9 @@ export type FindingCounts = Record<
   number
 >;
 
-/** Totals for open findings. `listFindings` is capped, so never count its rows. */
-export async function countOpenFindings(
-  orgId: string,
-  opts?: { source?: VulnSource; agentId?: string },
-): Promise<FindingCounts> {
-  const db = await getDb();
+type OpenFindingFilter = { source?: VulnSource; agentId?: string; usage?: FindingUsage };
+
+function openFindingWhere(orgId: string, opts?: OpenFindingFilter) {
   const clauses = ["org_id = $1", "status = 'open'"];
   const params: unknown[] = [orgId];
   if (opts?.source) {
@@ -246,9 +246,23 @@ export async function countOpenFindings(
     params.push(opts.agentId);
     clauses.push(`agent_id = $${params.length}`);
   }
+  if (opts?.usage) {
+    params.push(opts.usage);
+    clauses.push(`COALESCE(usage, 'not_checked') = $${params.length}`);
+  }
+  return { where: clauses.join(" AND "), params };
+}
+
+/** Totals for open findings. `listFindings` is capped, so never count its rows. */
+export async function countOpenFindings(
+  orgId: string,
+  opts?: OpenFindingFilter,
+): Promise<FindingCounts> {
+  const db = await getDb();
+  const { where, params } = openFindingWhere(orgId, opts);
   const result = await db.query<{ severity: string; n: number | string }>(
     `SELECT LOWER(severity) AS severity, COUNT(*) AS n FROM vuln_findings
-     WHERE ${clauses.join(" AND ")}
+     WHERE ${where}
      GROUP BY LOWER(severity)`,
     params,
   );
@@ -261,26 +275,46 @@ export async function countOpenFindings(
   return counts;
 }
 
+export type UsageCounts = Record<FindingUsage, { critical: number; high: number }>;
+
+/** Open critical and high findings by usage label. */
+export async function countOpenByUsage(
+  orgId: string,
+  opts?: OpenFindingFilter,
+): Promise<UsageCounts> {
+  const db = await getDb();
+  const { where, params } = openFindingWhere(orgId, opts);
+  const result = await db.query<{ usage: string | null; severity: string; n: number | string }>(
+    `SELECT usage, LOWER(severity) AS severity, COUNT(*) AS n FROM vuln_findings
+     WHERE ${where} AND LOWER(severity) IN ('critical', 'high')
+     GROUP BY usage, LOWER(severity)`,
+    params,
+  );
+  const counts: UsageCounts = {
+    running: { critical: 0, high: 0 },
+    on_demand: { critical: 0, high: 0 },
+    not_in_use: { critical: 0, high: 0 },
+    not_checked: { critical: 0, high: 0 },
+  };
+  for (const row of result.rows) {
+    counts[toFindingUsage(row.usage)][row.severity === "critical" ? "critical" : "high"] += Number(
+      row.n,
+    );
+  }
+  return counts;
+}
+
 export async function listFindings(
   orgId: string,
-  opts?: { source?: VulnSource; agentId?: string; limit?: number },
+  opts?: OpenFindingFilter & { limit?: number },
 ): Promise<VulnFindingRow[]> {
   const db = await getDb();
   const limit = Math.min(500, Math.max(1, opts?.limit ?? 200));
-  const clauses = ["org_id = $1", "status = 'open'"];
-  const params: unknown[] = [orgId];
-  if (opts?.source) {
-    params.push(opts.source);
-    clauses.push(`source = $${params.length}`);
-  }
-  if (opts?.agentId) {
-    params.push(opts.agentId);
-    clauses.push(`agent_id = $${params.length}`);
-  }
+  const { where, params } = openFindingWhere(orgId, opts);
   params.push(limit);
   const result = await db.query<VulnFindingRow>(
     `SELECT * FROM vuln_findings
-     WHERE ${clauses.join(" AND ")}
+     WHERE ${where}
      ORDER BY
        CASE severity
          WHEN 'critical' THEN 0
@@ -289,6 +323,7 @@ export async function listFindings(
          WHEN 'low' THEN 3
          ELSE 4
        END,
+       CASE WHEN usage = 'running' THEN 0 ELSE 1 END,
        last_seen_at DESC
      LIMIT $${params.length}`,
     params,

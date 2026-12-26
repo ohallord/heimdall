@@ -210,6 +210,32 @@ open alerts without sending a notification. A muted alert is left alone. Severit
 over-budget upload stay open, as do findings in files or directories the agent cannot read. Nothing is resolved by a failed scan, a report with no findings, an
 older agent, or a one-shot `scan-host`.
 
+## Usage labels
+
+Each host finding says whether the software was in use when the host was last scanned.
+
+| Label | Meaning |
+| --- | --- |
+| **Running** | A package for the booted kernel release, or a Go binary with a live process |
+| **On demand** | A Go binary on disk with no live process |
+| **Not in use** | A package for a kernel release other than the booted one |
+| **Not checked** | Everything else: libraries, Python packages, misconfigurations, other sources, older agents |
+
+The labels sort and filter; they never hide or resolve a finding or change its severity, and every
+finding still alarms. Within one severity, Running findings are listed first. Their limits:
+
+- "Running" means in use, not reachable from the network.
+- A label is a snapshot from the last scan. A tool that runs only on a timer shows as On demand.
+- A newly installed kernel that has not been booted yet shows as Not in use.
+- `linux-perf` is built from the kernel source, so on the booted release it is labelled Running.
+- When one CVE is in several OS packages it is one finding, and the most-used package names it.
+- An agent scanning a mounted root (`/host` in a container) cannot see host processes, so its
+  binaries stay Not checked.
+- A one-shot `scan-host` sends no runtime facts, so its findings are Not checked.
+
+For this the agent sends the kernel release and each process's program name (`argv[0]` and
+`comm`). Arguments are never sent.
+
 ## UI walkthrough
 
 1. **One host** — Fleet → click hostname → scroll to **Security / Posture**. Empty state explains Trivy setup when there are no findings.

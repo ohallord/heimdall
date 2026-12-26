@@ -320,6 +320,9 @@ ALTER TABLE vuln_findings ADD CONSTRAINT vuln_findings_org_source_ext_res_agent_
 -- Phase 18: operator resolve timestamp
 ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ;
 
+-- Phase 73: whether the host was using the software at scan time (NULL: not checked)
+ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS usage TEXT;
+
 -- Phase 7: streamed log lines + rule matches
 CREATE TABLE IF NOT EXISTS log_events (
   id TEXT PRIMARY KEY,

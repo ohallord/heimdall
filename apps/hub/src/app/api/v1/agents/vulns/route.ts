@@ -31,6 +31,7 @@ export async function POST(request: Request) {
     agentId: auth.agent.id,
     droppedSeverities: record.droppedSeverities,
     unreadablePaths: record.unreadablePaths,
+    hostRuntime: record.hostRuntime,
   });
 
   return NextResponse.json(

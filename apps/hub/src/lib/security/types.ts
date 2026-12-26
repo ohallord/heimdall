@@ -1,4 +1,5 @@
 import type { VulnSource } from "@/lib/db/types";
+import type { FindingUsage } from "./usage";
 
 export type VulnSeverity =
   | "critical"
@@ -20,6 +21,9 @@ export type NormalizedFinding = {
   cve?: string;
   url?: string;
   agentId?: string;
+  /** The Trivy result type, e.g. "ubuntu" or "gobinary". */
+  trivyType?: string;
+  usage?: FindingUsage;
   raw: unknown;
 };
 

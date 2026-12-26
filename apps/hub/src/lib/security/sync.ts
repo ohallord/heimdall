@@ -10,6 +10,7 @@ import {
 } from "./store";
 import { parseTrivyReport } from "./trivy";
 import type { NormalizedFinding } from "./types";
+import { findingUsage, parseHostRuntime, type FindingUsage } from "./usage";
 
 export type ScanKind = "image" | "host_posture";
 
@@ -28,6 +29,8 @@ export type ScanIngestInput = {
   droppedSeverities?: unknown;
   /** Paths that scan could not read; also required before anything is resolved. */
   unreadablePaths?: unknown;
+  /** What the host was running at scan time, used to label host posture findings. */
+  hostRuntime?: unknown;
 };
 
 export type ScanIngestResult = {
@@ -50,6 +53,25 @@ function countBySource(findings: NormalizedFinding[]): Record<string, number> {
   return out;
 }
 
+// An unchecked package may be in use, so it ranks above one known not to be.
+const USE_RANK: Record<FindingUsage, number> = {
+  not_in_use: 0,
+  not_checked: 1,
+  on_demand: 2,
+  running: 3,
+};
+
+/**
+ * Label host findings. Packages of one OS share a resource, so one CVE in several of them is
+ * stored as one row and the last write wins: the most in use goes last.
+ */
+function labelUsage(findings: NormalizedFinding[], hostRuntime: unknown): NormalizedFinding[] {
+  const runtime = parseHostRuntime(hostRuntime);
+  return findings
+    .map((f) => ({ ...f, usage: findingUsage(f, f.trivyType, runtime) }))
+    .sort((a, b) => USE_RANK[a.usage] - USE_RANK[b.usage]);
+}
+
 export async function ingestSecurityScan(
   input: ScanIngestInput,
 ): Promise<ScanIngestResult> {
@@ -66,13 +88,12 @@ export async function ingestSecurityScan(
 
   if (input.trivyReport != null) {
     if (scanKind === "host_posture") {
-      collected.push(
-        ...parseTrivyReport(input.trivyReport, {
-          source: "host_posture",
-          fallbackResource: "host-rootfs",
-          agentId,
-        }),
-      );
+      const parsed = parseTrivyReport(input.trivyReport, {
+        source: "host_posture",
+        fallbackResource: "host-rootfs",
+        agentId,
+      });
+      collected.push(...labelUsage(parsed, input.hostRuntime));
     } else {
       collected.push(
         ...parseTrivyReport(input.trivyReport, {
