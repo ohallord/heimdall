@@ -4,10 +4,12 @@ import { createOrgAndAdmin } from "@/lib/db/store";
 import {
   listFindings,
   resolveFinding,
+  resolveUnseenFindings,
   upsertFindings,
   upsertFindingsDetailed,
 } from "./store";
 import { setCriticalFindingsToAlarms, setMinSeverityForAlarms } from "./settings";
+import { resolveFindingAlarms } from "./findings-alarms";
 import type { NormalizedFinding } from "./types";
 
 function criticalFinding(
@@ -360,5 +362,123 @@ describe("legacy boolean back-compat", () => {
       criticalFinding({ severity: "high", externalId: "CVE-LEGACY-H", agentId: undefined }),
     ]);
     expect(result.alarmsRaised).toBe(1);
+  });
+});
+
+describe("resolve finding alarms (Phase 52)", () => {
+  beforeEach(() => {
+    process.env.HEIMDALL_DB_DRIVER = "pglite";
+    delete process.env.DATABASE_URL;
+    resetDbForTests();
+  });
+
+  it("resolves the alert_event when resolveUnseenFindings removes the finding", async () => {
+    const { org } = await createOrgAndAdmin({
+      orgName: "Resolve Alarm Org",
+      adminName: "Admin",
+      email: "resolve-alarm@example.com",
+      password: "CorrectHorse1",
+    });
+
+    // Raise a finding alarm
+    const f = criticalFinding({ source: "github", externalId: "codeql-1", agentId: undefined });
+    const r = await upsertFindingsDetailed(org.id, [f]);
+    expect(r.alarmsRaised).toBe(1);
+
+    // resolveUnseenFindings with empty seen list → finding becomes resolved
+    await resolveUnseenFindings(org.id, "github", []);
+
+    // resolveFindingAlarms should close the open alert_event
+    await resolveFindingAlarms(org.id);
+
+    const db = await getDb();
+    const events = await db.query<{ status: string; resolved_at: string | null }>(
+      `SELECT status, resolved_at FROM alert_events WHERE org_id = $1`,
+      [org.id],
+    );
+    expect(events.rows).toHaveLength(1);
+    expect(events.rows[0]!.status).toBe("resolved");
+    expect(events.rows[0]!.resolved_at).not.toBeNull();
+  });
+
+  it("resolves the alert_event when resolveFinding is called", async () => {
+    const { org } = await createOrgAndAdmin({
+      orgName: "Manual Resolve Org",
+      adminName: "Admin",
+      email: "manual-resolve@example.com",
+      password: "CorrectHorse1",
+    });
+
+    const f = criticalFinding({ source: "github", externalId: "codeql-2", agentId: undefined });
+    await upsertFindingsDetailed(org.id, [f]);
+
+    const open = await listFindings(org.id);
+    expect(open).toHaveLength(1);
+
+    // resolveFinding should also trigger alarm resolution
+    await resolveFinding(org.id, open[0]!.id);
+
+    const db = await getDb();
+    const events = await db.query<{ status: string; resolved_at: string | null }>(
+      `SELECT status, resolved_at FROM alert_events WHERE org_id = $1`,
+      [org.id],
+    );
+    expect(events.rows).toHaveLength(1);
+    expect(events.rows[0]!.status).toBe("resolved");
+    expect(events.rows[0]!.resolved_at).not.toBeNull();
+  });
+
+  it("leaves the alert_event open when the finding is still open", async () => {
+    const { org } = await createOrgAndAdmin({
+      orgName: "Still Open Org",
+      adminName: "Admin",
+      email: "still-open@example.com",
+      password: "CorrectHorse1",
+    });
+
+    const f = criticalFinding({ source: "github", externalId: "codeql-3", agentId: undefined });
+    await upsertFindingsDetailed(org.id, [f]);
+
+    // Call resolveFindingAlarms without resolving the finding
+    await resolveFindingAlarms(org.id);
+
+    const db = await getDb();
+    const events = await db.query<{ status: string }>(
+      `SELECT status FROM alert_events WHERE org_id = $1`,
+      [org.id],
+    );
+    expect(events.rows).toHaveLength(1);
+    expect(events.rows[0]!.status).toBe("open");
+  });
+
+  async function orgWithAlarm() {
+    const { org } = await createOrgAndAdmin({
+      orgName: "Rules Org",
+      adminName: "Admin",
+      email: "rules@example.com",
+      password: "CorrectHorse1",
+    });
+    await upsertFindingsDetailed(
+      org.id,
+      ["repo-a"].map((resource) =>
+        criticalFinding({ source: "github", externalId: "codeql-4", agentId: undefined, resource }),
+      ),
+    );
+    const db = await getDb();
+    const status = async () =>
+      (await db.query<{ status: string }>(`SELECT status FROM alert_events WHERE org_id = $1`, [org.id]))
+        .rows.map((r) => r.status);
+    return { orgId: org.id, db, status };
+  }
+
+  it("leaves a muted alarm muted", async () => {
+    const { orgId, db, status } = await orgWithAlarm(["repo-a"]);
+    await db.query(
+      `UPDATE alert_events SET status = 'muted', muted_until = NOW() + INTERVAL '1 day' WHERE org_id = $1`,
+      [orgId],
+    );
+    await resolveUnseenFindings(orgId, "github", []);
+    await resolveFindingAlarms(orgId);
+    expect(await status()).toEqual(["muted"]);
   });
 });

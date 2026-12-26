@@ -8,7 +8,7 @@ import type {
 } from "@/lib/db/types";
 import { newId } from "@/lib/ids";
 import { openConnection, sealJson } from "@/lib/db/secrets";
-import { closeFindingAlarms, raiseFindingAlarms } from "./findings-alarms";
+import { closeFindingAlarms, raiseFindingAlarms, resolveFindingAlarms } from "./findings-alarms";
 import { SEVERITY_ORDER, type FindingsAlarmMinSeverity } from "./settings";
 
 function severityRank(severity: string | null): number {
@@ -125,6 +125,7 @@ export async function resolveFinding(
      WHERE org_id = $1 AND id = $2`,
     [orgId, findingId],
   );
+  await resolveFindingAlarms(orgId);
   return getFinding(orgId, findingId);
 }
 

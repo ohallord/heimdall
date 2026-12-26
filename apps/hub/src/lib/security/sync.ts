@@ -1,5 +1,6 @@
 import { syncGitHubAccount } from "./github";
 import { syncGitLabPath } from "./gitlab";
+import { resolveFindingAlarms } from "./findings-alarms";
 import { parseOsvScannerReport } from "./osv";
 import {
   listSecurityConnections,
@@ -156,5 +157,6 @@ export async function ingestSecurityScan(
       );
     }
   }
+  await resolveFindingAlarms(input.orgId);
   return { written, resolved, bySource: countBySource(collected), errors };
 }

@@ -325,3 +325,32 @@ export async function maybeRaiseFindingAlarm(
 
   return { raised: true, eventId };
 }
+
+/**
+ * Resolve open finding Alarms, from any source, whose finding is resolved. Nobody is notified.
+ * An agent's Alarm covers a CVE on every target (see findingAlertFingerprint), so it stays while
+ * any of them is open.
+ * Muted Alarms are left alone, because resolving one would end the mute. Summaries carry no
+ * findingId and are closed by closeFindingAlarms.
+ */
+export async function resolveFindingAlarms(orgId: string): Promise<void> {
+  const db = await getDb();
+  await db.query(
+    `UPDATE alert_events
+     SET status = 'resolved', resolved_at = NOW()
+     WHERE org_id = $1
+       AND status = 'open'
+       AND payload_json::json->>'source' = 'finding'
+       AND payload_json::json->>'findingId' IN (
+         SELECT f.id FROM vuln_findings f
+         WHERE f.org_id = $1 AND f.status = 'resolved'
+           AND NOT EXISTS (
+             SELECT 1 FROM vuln_findings o
+             WHERE o.org_id = f.org_id AND o.source = f.source AND o.status = 'open'
+               AND o.external_id = f.external_id AND o.agent_key = f.agent_key
+               AND (f.agent_key <> '' OR o.resource = f.resource)
+           )
+       )`,
+    [orgId],
+  );
+}
