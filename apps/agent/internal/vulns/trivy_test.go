@@ -2,7 +2,9 @@ package vulns
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -11,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestScanImageMissingBinary(t *testing.T) {
@@ -23,7 +26,7 @@ func TestScanImageMissingBinary(t *testing.T) {
 
 func TestScanRootfsMissingBinary(t *testing.T) {
 	t.Setenv("HEIMDALL_TRIVY_BIN", "trivy-does-not-exist-heimdall")
-	_, _, err := ScanRootfs("/tmp", 0)
+	_, _, err := ScanRootfs(context.Background(), "/tmp", 0)
 	if err == nil {
 		t.Fatal("expected error when trivy binary missing")
 	}
@@ -77,7 +80,7 @@ func TestScanRootfsWithFakeTrivy(t *testing.T) {
 	if err := os.Mkdir(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	raw, _, err := ScanRootfs(root, 0)
+	raw, _, err := ScanRootfs(context.Background(), root, 0)
 	if err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
@@ -132,7 +135,7 @@ echo '{"Results":[]}'
 	}
 	t.Setenv("HEIMDALL_TRIVY_BIN", script)
 
-	if _, _, err := ScanRootfs(root, 0); err != nil {
+	if _, _, err := ScanRootfs(context.Background(), root, 0); err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
 	raw, err := os.ReadFile(configCopy)
@@ -185,7 +188,7 @@ echo '{"Results":[]}'
 	}
 	t.Setenv("HEIMDALL_TRIVY_BIN", script)
 
-	_, coverage, err := ScanRootfs(root, 0)
+	_, coverage, err := ScanRootfs(context.Background(), root, 0)
 	if err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
@@ -260,7 +263,7 @@ func rootfsReport(t *testing.T, report any) ([]byte, []string) {
 	if err := os.Mkdir(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, coverage, err := ScanRootfs(root, 0)
+	out, coverage, err := ScanRootfs(context.Background(), root, 0)
 	if err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
@@ -420,7 +423,7 @@ func TestScanRootfsSkipsSnapAndContainerRuntimeDirs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if files, dirs := unreadable(root); len(files)+len(dirs) != 0 {
+	if files, dirs := unreadable(context.Background(), root); len(files)+len(dirs) != 0 {
 		t.Errorf("walk entered skipped directories: %q %q", files, dirs)
 	}
 
@@ -437,7 +440,7 @@ echo '{"Results":[]}'
 		t.Fatal(err)
 	}
 	t.Setenv("HEIMDALL_TRIVY_BIN", script)
-	if _, _, err := ScanRootfs(root, 0); err != nil {
+	if _, _, err := ScanRootfs(context.Background(), root, 0); err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
 	raw, err := os.ReadFile(configCopy)
@@ -485,7 +488,7 @@ func TestScanRootfsReportsUnreadablePaths(t *testing.T) {
 	}
 	t.Setenv("HEIMDALL_TRIVY_BIN", script)
 
-	_, coverage, err := ScanRootfs(root, 0)
+	_, coverage, err := ScanRootfs(context.Background(), root, 0)
 	if err != nil {
 		t.Fatalf("ScanRootfs: %v", err)
 	}
@@ -502,5 +505,49 @@ func TestCoverageTooLongToSendClaimsNothing(t *testing.T) {
 	got := newCoverage([]string{}, "/r", []string{"/r/" + strings.Repeat("x", maxPathsBytes)})
 	if got.DroppedSeverities != nil || got.UnreadablePaths != nil {
 		t.Errorf("coverage = %d dropped, %d paths, want none", len(got.DroppedSeverities), len(got.UnreadablePaths))
+	}
+}
+
+// The agent is shutting down: Trivy is killed and not run again, even though its
+// last words would otherwise earn a retry.
+func TestScanRootfsStopsWhenCancelled(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runs := filepath.Join(dir, "runs")
+	script := filepath.Join(dir, "trivy")
+	content := "#!/bin/sh\necho run >> '" + runs + "'\necho 'walk error open " + root + "/late: permission denied' >&2\nexec sleep 60\n"
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HEIMDALL_TRIVY_BIN", script)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(runs); err == nil {
+				cancel()
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+
+	start := time.Now()
+	_, _, err := ScanRootfs(ctx, root, 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if took := time.Since(start); took > 30*time.Second {
+		t.Errorf("took %s", took)
+	}
+	raw, err := os.ReadFile(runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(raw), "run"); got != 1 {
+		t.Errorf("trivy ran %d times", got)
 	}
 }

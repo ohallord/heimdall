@@ -1,6 +1,7 @@
 package handshake
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,7 +29,7 @@ func TestVulnsUploadSendsDroppedSeverities(t *testing.T) {
 		{[]string{"LOW", "UNKNOWN"}, `"droppedSeverities":["LOW","UNKNOWN"]`},
 		{nil, `"droppedSeverities":null`},
 	} {
-		if err := NewClient(hub.URL, "tok").IngestVulnsScan("agt_1", []byte(`{}`), "host_posture", tc.dropped, tc.dropped); err != nil {
+		if err := NewClient(hub.URL, "tok").IngestVulnsScan(context.Background(), "agt_1", []byte(`{}`), "host_posture", tc.dropped, tc.dropped); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(body, tc.want) {

@@ -2,11 +2,13 @@ package handshake
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -17,8 +19,10 @@ type SecretStore interface {
 }
 
 type Client struct {
-	baseURL    string
-	token      string // bootstrap/enrollment token (register, and ingest until a secret exists)
+	baseURL string
+	token   string // bootstrap/enrollment token (register, and ingest until a secret exists)
+	// secret is read by the scan goroutine while a re-register may replace it.
+	secretMu   sync.RWMutex
 	secret     string // per-agent secret; preferred for ingest once present
 	store      SecretStore
 	httpClient *http.Client
@@ -112,7 +116,7 @@ func (c *Client) Health() (HealthResponse, error) {
 func (c *Client) Register(req RegisterRequest) (RegisterResponse, error) {
 	var out RegisterResponse
 	if req.AgentSecret == "" {
-		req.AgentSecret = c.secret
+		req.AgentSecret = c.storedSecret()
 	}
 	// Hub answers 201 for a new/upgraded agent and 200 for a re-register with the secret.
 	if err := c.postJSON("/api/v1/agents/register", req, &out, http.StatusCreated, http.StatusOK); err != nil {
@@ -125,7 +129,7 @@ func (c *Client) Register(req RegisterRequest) (RegisterResponse, error) {
 				return RegisterResponse{}, fmt.Errorf("persist agent secret (set HEIMDALL_STATE_DIR to a writable, persistent dir): %w", err)
 			}
 		}
-		c.secret = out.AgentSecret
+		c.setSecret(out.AgentSecret)
 	}
 	return out, nil
 }
@@ -159,11 +163,15 @@ func (c *Client) getJSON(path string, out any) error {
 }
 
 func (c *Client) postJSON(path string, payload any, out any, wantStatuses ...int) error {
+	return c.postJSONContext(context.Background(), path, payload, out, wantStatuses...)
+}
+
+func (c *Client) postJSONContext(ctx context.Context, path string, payload any, out any, wantStatuses ...int) error {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodPost, c.baseURL+path, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
@@ -215,14 +223,26 @@ func (c *Client) UseSecretStore(s SecretStore) error {
 	if err != nil {
 		return fmt.Errorf("load agent secret: %w", err)
 	}
-	c.secret = secret
+	c.setSecret(secret)
 	return nil
 }
 
 // bearer is the credential for ingest: the per-agent secret when present, else the token.
 func (c *Client) bearer() string {
-	if c.secret != "" {
-		return c.secret
+	if secret := c.storedSecret(); secret != "" {
+		return secret
 	}
 	return c.token
+}
+
+func (c *Client) storedSecret() string {
+	c.secretMu.RLock()
+	defer c.secretMu.RUnlock()
+	return c.secret
+}
+
+func (c *Client) setSecret(secret string) {
+	c.secretMu.Lock()
+	defer c.secretMu.Unlock()
+	c.secret = secret
 }

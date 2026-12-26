@@ -1,6 +1,9 @@
 package handshake
 
-import "encoding/json"
+import (
+	"context"
+	"encoding/json"
+)
 
 type MountMetric struct {
 	Path        string  `json:"path"`
@@ -298,10 +301,10 @@ type VulnsIngestResponse struct {
 }
 
 func (c *Client) IngestVulns(agentID string, trivyReport json.RawMessage) error {
-	return c.IngestVulnsScan(agentID, trivyReport, "image", nil, nil)
+	return c.IngestVulnsScan(context.Background(), agentID, trivyReport, "image", nil, nil)
 }
 
-func (c *Client) IngestVulnsScan(agentID string, trivyReport json.RawMessage, scanKind string, dropped, unreadable []string) error {
+func (c *Client) IngestVulnsScan(ctx context.Context, agentID string, trivyReport json.RawMessage, scanKind string, dropped, unreadable []string) error {
 	var out VulnsIngestResponse
 	payload := VulnsIngestPayload{
 		AgentID:     agentID,
@@ -311,7 +314,7 @@ func (c *Client) IngestVulnsScan(agentID string, trivyReport json.RawMessage, sc
 		DroppedSeverities: dropped,
 		UnreadablePaths:   unreadable,
 	}
-	if err := c.postJSON(vulnsPath, payload, &out, 202, 200); err != nil {
+	if err := c.postJSONContext(ctx, vulnsPath, payload, &out, 202, 200); err != nil {
 		return err
 	}
 	return nil

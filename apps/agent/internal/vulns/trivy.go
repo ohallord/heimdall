@@ -2,6 +2,7 @@ package vulns
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,13 +27,13 @@ func ScanImage(image string, timeout time.Duration) (json.RawMessage, error) {
 	if timeout <= 0 {
 		timeout = 2 * time.Minute
 	}
-	return runTrivy(timeout, "image", "--quiet", "--format", "json", image)
+	return runTrivy(context.Background(), timeout, "image", "--quiet", "--format", "json", image)
 }
 
 // ScanRootfs runs `trivy rootfs --scanners vuln,misconfig --format json`.
 // Returns the report, trimmed to fit the upload cap, for the hub to parse as host_posture,
-// and what the report does not cover.
-func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, Coverage, error) {
+// and what the report does not cover. Cancelling ctx kills Trivy and ends the scan.
+func ScanRootfs(ctx context.Context, root string, timeout time.Duration) (json.RawMessage, Coverage, error) {
 	root = strings.TrimSpace(root)
 	if root == "" {
 		root = ResolveHostRoot()
@@ -44,11 +45,14 @@ func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, Coverage, 
 	if err != nil {
 		return nil, Coverage{}, fmt.Errorf("resolve scan root: %w", err)
 	}
-	skip, skipDirs := unreadable(root)
+	skip, skipDirs := unreadable(ctx, root)
+	if err := ctx.Err(); err != nil {
+		return nil, Coverage{}, err
+	}
 	if len(skip) > 0 {
 		log.Printf("host posture: skipping %d files this user cannot read", len(skip))
 	}
-	report, skip, err := scanSkipping(root, skip, timeout)
+	report, skip, err := scanSkipping(ctx, root, skip, timeout)
 	if err != nil {
 		return nil, Coverage{}, err
 	}
@@ -68,14 +72,14 @@ var unopened = regexp.MustCompile(`walk error open (.+?): permission denied`)
 // scanSkipping scans root without the skip files. A file that appears after the
 // walk (or that only Trivy is refused) aborts the scan, so it is added to the list
 // and the scan is run again. The returned list is what the last run skipped.
-func scanSkipping(root string, skip []string, timeout time.Duration) (json.RawMessage, []string, error) {
+func scanSkipping(ctx context.Context, root string, skip []string, timeout time.Duration) (json.RawMessage, []string, error) {
 	for retry := 0; ; retry++ {
-		report, err := scanOnce(root, skip, timeout)
+		report, err := scanOnce(ctx, root, skip, timeout)
 		if err == nil {
 			return report, skip, nil
 		}
 		m := unopened.FindStringSubmatch(err.Error())
-		if m == nil || retry == maxRetries || slices.Contains(skip, m[1]) {
+		if ctx.Err() != nil || m == nil || retry == maxRetries || slices.Contains(skip, m[1]) {
 			return nil, nil, err
 		}
 		log.Printf("host posture: trivy could not open %s, scanning again without it", m[1])
@@ -83,13 +87,13 @@ func scanSkipping(root string, skip []string, timeout time.Duration) (json.RawMe
 	}
 }
 
-func scanOnce(root string, skip []string, timeout time.Duration) (json.RawMessage, error) {
+func scanOnce(ctx context.Context, root string, skip []string, timeout time.Duration) (json.RawMessage, error) {
 	config, err := writeSkipConfig(root, skip)
 	if err != nil {
 		return nil, fmt.Errorf("write trivy config: %w", err)
 	}
 	defer os.Remove(config)
-	return runTrivy(timeout,
+	return runTrivy(ctx, timeout,
 		"rootfs", "--quiet", "--format", "json",
 		"--scanners", "vuln,misconfig",
 		"--config", config,
@@ -135,10 +139,13 @@ var skippedDirs = []string{
 // unreadable lists the regular files and the directories under root that this
 // process may not open. Trivy's post-analyzers (the misconfig walk among them) abort the whole
 // scan on the first such file, so those are skipped rather than given to the agent.
-func unreadable(root string) (files, dirs []string) {
-	// The callback never returns an error: an unreadable directory is passed over
+func unreadable(ctx context.Context, root string) (files, dirs []string) {
+	// The callback only returns an error to stop on ctx: an unreadable directory is passed over
 	// here as Trivy passes over it.
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return fs.SkipAll
+		}
 		if err != nil {
 			if errors.Is(err, fs.ErrPermission) {
 				dirs = append(dirs, path)
@@ -213,28 +220,29 @@ func ResolveHostRoot() string {
 	return "/"
 }
 
-func runTrivy(timeout time.Duration, args ...string) (json.RawMessage, error) {
+func runTrivy(ctx context.Context, timeout time.Duration, args ...string) (json.RawMessage, error) {
 	bin := firstNonEmpty(os.Getenv("HEIMDALL_TRIVY_BIN"), "trivy")
 	if _, err := exec.LookPath(bin); err != nil {
 		return nil, fmt.Errorf("trivy not found on PATH (%s): %w", bin, err)
 	}
 
-	cmd := exec.Command(bin, args...)
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, bin, args...)
+	// A child of Trivy that outlives it must not keep Run waiting on the pipes.
+	cmd.WaitDelay = 5 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	done := make(chan error, 1)
-	go func() { done <- cmd.Run() }()
-
-	select {
-	case err := <-done:
-		if err != nil {
-			return nil, fmt.Errorf("trivy failed: %w (%s)", err, strings.TrimSpace(stderr.String()))
+	if err := cmd.Run(); err != nil {
+		switch {
+		case ctx.Err() != nil:
+			return nil, fmt.Errorf("trivy stopped: %w", ctx.Err())
+		case runCtx.Err() != nil:
+			return nil, fmt.Errorf("trivy timed out after %s", timeout)
 		}
-	case <-time.After(timeout):
-		_ = cmd.Process.Kill()
-		return nil, fmt.Errorf("trivy timed out after %s", timeout)
+		return nil, fmt.Errorf("trivy failed: %w (%s)", err, strings.TrimSpace(stderr.String()))
 	}
 
 	raw := bytes.TrimSpace(stdout.Bytes())

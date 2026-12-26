@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -160,23 +161,23 @@ func runLoop(args []string) {
 	fmt.Printf("running agent %s hostname=%s cluster=%s interval=%s k8s=%v logs=%d\n",
 		result.AgentID, result.Hostname, cfg.ClusterID, cfg.Interval, cfg.EnableK8s, len(cfg.LogPaths))
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
 
 	ticker := time.NewTicker(cfg.Interval)
 	defer ticker.Stop()
 
 	logOffsets := map[string]int64{}
-	hostPostureEnabled := envTruthy("HEIMDALL_HOST_POSTURE")
-	var postureTicker *time.Ticker
-	if hostPostureEnabled {
-		postureTicker = time.NewTicker(hostPostureInterval())
-		defer postureTicker.Stop()
-		fmt.Printf("host posture enabled interval=%s root=%s\n",
-			hostPostureInterval(), vulns.ResolveHostRoot())
-		if err := pushHostPosture(client, result.AgentID); err != nil {
-			fmt.Fprintf(os.Stderr, "initial host posture scan skipped: %v\n", err)
-		}
+	// Scans take minutes, so they run beside the loop that samples and logs.
+	var scans sync.WaitGroup
+	if envTruthy("HEIMDALL_HOST_POSTURE") {
+		every := hostPostureInterval()
+		fmt.Printf("host posture enabled interval=%s root=%s\n", every, vulns.ResolveHostRoot())
+		scans.Add(1)
+		go func() {
+			defer scans.Done()
+			runHostPosture(ctx, client, result.AgentID, every)
+		}()
 	}
 
 	if err := pushSample(client, result.AgentID, cfg); err != nil {
@@ -188,8 +189,9 @@ func runLoop(args []string) {
 
 	for {
 		select {
-		case <-stop:
+		case <-ctx.Done():
 			fmt.Println("shutting down")
+			scans.Wait()
 			return
 		case <-ticker.C:
 			if err := pushSample(client, result.AgentID, cfg); err != nil {
@@ -199,19 +201,26 @@ func runLoop(args []string) {
 			if err := pushLogs(client, result.AgentID, cfg, logOffsets); err != nil {
 				fmt.Fprintf(os.Stderr, "log ingest failed: %v\n", err)
 			}
-		case <-postureChan(postureTicker):
-			if err := pushHostPosture(client, result.AgentID); err != nil {
-				fmt.Fprintf(os.Stderr, "host posture scan skipped: %v\n", err)
-			}
 		}
 	}
 }
 
-func postureChan(t *time.Ticker) <-chan time.Time {
-	if t == nil {
-		return nil
+// runHostPosture scans now and then on every tick, one scan at a time, until ctx ends.
+func runHostPosture(ctx context.Context, client *handshake.Client, agentID string, every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	label := "initial host posture scan"
+	for {
+		if err := pushHostPosture(ctx, client, agentID); err != nil && ctx.Err() == nil {
+			fmt.Fprintf(os.Stderr, "%s skipped: %v\n", label, err)
+		}
+		label = "host posture scan"
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
-	return t.C
 }
 
 func envTruthy(key string) bool {
@@ -231,18 +240,18 @@ func hostPostureInterval() time.Duration {
 	return d
 }
 
-func pushHostPosture(client *handshake.Client, agentID string) error {
+func pushHostPosture(ctx context.Context, client *handshake.Client, agentID string) error {
 	timeout := 10 * time.Minute
 	if raw := strings.TrimSpace(os.Getenv("HEIMDALL_TRIVY_TIMEOUT")); raw != "" {
 		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
 			timeout = d
 		}
 	}
-	report, coverage, err := vulns.ScanRootfs(vulns.ResolveHostRoot(), timeout)
+	report, coverage, err := vulns.ScanRootfs(ctx, vulns.ResolveHostRoot(), timeout)
 	if err != nil {
 		return err
 	}
-	return client.IngestVulnsScan(agentID, report, "host_posture", coverage.DroppedSeverities, coverage.UnreadablePaths)
+	return client.IngestVulnsScan(ctx, agentID, report, "host_posture", coverage.DroppedSeverities, coverage.UnreadablePaths)
 }
 
 func runCollectOnce(args []string) {
@@ -488,7 +497,7 @@ func runScanHost(args []string) {
 		}
 	}
 
-	report, _, err := vulns.ScanRootfs(scanRoot, timeout)
+	report, _, err := vulns.ScanRootfs(context.Background(), scanRoot, timeout)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "trivy rootfs scan failed: %v\n", err)
 		os.Exit(1)
@@ -504,7 +513,7 @@ func runScanHost(args []string) {
 		fmt.Fprintf(os.Stderr, "register failed: %v\n", err)
 		os.Exit(1)
 	}
-	if err := client.IngestVulnsScan(reg.AgentID, report, "host_posture", nil, nil); err != nil {
+	if err := client.IngestVulnsScan(context.Background(), reg.AgentID, report, "host_posture", nil, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "vuln ingest failed: %v\n", err)
 		os.Exit(1)
 	}
