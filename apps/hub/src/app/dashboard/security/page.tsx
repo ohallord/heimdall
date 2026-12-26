@@ -9,7 +9,7 @@ import { SecurityScanActions } from "@/components/security-scan-actions";
 import { getSession } from "@/lib/auth/session";
 import { isSetupComplete } from "@/lib/db/store";
 import type { VulnFindingRow, VulnSource } from "@/lib/db/types";
-import { listFindings, listSecurityConnections } from "@/lib/security/store";
+import { countOpenFindings, listFindings, listSecurityConnections } from "@/lib/security/store";
 
 export const dynamic = "force-dynamic";
 
@@ -57,12 +57,10 @@ export default async function SecurityPage({
     ? await listSecurityConnections(session.orgId)
     : [];
 
-  const counts = {
-    critical: findings.filter((f) => f.severity === "critical").length,
-    high: findings.filter((f) => f.severity === "high").length,
-    medium: findings.filter((f) => f.severity === "medium").length,
-    low: findings.filter((f) => f.severity === "low").length,
-  };
+  const counts = session.orgId
+    ? await countOpenFindings(session.orgId, { source })
+    : { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-10">
@@ -129,6 +127,11 @@ export default async function SecurityPage({
           <h2 className="text-sm font-semibold uppercase tracking-wide">
             Open findings
           </h2>
+          {total > findings.length ? (
+            <span className="font-mono text-xs text-muted">
+              showing {findings.length} of {total}
+            </span>
+          ) : null}
           <nav
             className="flex flex-wrap gap-2 font-mono text-xs"
             aria-label="Filter by source"

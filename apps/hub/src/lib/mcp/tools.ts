@@ -28,7 +28,7 @@ import {
   isAgentOnline,
 } from "@/lib/metrics/ingest";
 import { redactSecrets } from "@/lib/logs/redact";
-import { listFindings } from "@/lib/security/store";
+import { countOpenFindings, listFindings } from "@/lib/security/store";
 import { searchLogEvents } from "@/lib/logs/ingest";
 import { parseLogRange } from "@/lib/logs/range";
 import { queryMetricHistory } from "@/lib/metrics/history";
@@ -41,7 +41,6 @@ import { listIncidents } from "@/lib/incidents/store";
 /** Fleet and MCP lists stay short. Rule counts are not capped by the event page. */
 export const MCP_LIST_CAP = 20;
 const RULE_SUMMARY_CAP = 50;
-const FINDING_COUNT_CAP = 500;
 
 const SENSITIVE_KEY =
   /token|secret|authorization|password|credential|webhook|cookie|passwd/i;
@@ -307,24 +306,16 @@ function stringField(raw: string, key: string): string | null {
 export async function heimdallFindings(): Promise<CallToolResult> {
   const org = await primaryOrg();
   if (!org) return toolError("no primary org");
-  const [findings, agents] = await Promise.all([
-    listFindings(org.id, { limit: FINDING_COUNT_CAP }),
+  const [findings, counts, agents] = await Promise.all([
+    listFindings(org.id, { limit: MCP_LIST_CAP }),
+    countOpenFindings(org.id),
     listAgents(org.id),
   ]);
   const hosts = new Map(agents.map((agent) => [agent.id, agent.hostname]));
-  const counts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
-  for (const finding of findings) {
-    const severity = finding.severity.toLowerCase();
-    if (severity === "critical" || severity === "high" || severity === "medium" || severity === "low") {
-      counts[severity] += 1;
-    } else {
-      counts.unknown += 1;
-    }
-  }
   return toolOk({
     ok: true,
     counts,
-    findings: findings.slice(0, MCP_LIST_CAP).map((finding) => shapeFinding(finding, hosts)),
+    findings: findings.map((finding) => shapeFinding(finding, hosts)),
   });
 }
 

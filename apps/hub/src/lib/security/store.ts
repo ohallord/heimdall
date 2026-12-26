@@ -225,6 +225,42 @@ export async function upsertFindingsDetailed(
   return { written, alarmsRaised };
 }
 
+export type FindingCounts = Record<
+  "critical" | "high" | "medium" | "low" | "unknown",
+  number
+>;
+
+/** Totals for open findings. `listFindings` is capped, so never count its rows. */
+export async function countOpenFindings(
+  orgId: string,
+  opts?: { source?: VulnSource; agentId?: string },
+): Promise<FindingCounts> {
+  const db = await getDb();
+  const clauses = ["org_id = $1", "status = 'open'"];
+  const params: unknown[] = [orgId];
+  if (opts?.source) {
+    params.push(opts.source);
+    clauses.push(`source = $${params.length}`);
+  }
+  if (opts?.agentId) {
+    params.push(opts.agentId);
+    clauses.push(`agent_id = $${params.length}`);
+  }
+  const result = await db.query<{ severity: string; n: number | string }>(
+    `SELECT LOWER(severity) AS severity, COUNT(*) AS n FROM vuln_findings
+     WHERE ${clauses.join(" AND ")}
+     GROUP BY LOWER(severity)`,
+    params,
+  );
+  const counts: FindingCounts = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
+  for (const row of result.rows) {
+    const s = row.severity;
+    const key = s === "critical" || s === "high" || s === "medium" || s === "low" ? s : "unknown";
+    counts[key] += Number(row.n);
+  }
+  return counts;
+}
+
 export async function listFindings(
   orgId: string,
   opts?: { source?: VulnSource; agentId?: string; limit?: number },

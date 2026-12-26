@@ -28,7 +28,7 @@ import {
   isK8sCollectionEnabled,
   k8sApiLabel,
 } from "@/lib/metrics/k8s-status";
-import { listFindings } from "@/lib/security/store";
+import { countOpenFindings, listFindings } from "@/lib/security/store";
 import type {
   ContainerMetric,
   K8sClusterMetric,
@@ -77,12 +77,15 @@ export default async function HostDetailPage({
   const tab = resolveTab(sp.tab, showKubernetes);
 
   // Fetch only what the active tab needs to avoid unnecessary work
-  const [containerRow, smartRow, postureFindings, recentSeriesNames] = await Promise.all([
+  const [containerRow, smartRow, postureFindings, postureCounts, recentSeriesNames] = await Promise.all([
     (tab === "containers" || tab === "details") ? getLatestContainers(agent.id) : Promise.resolve(null),
     tab === "filesystems" ? getLatestSmart(agent.id) : Promise.resolve(null),
     tab === "security" && session.orgId
       ? listFindings(session.orgId, { source: "host_posture", agentId: agent.id, limit: 100 })
       : Promise.resolve([]),
+    tab === "security" && session.orgId
+      ? countOpenFindings(session.orgId, { source: "host_posture", agentId: agent.id })
+      : Promise.resolve(null),
     tab === "details" ? listRecentSeriesNames(agent.id, 7) : Promise.resolve([] as string[]),
   ]);
 
@@ -325,7 +328,7 @@ export default async function HostDetailPage({
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide">Security / Posture</h2>
             <span className="font-mono text-xs text-muted">
-              {postureFindings.length} open
+              {Object.values(postureCounts ?? {}).reduce((sum, n) => sum + n, 0)} open
               {" · "}
               <Link href="/dashboard/security?source=host_posture" className="text-signal underline">
                 All host posture
