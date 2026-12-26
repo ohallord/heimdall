@@ -210,6 +210,8 @@ jobs:
         run: ./scripts/test-deploy-cluster-helm.sh
       - name: deploy-cluster.sh fails closed when k3s import needs sudo
         run: ./scripts/test-deploy-cluster-import.sh
+      - name: Image scan reports only CRITICAL/HIGH to the Security tab
+        run: ./scripts/tests/test-image-scan.sh
       - name: Weekly security review never reports a false clean
         run: ./scripts/tests/test-security-review.sh
       - name: OTel install scripts (Phase 28)

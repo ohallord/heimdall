@@ -231,7 +231,7 @@ otel:
   # hostPID DaemonSet. Requires otel.collector.enabled + traces (daemonset mode).
   beyla:
     enabled: false
-    image: grafana/beyla:3.38.0
+    image: grafana/beyla:3.46.0
     # Namespaces whose workloads are instrumented (globs).
     namespaces: ["*"]
     # Extra namespaces to skip (k8s system namespaces and the Heimdall hub are always skipped).

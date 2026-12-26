@@ -52,7 +52,7 @@ grep -q "traces:" <<<"$out" && fail "sidecar must not receive traces"
 render | grep -qi 'beyla' && fail "beyla rendered by default"
 if render --set otel.beyla.enabled=true >/dev/null 2>&1; then fail "beyla without collector traces should fail"; fi
 out=$(render --set otel.collector.enabled=true --set-string otel.collector.token=hdo_x --set otel.beyla.enabled=true)
-grep -q 'grafana/beyla:3.38.0' <<<"$out" || fail "beyla image not pinned"
+grep -q 'grafana/beyla:3.46.0' <<<"$out" || fail "beyla image not pinned"
 grep -q 'hostPID: true' <<<"$out" || fail "beyla needs hostPID"
 grep -q 'kind: ClusterRole$' <<<"$out" || fail "beyla ClusterRole"
 grep -q 'http://heimdall-otelcol:4318' <<<"$out" || fail "beyla must export to node-local collector"

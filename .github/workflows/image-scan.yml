@@ -101,6 +101,7 @@ jobs:
         with:
           image-ref: ghcr.io/ohallord/${{ matrix.image }}:${{ matrix.tag }}
           format: sarif
+          limit-severities-for-sarif: true
           output: trivy-results.sarif
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -240,6 +241,7 @@ jobs:
         with:
           image-ref: ghcr.io/ohallord/${{ matrix.image }}:${{ matrix.tag }}
           format: sarif
+          limit-severities-for-sarif: true
           output: trivy-results.sarif
           severity: CRITICAL,HIGH
           ignore-unfixed: true
