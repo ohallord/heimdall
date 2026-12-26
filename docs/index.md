@@ -98,3 +98,10 @@ Prefer Kubernetes? See the [Helm install](user-guide/installation.md). Not sure 
 -   [**All documentation**](documentation.md): design, runbooks and contributing
 
 </div>
+
+## Support
+
+- Questions: [GitHub Discussions](https://github.com/ohallord/heimdall/discussions)
+- Bugs and feature requests: [GitHub Issues](https://github.com/ohallord/heimdall/issues)
+- Anything you would rather not post publicly: [support@drohalloran.dev](mailto:support@drohalloran.dev)
+- Security vulnerabilities: see the [security policy](https://github.com/ohallord/heimdall/security/policy)

@@ -6,6 +6,8 @@ Heimdall holds credentials for your alert channels, identity provider and Git ho
 
 **Please do not open a public issue.** Report privately with GitHub's [private vulnerability reporting](https://github.com/ohallord/heimdall/security/advisories/new) (**Security → Report a vulnerability** on the repository).
 
+If you cannot use GitHub, email [security@drohalloran.dev](mailto:security@drohalloran.dev).
+
 Please include:
 
 - the affected component (hub, agent, installer, Helm chart) and the version or commit;

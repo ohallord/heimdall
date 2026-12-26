@@ -189,6 +189,13 @@ Full documentation: [docs/documentation.md](docs/documentation.md) (user guide, 
 
 More detail: [docs/development.md](docs/development.md), [docs/deploy.md](docs/deploy.md), [docs/architecture.md](docs/architecture.md).
 
+## Support
+
+- Questions: [GitHub Discussions](https://github.com/ohallord/heimdall/discussions)
+- Bugs and feature requests: [GitHub Issues](https://github.com/ohallord/heimdall/issues)
+- Anything you would rather not post publicly: [support@drohalloran.dev](mailto:support@drohalloran.dev)
+- Security vulnerabilities: see the [security policy](SECURITY.md)
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
