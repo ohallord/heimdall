@@ -1,3 +1,7 @@
+---
+description: "How Heimdall Monitoring compares with Prometheus and Grafana, Uptime Kuma, Beszel, Netdata and Datadog for self-hosted monitoring."
+---
+
 # Heimdall Monitoring vs Prometheus + Grafana, Uptime Kuma, Beszel, Netdata and Datadog
 
 Heimdall Monitoring is a self-hosted, all-in-one console for small-to-medium fleets: servers, Docker hosts and Kubernetes clusters. It is not the right tool for every situation. This page compares it to five widely-used alternatives so you can pick the one that fits your needs.
@@ -9,12 +13,14 @@ Heimdall Monitoring is a self-hosted, all-in-one console for small-to-medium fle
 | Hosting | Self-hosted | Self-hosted | Self-hosted | Self-hosted | Self-hosted or cloud | Hosted SaaS |
 | Agents | Outbound-only (no inbound ports) | Prometheus scrapes in (pull model) | None (hub runs checks) | Lightweight agent | Per-node daemon | Per-node daemon |
 | Metrics | Host (incl. GPU, S.M.A.R.T.), container, Kubernetes, OTel | Any (requires exporters) | None | Host and Docker | Per-node real-time | Any |
-| Uptime checks | HTTP, keyword, TCP, TLS, DNS, ping, heartbeat (hub-side), public status page | Via Blackbox Exporter | HTTP, TCP, DNS, ping | None | Via collectors | Yes |
+| Uptime checks | HTTP, keyword, TCP, TLS, DNS, ping, heartbeat (hub-side), public status page | Via Blackbox Exporter | HTTP, keyword, TCP, DNS, ping, push, certificate expiry, status pages | None | Via collectors | Yes |
 | Security findings | Trivy, OSV, GitHub, GitLab, Falco, posture | None built-in | None | None | None built-in | Yes |
 | Log threat detection | Built-in rules | Via Loki + rules | None | None | None built-in | Yes |
 | Alerting | Built-in (email, Slack, Discord, SMS, ntfy, Pushover, Telegram, PagerDuty, webhook) | Alertmanager | Built-in (many channels) | Built-in | Built-in | Built-in |
 | APM / traces | OTel service list, span waterfalls, SLOs | Via Tempo + Jaeger | None | None | None | Full APM |
 | Setup complexity | Low — one Compose stack or Helm chart (hub + Postgres) | High — multiple components | Very low | Very low | Low | None (SaaS) |
+
+Comparison as of December 2026. Check each project's documentation for current features.
 
 ## Prometheus + Grafana
 
@@ -44,7 +50,7 @@ Beszel is a lightweight server and Docker monitoring tool with a small agent on 
 
 Netdata is a per-node real-time metrics daemon. It collects hundreds of metrics per second at the node level, with a built-in web UI and cloud-based aggregation and alerting through Netdata Cloud.
 
-**Pick Netdata when** you need very high-frequency, granular per-node metrics (Netdata's default collection interval is one second) and want per-host dashboards without assembling a stack. The free tier of Netdata Cloud gives you a central view without self-hosting an aggregation layer.
+**Pick Netdata when** you need very high-frequency, granular per-node metrics (Netdata's default collection interval is one second) and want per-host dashboards without assembling a stack. The free tier of Netdata Cloud gives you a central view without self-hosting an aggregation layer. Netdata Parent nodes can also centralize metrics on your own hardware.
 
 **Heimdall Monitoring fits better when** you want fleet-level problems-first status across hosts, containers and Kubernetes from a single self-hosted console, with security findings and alerting in the same place.
 
@@ -54,4 +60,4 @@ Datadog is a hosted SaaS monitoring, security, and observability platform. It co
 
 **Pick Datadog when** you need enterprise-grade SLA guarantees, managed infrastructure, compliance certifications, or tight integration with cloud-provider services, and cost is not a primary constraint.
 
-**Heimdall Monitoring fits better when** you want a self-hosted alternative with no per-host pricing, no data leaving your network, and outbound-only agents that work behind firewalls and NAT. Heimdall is designed for home labs, small teams, and on-prem fleets where data sovereignty and simplicity matter more than a fully managed service.
+**Heimdall Monitoring fits better when** you want a self-hosted alternative with no per-host pricing, monitoring data stored on your own infrastructure, and outbound-only agents that work behind firewalls and NAT. Heimdall is designed for home labs, small teams, and on-prem fleets where data sovereignty and simplicity matter more than a fully managed service.

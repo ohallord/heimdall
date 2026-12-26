@@ -1,3 +1,7 @@
+---
+description: "Send OpenTelemetry metrics, logs and traces to Heimdall Monitoring over OTLP/HTTP for self-hosted APM."
+---
+
 # OpenTelemetry metrics, logs & traces (Phases 14 / 23 / 29)
 
 Heimdall accepts **OTLP/HTTP JSON**:
@@ -14,7 +18,7 @@ Point an OpenTelemetry Collector at the hub. Metric samples show as raw points o
 
 ## Mint an ingest token
 
-1. Admin → **Settings → Integrations → OTLP metrics & logs**
+1. Admin → **Settings → Integrations → OTLP metrics, logs & traces**
 2. **Rotate OTEL token** → copy `hdo_…` once
 3. Endpoints: `https://<your-hub>/v1/metrics`, `/v1/logs` and `/v1/traces`
 
@@ -27,8 +31,8 @@ Shipped under `deploy/otel/`:
 | File | Use |
 | --- | --- |
 | `collector-baremetal.yaml` | Hostmetrics + journald/filelog on a VM / bare metal |
-| `collector-docker-compose.yaml` | Compose sidecar / hostmetrics on Docker host (metrics) |
-| `collector-k8s.yaml` | DaemonSet-style hostmetrics on nodes (metrics) |
+| `collector-docker-compose.yaml` | Compose sidecar / hostmetrics on Docker host (metrics and traces) |
+| `collector-k8s.yaml` | DaemonSet-style hostmetrics on nodes (metrics and traces) |
 | Helm chart (`otel.collector.enabled=true`) | DaemonSet (hostmetrics + pod logs) or agent-pod sidecar (hostmetrics only); see below |
 
 Baremetal config sets:
@@ -137,7 +141,7 @@ export HEIMDALL_OTEL_TOKEN=hdo_…
 otelcol-contrib --config deploy/otel/collector-baremetal.yaml
 ```
 
-systemd unit: [`deploy/systemd/heimdall-otelcol.service`](../deploy/systemd/heimdall-otelcol.service).
+systemd unit: [`deploy/systemd/heimdall-otelcol.service`](https://github.com/ohallord/heimdall/blob/main/deploy/systemd/heimdall-otelcol.service).
 
 ## Verify
 

@@ -1,8 +1,8 @@
 # Migrate Heimdall: Docker Compose → Kubernetes
 
-For a single server (Compose hub + Postgres + `compose-agent-01` today → full Helm in-cluster). Still being tested — script is intentionally a bit messy/complete.
+For a single server (Compose hub + Postgres + `compose-agent-01` today → full Helm in-cluster). This script is experimental: test it, and keep the Compose volume until you have verified the result.
 
-**Script:** [`scripts/migrate-compose-to-k8s.sh`](../scripts/migrate-compose-to-k8s.sh)
+**Script:** [`scripts/migrate-compose-to-k8s.sh`](https://github.com/ohallord/heimdall/blob/main/scripts/migrate-compose-to-k8s.sh)
 
 ```bash
 cd /path/to/heimdall   # your clone
@@ -10,6 +10,8 @@ cd /path/to/heimdall   # your clone
 
 # Browser URL (LAN IP + exposed port) — NOT Service DNS like http://heimdall-hub:43123
 export PUBLIC_URL='http://203.0.113.10:43123'
+export BOOTSTRAP_TOKEN=$(openssl rand -hex 32)   # required for install
+export CLUSTER_ID=prod-a                          # the script's default is homelab
 # optional: SESSION_SECRET (empty = chart-generated); POSTGRES_PASSWORD (empty = generated)
 # BACKUP_DIR: export creates a private mktemp dir and prints it; export it again for restore
 # optional: IMAGE_HUB / IMAGE_AGENT / SKIP_IMAGE_IMPORT=1 (or SKIP_IMAGE_BUILD=1) / HELM_RESET=1 / HUB_NODEPORT
@@ -22,10 +24,23 @@ export PUBLIC_URL='http://203.0.113.10:43123'
 #                 or ./scripts/migrate-compose-to-k8s.sh install --reset
 ```
 
+## Keep your secret key
+
+The script does not copy `HEIMDALL_SECRET_KEY` to the cluster, so the chart generates a new one. With a new key, the restored TOTP, SSO, alert and Git secrets cannot be decrypted. After `restore` (or `all`), point the chart at your Compose key:
+
+```bash
+kubectl -n heimdall create secret generic heimdall-compose-key \
+  --from-literal=key="$(grep '^HEIMDALL_SECRET_KEY=' deploy/docker/.env | cut -d= -f2-)"
+helm upgrade heimdall deploy/helm/heimdall -n heimdall --reset-then-reuse-values \
+  --set hub.secretKey.existingSecret=heimdall-compose-key
+```
+
+Run this from the repository root (use `deploy/docker/.env.heimdall` if the installer wrote your settings there). If you changed `K8S_NAMESPACE` or `RELEASE_NAME`, use those values. `--reset-then-reuse-values` needs Helm 3.14 or later.
+
 ## Learnings (local images + URL)
 
 1. **Import images into k3s** — Compose builds into Docker; k3s uses its own containerd. `images` runs `docker compose build hub agent` then `docker save … | sudo k3s ctr images import -` for `heimdall-hub:latest` / `heimdall-agent:latest` (override with `IMAGE_HUB` / `IMAGE_AGENT`). Plain docker/kind may skip import; `SKIP_IMAGE_IMPORT=1` or `SKIP_IMAGE_BUILD=1` skips **both** compose build and import when images are already loaded. `install` / `all` call `images` before helm.
-2. **Helm local images** — chart keys are full refs + policy: `image.hub`, `image.agent`, `image.pullPolicy=IfNotPresent` (see [`values.yaml`](../deploy/helm/heimdall/values.yaml)).
+2. **Helm local images** — chart keys are full refs + policy: `image.hub`, `image.agent`, `image.pullPolicy=IfNotPresent` (see [`values.yaml`](https://github.com/ohallord/heimdall/blob/main/deploy/helm/heimdall/values.yaml)).
 3. **PUBLIC_URL** — use the URL you open in a browser (e.g. `http://203.0.113.10:43123`). Do **not** use `http://heimdall-hub:43123` (cluster DNS only; breaks MFA/cookies/ORIGIN). Keep `HUB_NODEPORT` (default `43123`) aligned with that port, or use `30431` if your cluster’s NodePort range rejects low ports.
 4. **Port clash** — Compose hub holds `:43123`. Before/during cutover: `docker compose stop hub` (and `postgres` after restore). Script warns if something is listening on 43123.
 5. **Debug** — `status` dumps `pods,svc,pvc,events` when `helm --wait` hangs (ImagePullBackOff = forgot `images`).

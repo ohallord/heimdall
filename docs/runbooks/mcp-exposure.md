@@ -18,9 +18,9 @@ The hub serves a read-only MCP endpoint at `/mcp` (streamable HTTP, one JSON-RPC
 | `heimdall_forecast` | `forecast` | Disk-fill forecast per mount (soonest 95% first). Args: days (7–90). |
 | `heimdall_traces` | `traces` | Recent trace listing or single-trace span summary (traceId). Attrs redacted. |
 
-The LAN keeps using the hub URL for the dashboard, agents, and `/api/v1`. This runbook publishes `/mcp` plus the OAuth routes Grok uses (`/oauth/` and `/.well-known/oauth-`). Tool results leave the homelab and are sent to the model connected to that endpoint. Grok does not send the static bearer. It opens `/oauth/authorize` in the browser. Sign in with the hub email, password, and authenticator code when MFA is enrolled.
+The LAN keeps using the hub URL for the dashboard, agents, and `/api/v1`. This runbook publishes `/mcp` plus the OAuth routes Grok uses (`/oauth/` and `/.well-known/oauth-`). Tool results leave your network and are sent to the model connected to that endpoint. Grok does not send the static bearer. It opens `/oauth/authorize` in the browser. Sign in with the hub email, password, and authenticator code when MFA is enrolled.
 
-The owner runs `scripts/expose-mcp.py`. CI must not.
+Run `scripts/expose-mcp.py` by hand, not from CI.
 
 ## Credential options (Phase 48)
 
@@ -64,7 +64,7 @@ Scope groups: `fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `trace
 - `scope=mcp:logs mcp:metrics` → logs and metric-history tools only
 - Bare group name also works: `scope=logs`
 
-The hub advertises these in `/oauth/.well-known/oauth-protected-resource` and the authorization server metadata.
+The hub advertises these in `/.well-known/oauth-protected-resource` and the authorization server metadata.
 
 `/mcp` always needs a bearer token (named, OAuth or static), from any Host including `localhost`. Without one the answer is `401` with `WWW-Authenticate: Bearer realm="heimdall"`.
 
@@ -92,7 +92,7 @@ The tunnel named `heimdall-mcp` allows `^/mcp`, `^/oauth/`, and `^/.well-known/o
 
 ## Apply
 
-`--apply` was not run as part of shipping this. When you choose to run it, export `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (do not put them in the repo) and run:
+To apply, export `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (do not put them in the repo) and run:
 
 ```bash
 python3 scripts/expose-mcp.py --apply

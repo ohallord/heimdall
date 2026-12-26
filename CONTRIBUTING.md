@@ -8,7 +8,7 @@ Prerequisites: Node.js 26+, Go 1.27+, and optionally Docker with Compose v2.17+ 
 # Hub (uses embedded PGlite; no database needed)
 cd apps/hub && npm ci
 export HEIMDALL_BOOTSTRAP_TOKEN=$(openssl rand -hex 16)
-HEIMDALL_SESSION_SECRET=CHANGE_ME_SESSION_SECRET_REPLACE_BEFORE_USE!! \
+HEIMDALL_SESSION_SECRET="$(openssl rand -hex 32)" \
 HEIMDALL_PUBLIC_URL=http://127.0.0.1:43123 \
 npm run dev -- --port 43123
 

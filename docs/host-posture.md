@@ -1,3 +1,7 @@
+---
+description: "Scan Linux hosts for vulnerabilities with Trivy and see the findings next to host health in a self-hosted monitoring console."
+---
+
 # Host posture (Phase 13)
 
 Scan a server’s root filesystem with Trivy and show OS package CVEs plus misconfigs in Heimdall as findings source **`host_posture`**.
@@ -124,7 +128,7 @@ HEIMDALL_HOST_POSTURE=1
 # HEIMDALL_TRIVY_TIMEOUT=10m
 ```
 
-On `run`, the agent scans once at start (if Trivy is present), then on the interval. Missing Trivy logs a skip and does not crash the agent.
+On `run`, the agent scans once at start (if Trivy is present), then on the interval. Missing Trivy logs a skip and does not crash the agent. Scans run alongside metrics and logs, and stopping or restarting the agent cancels a running scan.
 
 ### systemd (standalone)
 
@@ -143,15 +147,6 @@ journalctl -u heimdall-agent -f   # look for "host posture"
 ### Helm
 
 The simplest path — use `agent.hostPosture.enabled=true` (adds a `trivy-copy` initContainer automatically):
-
-```bash
-helm upgrade --install heimdall ./deploy/helm/heimdall \
-  --namespace heimdall --create-namespace \
-  --set agent.hostPosture.enabled=true \
-  --set agent.hostMounts.enabled=true
-```
-
-Or to set only env vars with a custom Trivy install:
 
 ```bash
 helm upgrade --install heimdall ./deploy/helm/heimdall \
@@ -238,7 +233,7 @@ For this the agent sends the kernel release and each process's program name (`ar
 
 ## UI walkthrough
 
-1. **One host** — Fleet → click hostname → scroll to **Security / Posture**. Empty state explains Trivy setup when there are no findings.
+1. **One host** — Fleet → click hostname → open the **Security** tab (**Security / Posture**). Empty state explains Trivy setup when there are no findings.
 2. **All hosts** — Security → click **Host posture**. Severity tiles reflect the filtered set.
 3. Findings show severity, title (links to Trivy/AVD URL when present), package (for CVEs), and resource/path (for misconfigs).
 
@@ -265,5 +260,5 @@ trivy rootfs --quiet --format json --scanners vuln,misconfig /
 ## Related
 
 - Deploy matrix + short posture table: [`deploy.md`](deploy.md)
-- Agent install: [`../scripts/install-agent.sh`](../scripts/install-agent.sh)
-- One-shot scan helper: [`../scripts/scan-host-posture.sh`](../scripts/scan-host-posture.sh)
+- Agent install: [`../scripts/install-agent.sh`](https://github.com/ohallord/heimdall/blob/main/scripts/install-agent.sh)
+- One-shot scan helper: [`../scripts/scan-host-posture.sh`](https://github.com/ohallord/heimdall/blob/main/scripts/scan-host-posture.sh)

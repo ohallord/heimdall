@@ -22,7 +22,7 @@ Please give us a reasonable chance to fix the issue before you disclose it publi
 
 ## Supported versions
 
-Heimdall is pre-1.0. Security fixes go to the latest release and the `main` branch only.
+Heimdall is pre-1.0. Security fixes go to `main` and ship as a new patch release. The latest patch of the current and previous minor are scanned for CVEs.
 
 ## Scope
 
@@ -30,7 +30,7 @@ In scope: the hub (`apps/hub`), the agent (`apps/agent`), the installers in `scr
 
 Out of scope:
 
-- deployments that ignore the [production checklist](docs/user-guide/installation.md#production-checklist), for example plain HTTP or a leaked bootstrap token on an exposed hub on an exposed hub;
+- deployments that ignore the [production checklist](docs/user-guide/installation.md#production-checklist), for example plain HTTP or a leaked bootstrap token on an exposed hub;
 - the limitations already documented in [the security model](docs/design/security-model.md#known-limitations), such as rate limits held per process;
 - vulnerabilities in third-party services Heimdall integrates with.
 

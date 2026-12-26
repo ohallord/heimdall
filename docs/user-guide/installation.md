@@ -1,3 +1,7 @@
+---
+description: "Install Heimdall Monitoring with Docker Compose or Helm, then enroll agents on your servers, containers and Kubernetes clusters."
+---
+
 # Installation
 
 Installing Heimdall has three parts:
@@ -280,7 +284,7 @@ Then run `docker compose pull hub agent && docker compose up -d --no-build`. Wit
 | `0.1.1` | Exact release (immutable; never overwritten) |
 | `0.1` | Latest patch of the 0.1 minor |
 | `latest` | Latest non-prerelease |
-| `sha-<short>` | Per-commit build (retained for 30 days / 20 builds) |
+| `sha-<short>` | The commit a release was built from (pruned: newest 20 kept, older than 30 days deleted) |
 
 ### Support window
 

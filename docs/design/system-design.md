@@ -72,7 +72,7 @@ The hub is one Node.js process. Its modules live under `apps/hub/src/lib`:
 | `mcp/` | Read-only MCP server and OAuth |
 | `audit/`, `health/`, `clusters/` | Audit log, deep health and outbound heartbeat, cluster registry |
 
-The schema is applied on every start from `db/schema.sql`. All statements are idempotent, and later changes are `ALTER … IF NOT EXISTS`. On start, the hub also re-encrypts any legacy plaintext secrets and starts the background jobs: retention purge (first after 60 seconds, then every 6 hours), hourly rollups, notification outbox, uptime checks, predictive and SLO alarms, security sync, and the heartbeat when `HEIMDALL_HEARTBEAT_URL` is set.
+The schema is applied on every start from `db/schema.sql`. All statements are idempotent, and later changes are `ALTER … IF NOT EXISTS`. On start, the hub also re-encrypts any legacy plaintext secrets and starts the background jobs: retention purge (first after 60 seconds, then every 6 hours), hourly rollups, notification outbox, uptime checks, the agent-offline check, predictive and SLO alarms, security sync, and the heartbeat when `HEIMDALL_HEARTBEAT_URL` is set.
 
 ## Key flows
 

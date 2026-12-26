@@ -2,7 +2,7 @@
 
 | Term | Meaning |
 | --- | --- |
-| **Active cluster** | The cluster whose Kubernetes health the Fleet page shows. Set in Admin → Clusters |
+| **Active cluster** | The cluster whose Kubernetes health the Fleet page shows. Set under Fleet → Kubernetes → Clusters |
 | **Agent** | `heimdall-agent`, the Go process on each host that pushes data to the hub |
 | **Agent secret** (`hda_`) | Per-agent credential minted at registration and stored in `/var/lib/heimdall/agent-secret` |
 | **Alarm** | An alert event in the console. Can be open, muted, recovered or dismissed |

@@ -20,6 +20,7 @@ The hub records administrative changes in the `audit_log` table so you can answe
 | `mcp_token.create` / `.revoke` | Settings → MCP tokens |
 | `mfa.totp.enroll`, `mfa.passkey.register` / `.remove`, `mfa.recovery_codes.regenerate` | Sign-in security |
 | `user.invite` / `.update` / `.disable` | Settings → Users |
+| `notification_prefs.update` | Your notification preferences |
 | `uptime.check.create` / `.update` / `.delete` | Dashboard → Uptime |
 
 Not recorded: logins (success or failure). There are no remove endpoints yet for OIDC providers or remotes,

@@ -12,7 +12,7 @@ Heimdall does **not** replace the UniFi Network application. Local API polling i
 
 ## Mint a token
 
-1. Sign in as **admin** → **Notifications** (Settings)
+1. Sign in as **admin** → **Settings**
 2. Under **Integrations → UniFi webhook**, click **Rotate UniFi token**
 3. Copy the plaintext token once (prefix `hdu_…`)
 4. Note the webhook URL shown (path `/api/v1/integrations/unifi/webhook`)

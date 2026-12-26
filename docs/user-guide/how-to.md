@@ -4,7 +4,7 @@ Short recipes for common tasks. Each one says which role it needs.
 
 - Servers and agents: [Add a server](#add-a-server) · [Remove or revoke a server](#remove-or-revoke-a-server) · [Re-enroll a server](#re-enroll-a-server) · [Monitor containers](#monitor-docker-or-podman-containers) · [Choose which disks are watched](#choose-which-disks-are-watched) · [Tail log files](#tail-log-files-with-the-agent) · [Monitor a Kubernetes cluster](#monitor-a-kubernetes-cluster) · [Run several clusters](#run-several-clusters)
 - Alerts: [Configure alert channels](#configure-alert-channels) · [Send a test alert](#send-a-test-alert) · [Tune thresholds](#tune-cpu-memory-and-disk-thresholds) · [Turn off a rule](#turn-off-a-built-in-rule) · [Mute or dismiss](#mute-or-dismiss-an-alarm) · [Quiet hours](#set-quiet-hours) · [Pause all notifications](#pause-all-notifications)
-- Security: [Scan host posture](#scan-a-hosts-packages-and-configuration) · [Scan a container image](#scan-a-container-image) · [Import OSV-Scanner results](#import-osv-scanner-results) · [Connect GitHub and GitLab](#connect-github-and-gitlab) · [Receive Falco events](#receive-falco-runtime-events) · [Critical findings → alarms](#turn-critical-findings-into-alarms)
+- Security: [Scan host posture](#scan-a-hosts-packages-and-configuration) · [Scan a container image](#scan-a-container-image) · [Import OSV-Scanner results](#import-osv-scanner-results) · [Connect GitHub and GitLab](#connect-github-and-gitlab) · [Receive Falco events](#receive-falco-runtime-events) · [Critical findings → alarms](#turn-security-findings-into-alarms)
 - Observability: [Ship logs and metrics with OTel](#ship-journald-logs-and-host-metrics-with-opentelemetry) · [Send traces](#send-application-traces) · [Receive UniFi alarms](#receive-unifi-alarms)
 - Accounts and access: [Enroll MFA](#enroll-mfa) · [Add SSO (OIDC)](#add-single-sign-on-oidc) · [Manage enrollment tokens](#manage-enrollment-tokens) · [Lock down the bootstrap token](#lock-down-the-bootstrap-token)
 - Data: [Back up and restore](#back-up-and-restore) · [Change retention](#change-data-retention) · [Reach LAN services from the hub](#let-the-hub-reach-services-on-your-lan)
@@ -216,7 +216,7 @@ curl -X POST https://<hub>/api/v1/security/scan -H 'Content-Type: application/js
    Or add the collector only: `sudo env HUB_URL=… OTEL_TOKEN_FILE=… ./scripts/install-otelcol.sh`.
 3. Journal lines appear under **Logs**.
 
-For Docker hosts and Kubernetes (DaemonSet or sidecar), see [otel.md](../otel.md#install-one-command-per-target).
+For Docker hosts and Kubernetes (DaemonSet or sidecar), see [otel.md](../otel.md#install-one-command-per-target-phase-28).
 
 ### Send application traces
 Point your app's OpenTelemetry SDK at the **local collector**, not the hub:
@@ -272,7 +272,9 @@ If you get locked out, see the [bootstrap token runbook](../runbooks/bootstrap-t
 ## Data
 
 ### Back up and restore
-**Configuration** (*admin*): **Admin → Backup / restore → Export** downloads a JSON file with clusters, alert channels, rules, remotes, OIDC providers and MCP token hashes. Secrets are **redacted** unless you choose to include them. A file that includes secrets holds them in plaintext. **Restore** upserts the same items into the current org. User password hashes are not restored.
+**Configuration** (*admin*): **Admin → Backup / restore → Export** downloads a JSON file with clusters, alert channels, rules, remotes, OIDC providers and MCP token hashes. Secrets are **redacted** unless you choose to include them. A file that includes secrets holds them in plaintext. **Restore** upserts the same items into the current org. User password hashes are not restored. Channels whose secrets were redacted are restored disabled.
+
+The file does not hold everything you can configure. Thresholds are included as alert rules, but retention and other organization settings, maintenance windows, escalation, uptime checks and SLOs are not; use `pg_dump` for those.
 
 Restoring also brings back named MCP tokens, so clients holding the old token values work again. Revoked tokens stay revoked, and a token whose name or value already exists is skipped. Only restore files you trust: an edited file can add a token that someone else already knows. Check **Settings → MCP tokens** afterwards.
 
@@ -297,6 +299,8 @@ HEIMDALL_ALLOW_PRIVATE_HOSTS=gitlab.lan,keycloak.lan,203.0.113.20
 ```
 
 Helm: `--set-string hub.extraEnv.HEIMDALL_ALLOW_PRIVATE_HOSTS=gitlab.lan`.
+
+Compose: `.env` alone is not enough for this variable, or for `HEIMDALL_TRUST_PROXY` and `HEIMDALL_LEGACY_TOKENS`, because `compose.yaml` does not pass them through. Add them under `services.hub.environment` in `deploy/docker/compose.override.yaml`.
 
 ---
 

@@ -63,7 +63,7 @@ Heimdall can surface **host** OS CVEs and misconfigs via Trivy `rootfs` (finding
 
 UI: host detail **Security / Posture**, and **Dashboard → Security** filtered to Host posture.
 
-**How-to + one-shot script:** [`host-posture.md`](host-posture.md) · [`scripts/scan-host-posture.sh`](../scripts/scan-host-posture.sh)
+**How-to + one-shot script:** [`host-posture.md`](host-posture.md) · [`scripts/scan-host-posture.sh`](https://github.com/ohallord/heimdall/blob/main/scripts/scan-host-posture.sh)
 
 ### One-command host install (Phase 31)
 
@@ -104,7 +104,7 @@ HUB_URL=https://heimdall.example.com TOKEN=hdt_… \
 HUB_URL=http://127.0.0.1:43123 TOKEN=hdt_dev DRY_RUN=1 ./scripts/install-agent.sh
 ```
 
-Unit: [`deploy/systemd/heimdall-agent.service`](../deploy/systemd/heimdall-agent.service). Env: `/etc/heimdall/agent.env`. Script creates system user `heimdall` and `/var/lib/heimdall` when missing.
+Unit: [`deploy/systemd/heimdall-agent.service`](https://github.com/ohallord/heimdall/blob/main/deploy/systemd/heimdall-agent.service). Env: `/etc/heimdall/agent.env`. Script creates system user `heimdall` and `/var/lib/heimdall` when missing.
 
 #### S.M.A.R.T. disk health
 
@@ -120,7 +120,7 @@ This writes `/etc/systemd/system/heimdall-agent.service.d/smart.conf`. **Upgradi
 **Agent + OpenTelemetry (metrics + journal/file logs)** — preferred for bare metal that should report service logs:
 
 ```bash
-# Requires otelcol-contrib on PATH (or OTELCOL_BIN=…).
+# Downloads and checksum-verifies otelcol-contrib (or set OTELCOL_BIN=… to use a local binary).
 # OTEL_TOKEN from Settings → Integrations (hdo_…).
 HUB_URL=https://heimdall.example.com TOKEN=hdt_… OTEL_TOKEN=hdo_… \
   LOG_UNITS=sshd.service,nginx.service \
@@ -129,7 +129,7 @@ HUB_URL=https://heimdall.example.com TOKEN=hdt_… OTEL_TOKEN=hdo_… \
 HUB_URL=… TOKEN=… OTEL_TOKEN=… DRY_RUN=1 ./scripts/install-baremetal.sh
 ```
 
-Units: agent + [`deploy/systemd/heimdall-otelcol.service`](../deploy/systemd/heimdall-otelcol.service). Collector config: `/etc/heimdall/otel-collector.yaml`. Details: [`otel.md`](otel.md).
+Units: agent + [`deploy/systemd/heimdall-otelcol.service`](https://github.com/ohallord/heimdall/blob/main/deploy/systemd/heimdall-otelcol.service). Collector config: `/etc/heimdall/otel-collector.yaml`. Details: [`otel.md`](otel.md).
 
 The collector unit runs as the system user `heimdall-otel` (created by `install-otelcol.sh`, added to `adm` when that group exists, `SupplementaryGroups=systemd-journal` for the journal) with no capabilities and `ProtectSystem=strict` / `ProtectHome=true`. Its only writable path is `/var/lib/heimdall-otelcol`. `LOG_PATHS` under `/home` cannot be read; files outside `adm`/world-readable need their group or ACL granted to `heimdall-otel`.
 
@@ -254,7 +254,7 @@ SKIP_GIT_PULL=1 ./scripts/deploy-cluster.sh images helm restart verify
 ./scripts/deploy-cluster.sh status
 ```
 
-Host mounts overlay: [`deploy/helm/heimdall/values-host-mounts.yaml`](../deploy/helm/heimdall/values-host-mounts.yaml) (applied by default; `SKIP_HOST_MOUNTS=1` to omit).
+Host mounts overlay: [`deploy/helm/heimdall/values-host-mounts.yaml`](https://github.com/ohallord/heimdall/blob/main/deploy/helm/heimdall/values-host-mounts.yaml) (applied by default; `SKIP_HOST_MOUNTS=1` to omit).
 
 **Notes**
 - If `SKIP_IMAGE_BUILD=1` or `SKIP_IMAGE_IMPORT=1` is set in your shell, image rebuild is skipped — unset them for hub/agent code updates.
@@ -316,7 +316,7 @@ CI uses `helm template` (no live cluster required). Prefer `helm lint` + templat
 
 If you already run Compose and want the full Helm stack (in-cluster agent + cluster Postgres), use the migration script and guide:
 
-- Script: [`scripts/migrate-compose-to-k8s.sh`](../scripts/migrate-compose-to-k8s.sh)
+- Script: [`scripts/migrate-compose-to-k8s.sh`](https://github.com/ohallord/heimdall/blob/main/scripts/migrate-compose-to-k8s.sh)
 - Guide: [migrate-compose-to-k8s.md](migrate-compose-to-k8s.md)
 
 ## Multi-cluster
@@ -340,7 +340,7 @@ Wizard collects the first GitHub org + GitLab project. Add more anytime under **
 ## Backup / restore
 
 - Export: `GET /api/v1/admin/backup` (default redacts tokens/secrets; `?includeSecrets=1` for a sealed offline copy).
-- Restore: `POST /api/v1/admin/backup` with `{ "backup": { … } }` — upserts clusters, channels, rules, remotes, OIDC providers. User password hashes are **not** restored from the inventory list.
+- Restore: `POST /api/v1/admin/backup` with `{ "backup": { … } }` — upserts clusters, channels, rules, remotes, OIDC providers (restored disabled) and MCP tokens. User password hashes are **not** restored from the inventory list.
 - UI: Admin → Backup / restore panel.
 
 ## Smoke check
@@ -353,9 +353,11 @@ curl -s http://127.0.0.1:43123/api/v1/health/ready   # deep check; 503 when degr
 
 ## Agent authentication
 
-Agents register with a body `token`, then must send the **same** token on heartbeat / metrics / logs / vulns as:
+Agents register once with a body `token` (enrollment or bootstrap). The hub returns a per-agent `hda_` secret, which the agent stores and sends on heartbeat / metrics / logs / vulns as:
 
-`Authorization: Bearer <token>` (or `X-Heimdall-Token: <token>`).
+`Authorization: Bearer <secret>` (or `X-Heimdall-Token: <secret>`).
+
+Shared tokens are accepted only for agents that have no secret yet, until `HEIMDALL_LEGACY_TOKENS=off`.
 
 Upgrade hub and agent together. Wizard install snippets already set `HEIMDALL_BOOTSTRAP_TOKEN` on the agent process.
 
@@ -370,7 +372,6 @@ See [`security-review.md`](security-review.md) for the Phase 22 threat model and
 - [ ] Set `HEIMDALL_PUBLIC_URL` before enabling OIDC or passkeys
 - [ ] Export a redacted backup after wizard + remotes setup
 - [ ] Pin hub/agent image digests in production
-- [ ] Upgrade agents when hub enables Bearer ingest auth
 
 ### Agent state (per-agent secret)
 

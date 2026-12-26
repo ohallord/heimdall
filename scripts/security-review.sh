@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Weekly security review: gather every open security signal into one report.
 # Read-only: it changes no dependency, alert, PR or branch.
-# Procedure: docs/runbooks/weekly-security-review.md
 #
 # Exit: 0 nothing to do, 1 action needed, 2 a check could not run (never read as clean).
 # Needs: gh (logged in), docker, npm, go.

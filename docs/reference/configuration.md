@@ -163,7 +163,8 @@ Installed agents read these from `/etc/heimdall/agent.env`. Restart with `system
 | `WITH_TRIVY=1` (`--with-trivy`) | Install Trivy and enable host posture scans |
 | `TRIVY_VERSION`, `TRIVY_SHA256` | Trivy release (default `0.77.0`); an override requires the tarball SHA256 |
 | `DOCKER=0` | Do not add the agent user to the `docker` group |
-| `--with-trivy` / `WITH_TRIVY=1`, `TRIVY_VERSION` | Install Trivy (default `0.70.0`) and enable host posture |
+| `WITH_SMART=1` (`--with-smart`) | Grant the agent what S.M.A.R.T. disk health needs (root-equivalent); `0` removes it |
+| `EXPECTED_SHA256` | Pin the SHA256 of the hub's `SHA256SUMS` (`/install.sh`) |
 | `DRY_RUN=1` | Print what would happen, change nothing |
 | `--uninstall`, `PURGE=1` | Remove, and also delete state |
 
@@ -180,6 +181,8 @@ Main keys of `deploy/helm/heimdall/values.yaml`:
 | `hub.extraEnv` | `{}` | Any other hub variables |
 | `hub.existingSecret.name` / `.key` | `""` / `bootstrap-token` | Bootstrap token from a Secret (preferred) |
 | `hub.secretKey.existingSecret` / `.key` | `""` / `key` | Bring your own `HEIMDALL_SECRET_KEY`. Otherwise the chart creates and keeps `<release>-hub-secret-key` |
+| `hub.sessionSecret.existingSecret` / `.key` | `""` / `session-secret` | Bring your own session secret |
+| `hub.pingSysctl` | `true` | Sysctl that lets ping uptime checks run |
 | `hub.service.type` / `.port` | `ClusterIP` / `43123` | |
 | `agent.enabled` | `true` | In-cluster agent |
 | `agent.hostname`, `agent.clusterId` | `helm-agent-01`, `default` | |
@@ -192,7 +195,7 @@ Main keys of `deploy/helm/heimdall/values.yaml`:
 | `postgres.persistence.*` | enabled, `2Gi` | PVC (kept on uninstall) |
 | `postgres.auth.*` | user and database `heimdall`; password empty | An empty password is generated once by the chart. Existing installs keep their old password. `existingSecret` wins |
 | `postgres.backup.enabled` | `false` | Scheduled `pg_dump` to its own PVC |
-| `agent.hostPosture.enabled` / `.trivyImage` | `false` / `aquasec/trivy:0.70.0` | Trivy host scans; needs `agent.hostMounts.enabled` |
+| `agent.hostPosture.enabled` / `.trivyImage` | `false` / `aquasec/trivy:0.77.0` | Trivy host scans; needs `agent.hostMounts.enabled` |
 | `agent.gpu.nvidia` | `false` | NVIDIA GPU metrics (nvidia RuntimeClass) |
 | `hub.mcp.existingSecret.name` / `.key` | `""` / `mcp-token` | `HEIMDALL_MCP_TOKEN` from a Secret |
 | `postgres.appArmorProfile` | `""` | `Unconfined` on hosts where AppArmor blocks Postgres signals |

@@ -44,7 +44,7 @@ go build -o bin/heimdall-agent ./cmd/agent
 - Conventional commits (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`).
 - Prefer small focused commits per subsystem.
 - The health endpoint's `phase` field is a legacy constant and does not track feature phases.
-- Edit docs and the README in the private repo only. The public repo is a snapshot rebuilt by `scripts/publish.sh`; the public README is `.publish/PUBLIC_README.md`.
+- This repository is published from the maintainer's working copy; see [CONTRIBUTING.md](https://github.com/ohallord/heimdall/blob/main/CONTRIBUTING.md#how-pull-requests-land).
 - Screenshots in `docs/screenshots/` must use synthetic data only (fake hosts, `example.com`, no real emails or IPs).
 
 ## Deploy docs

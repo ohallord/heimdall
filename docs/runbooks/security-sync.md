@@ -10,7 +10,7 @@ kubectl -n heimdall logs deploy/heimdall-hub --since=1h | grep '\[security-sync\
 | Warning | Cause | Fix |
 | --- | --- | --- |
 | `<kind>:<name> missing token` | Remote saved without a PAT | Security → Manage remotes: add the token |
-| `github dependabot 403 … User-Agent header` | Hub older than `fix/github-user-agent` | Deploy current `main` |
+| `github dependabot 403 … User-Agent header` | Old hub version | Upgrade the hub |
 | `github dependabot <owner>/<repo> 403/401` | Personal account: the PAT can't read that repo's Dependabot alerts | Fine-grained PAT with **Dependabot alerts: read** on the repos (or classic `repo` / `security_events`) |
 | `github code scanning <owner>/<repo> 403/401` | The PAT can't read that repo's code scanning alerts | Same `security_events` scope. A 404 ("no analysis") is skipped |
 | `github advisories <org>: 403/404` | PAT lacks org security-advisory read | Optional; Dependabot findings still count |

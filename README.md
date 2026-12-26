@@ -144,11 +144,11 @@ Server-side knobs that belong in files / env (not the web UI):
   --otel-collector on
 ```
 
-The installer records these values in the generated file. The stock `compose.yaml` does not read the public URL, port, TLS or storage values; set them in a `compose.override.yaml` (see [installation](docs/user-guide/installation.md#option-a-docker-compose)).
+The installer records these values in the generated file. The stock `compose.yaml` reads the public URL and TLS cookie setting from it; the port (43123) and storage (Postgres) are fixed, so change those in a `compose.override.yaml` (see [installation](docs/user-guide/installation.md#option-a-docker-compose)).
 
 | Knob | What it sets |
 | --- | --- |
-| `--public-url` / `--port` | `HEIMDALL_PUBLIC_URL`, compose publish port |
+| `--public-url` / `--port` | `HEIMDALL_PUBLIC_URL`; `--port` sets the service port in Helm values only |
 | `--tls on\|off` | `HEIMDALL_COOKIE_SECURE`, reminds you to terminate TLS at a reverse proxy |
 | `--storage postgres\|pglite` | Compose Postgres service vs hub PGlite |
 | `--otel-collector on\|off` | Prints a hint for wiring `deploy/otel/collector-docker-compose.yaml` |
@@ -163,7 +163,7 @@ Each agent dials the hub. Host firewalls stay closed for Heimdall. That matches 
 
 ### Security model
 
-- Session auth with RBAC; admin MFA (TOTP + passkeys) in the wizard.
+- Session auth with RBAC; admins must enroll TOTP (in the wizard) and can add passkeys under Settings.
 - Agent ingest uses hashed agent tokens (or a bootstrap token for smoke installs).
 - OTEL ingest uses a separate `hdo_…` token from Settings → Integrations.
 - Production fails closed when `HEIMDALL_SESSION_SECRET` is missing.
@@ -180,8 +180,8 @@ Each agent dials the hub. Host firewalls stay closed for Heimdall. That matches 
 ## Development
 
 ```bash
-cd apps/hub && npm ci && npm test && npm run lint && npm run build
-cd apps/agent && go test ./...
+(cd apps/hub && npm ci && npm test && npm run lint && npm run build)
+(cd apps/agent && go test ./...)
 ./scripts/handshake-smoke.sh   # needs Linux /proc; on macOS: ./scripts/handshake-smoke-linux.sh
 ```
 

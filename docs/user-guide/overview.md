@@ -1,3 +1,7 @@
+---
+description: "What Heimdall Monitoring is: a self-hosted hub and outbound-only agents for server, Docker and Kubernetes monitoring and security."
+---
+
 # Overview and concepts
 
 Heimdall is a self-hosted monitoring and security console for small-to-medium fleets: home labs, small teams, and on-prem servers. You run one **hub**. Every machine you want to watch runs a small **agent** that dials out to the hub. The hub never connects in to your hosts.

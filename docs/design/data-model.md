@@ -106,7 +106,7 @@ Derived from the raw tables by the rollup job, kept 13 months (purged at 400 day
 | Table | Notes |
 | --- | --- |
 | `alert_events` | `rule_id` (nullable for non-rule sources), `severity`, `message`, `payload_json`, `status` (`open`, `resolved`, `dismissed`), `fingerprint`, `muted_until`, `dismissed_at/by`, `resolved_at`, `acked_at`, `acked_by` (status can also be `muted`). Indexed `(org, status, created_at)` and `(org, fingerprint, created_at)` |
-| `vuln_findings` | `source` ∈ `trivy`, `osv`, `github`, `gitlab`, `host_posture`, `runtime`, `smart`; unique `(org_id, source, external_id, resource, agent_key)`, where `agent_key` is `COALESCE(agent_id, '')` so findings without an agent dedupe correctly; `status`, `resolved_at` |
+| `vuln_findings` | `source` ∈ `trivy`, `osv`, `github`, `gitlab`, `host_posture`, `runtime`, `smart`; unique `(org_id, source, external_id, resource, agent_key)`, where `agent_key` is `COALESCE(agent_id, '')` so findings without an agent dedupe correctly; `status`, `resolved_at`. `usage` records whether the host was using the software at scan time (NULL: not checked) |
 
 ## Retention
 
@@ -143,5 +143,5 @@ These are rough estimates. Measure your own database before relying on them.
 
 | Mechanism | Includes | Excludes |
 | --- | --- | --- |
-| Admin backup JSON (v1) | clusters, alert channels, rules, remotes, OIDC providers, user inventory | password hashes, telemetry, findings, events |
+| Admin backup JSON (v1) | active cluster, clusters, alert channels, rules, remotes, OIDC providers, MCP token hashes, user and agent inventory | password hashes, telemetry, findings, events |
 | `pg_dump` | Everything | `HEIMDALL_SECRET_KEY`. Back it up separately |

@@ -36,14 +36,14 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/login` | — | `{email, password}`; `email` may also be a username. May answer that MFA is required |
 | POST | `/api/v1/auth/mfa/verify` | partial session | `{method: "totp"\|"recovery", code}` |
-| POST | `/api/v1/auth/mfa/totp/enroll` | session (verified MFA if a factor already exists) | `{"action":"start"}` then confirm with a code |
-| POST | `/api/v1/auth/mfa/webauthn/register/options` | session | Passkey registration options |
-| POST | `/api/v1/auth/mfa/webauthn/register/verify` | session | Finish passkey registration |
+| POST | `/api/v1/auth/mfa/totp/enroll` | admin session (MFA verified if a factor already exists) | `{"action":"start"}` then confirm with a code |
+| POST | `/api/v1/auth/mfa/webauthn/register/options` | admin session (MFA verified if a factor already exists) | Passkey registration options |
+| POST | `/api/v1/auth/mfa/webauthn/register/verify` | admin session (MFA verified if a factor already exists) | Finish passkey registration |
 | GET | `/api/v1/auth/mfa/status` | session | Which factors the signed-in user has |
 | POST | `/api/v1/auth/mfa/recovery` | admin session, MFA verified | Replace all recovery codes; returned once |
 | POST | `/api/v1/auth/mfa/webauthn/authenticate/options` | partial session | Passkey assertion options |
 | POST | `/api/v1/auth/mfa/webauthn/authenticate/verify` | partial session | Verify the passkey assertion |
-| DELETE | `/api/v1/auth/mfa/webauthn/{id}` | session | Remove a passkey |
+| DELETE | `/api/v1/auth/mfa/webauthn/{id}` | admin session, MFA verified | Remove a passkey (never the only second factor) |
 | POST | `/api/v1/auth/logout` | session | |
 | GET | `/api/v1/auth/me` | session | Current user, role, org |
 | GET | `/api/v1/auth/oidc/start` | — | Redirect to the IdP (PKCE) |
@@ -68,7 +68,7 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 | POST | `/api/v1/agents/heartbeat` | 64 KB | |
 | POST | `/api/v1/agents/metrics` | 1 MB | Host sample + `containers` + `k8s` |
 | POST | `/api/v1/agents/logs` | 2 MB | `{lines:[{source,line,observedAt}]}` → `{lines, matches, alertsFired}` |
-| POST | `/api/v1/agents/vulns` | 10 MB | Trivy report with `scanKind` (`trivy` or `host_posture`) |
+| POST | `/api/v1/agents/vulns` | 10 MB | Trivy report; `scanKind` `host_posture`, otherwise treated as `image` |
 
 ## Agents and tokens (session)
 
@@ -109,7 +109,7 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
-| GET / PATCH | `/api/v1/org/settings` | `agents:read` / `alerts:write` | `metricsRetentionDays`, `logsRetentionDays`, `tracesRetentionDays`, `findingsAlarmMinSeverity` (`off`, `low`, `medium`, `high`, `critical`; `criticalFindingsToAlarms` is deprecated), `alertSustainSeconds`, `alertEscalation` (`{channelId, delayMinutes}`), `otelMetricFilter`, `otelSpanSampling` |
+| GET / PATCH | `/api/v1/org/settings` | `agents:read` / `alerts:write` | `metricsRetentionDays`, `logsRetentionDays`, `tracesRetentionDays`, `findingsAlarmMinSeverity` (`off`, `low`, `medium`, `high`, `critical`; `criticalFindingsToAlarms` is deprecated), `alertSustainSeconds`, `alertEscalation` (`{channelId, delayMinutes}`), `otelMetricFilter`, `otelSpanSampling`. Changing a retention field also needs `settings:write` |
 | GET / POST / PATCH | `/api/v1/clusters` | `agents:read` / `settings:write` | |
 | POST | `/api/v1/clusters/active` | `settings:write` | |
 | GET | `/api/v1/logs/search` | `agents:read` | `q`, `rule`, `agentId`, `matchesOnly=1`, `limit` (default 50), `range` (`7d` default, `all`, or an ISO time) |
@@ -135,7 +135,7 @@ Session requests that change state (`POST`, `PUT`, `PATCH`, `DELETE`) must come 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
 | GET | `/api/v1/security/findings` | `agents:read` | Filter by `source`, `agentId`, `limit` |
-| GET / PATCH | `/api/v1/security/findings/{id}` | `agents:read` / `alerts:write` | Change status |
+| GET / PATCH | `/api/v1/security/findings/{id}` | `agents:read` / `alerts:write` | PATCH `{"status":"resolved"}` (the only accepted change) |
 | POST | `/api/v1/security/scan` | `alerts:write` | `{trivyReport?, osvReport?, syncRemotes?}` |
 | GET / POST | `/api/v1/security/connections` | `agents:read` / `settings:write` | GitHub orgs and GitLab projects |
 
@@ -165,7 +165,7 @@ The OTLP endpoints reject protobuf with `415`. Configure collectors with `encodi
 | POST | `/oauth/register` | public | OAuth dynamic client registration |
 | GET / POST | `/oauth/authorize` | user sign-in | Authorization code with PKCE (S256) |
 | POST | `/oauth/token` | — | `authorization_code` and `refresh_token` grants |
-| GET | `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` | public | OAuth discovery |
+| GET | `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` | public | OAuth discovery; also with an `/mcp` suffix |
 
 Scope groups: `fleet`, `alerts`, `logs`, `metrics`, `uptime`, `forecast`, `traces`.
 

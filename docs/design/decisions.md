@@ -27,7 +27,7 @@ Short records of the decisions that shape Heimdall. Each one gives the context, 
 ### ADR-005: One Go agent binary with capability detection
 **Context.** Separate host, container and Kubernetes agents multiply install paths.
 **Decision.** One static binary. Collectors turn on when their prerequisite exists (a socket, `HEIMDALL_ENABLE_K8S`, Trivy on `PATH`).
-**Consequences.** Simple installs, and a distroless image is possible. The binary includes client-go, which makes it larger and brings `golang.org/x/net` CVEs (tracked in the security review).
+**Consequences.** Simple installs, and a distroless image is possible. The binary includes client-go, which makes it larger and adds dependencies that need regular patching (CI runs `govulncheck`).
 
 ### ADR-006: Dual-band thresholds and suffixed alert identities
 **Context.** Single thresholds were either noisy or late. One "disk" alarm hid which mount was full.

@@ -49,7 +49,7 @@ It still authenticates with a shared token instead of its own secret. Restart or
 Remove it from `HEIMDALL_WATCH_MOUNTS`. The default `/,/boot,/var` assumes those are separate mounts. Containers often lack `/boot`.
 
 ### Disk usage in Kubernetes shows the container overlay, not the host
-Enable host mounts: `agent.hostMounts.enabled=true` (off by default; `values-host-mounts.yaml` turns it on). The agent then watches `/host` and `/host/var`.
+Enable host mounts: `agent.hostMounts.enabled=true` (off by default; `values-host-mounts.yaml` turns it on). The agent then watches `/host` and reports every real filesystem under it.
 
 ### Kubernetes section is empty
 - The agent needs `HEIMDALL_ENABLE_K8S=true` (the Helm agent has it on).

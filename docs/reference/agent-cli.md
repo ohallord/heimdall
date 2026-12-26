@@ -29,7 +29,7 @@ Exits non-zero on configuration errors or a failed first registration. systemd r
 
 ## `register`
 
-Register once and print the result. Useful to test a token.
+Register once, send one metrics sample and print the result. Useful to test a token.
 
 ```
 heimdall-agent register [--hub URL] [--token TOKEN] [--hostname NAME] [--cluster-id ID]

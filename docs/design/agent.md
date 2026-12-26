@@ -30,13 +30,12 @@ start
  ├─ load config (flags > env > defaults); token required
  ├─ open state dir; read agent-secret if present        (unreadable → exit 1)
  ├─ register(token, hostname, version, agentSecret?)    (failure → exit 1; systemd restarts)
- ├─ [HEIMDALL_HOST_POSTURE] initial trivy rootfs scan   (missing trivy → skip)
+ ├─ [HEIMDALL_HOST_POSTURE] start trivy rootfs scans beside the loop (now, then every posture interval; missing trivy → skip)
  ├─ collect + POST metrics; tail + POST logs
  └─ every interval (default 10s):
       ├─ collect host (+ containers if socket) (+ k8s if enabled)
       ├─ POST /api/v1/agents/metrics       ── on 401: re-register with stored secret
-      ├─ tail LOG_PATHS → POST /api/v1/agents/logs
-      └─ when posture interval elapsed → scan → POST /api/v1/agents/vulns
+      └─ tail LOG_PATHS → POST /api/v1/agents/logs
 ```
 
 Collection is synchronous within a tick. A slow Kubernetes API or Docker daemon delays that tick's sample, but does not overlap ticks.

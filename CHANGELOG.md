@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+### Added
+
+- Host findings are labelled Running, On demand, Not in use or Not checked. Labels sort and filter; they never hide or downgrade a finding.
+- `HEIMDALL_OIDC_ALLOWED_DOMAINS` restricts SSO to verified email domains.
+- Helm: NetworkPolicy limiting the bundled Postgres to the hub and backup pods.
+
+### Changed
+
+- **Upgrade note:** S.M.A.R.T. disk health is now opt-in (`--with-smart`), including on upgrade.
+- **Upgrade note:** `/mcp` always needs a bearer token, and MCP OAuth clients must sign in again.
+- **Upgrade note:** admins without MFA can only enroll or sign out until they enroll.
+- **Upgrade note:** silent agents now raise "Agent offline", including ones already offline at upgrade.
+- Compose reads the public URL and cookie settings from the environment.
+- Host posture scans run in the background, skip snap, container runtime and temporary directories, and raise one summary alarm for large batches.
+- OpenTelemetry Collector 0.167.0, Trivy 0.77.0, Beyla 3.46.0, and updated Go and library dependencies.
+
+### Fixed
+
+- The "Agent offline" alarm now fires.
+- Backup restore accepts exported alert rules, including custom rules, and MCP tokens.
+- Settings shows and keeps the saved findings alarm severity; dead mobile menu links are fixed.
+- Finding totals count every open finding, not just the listed ones.
+- Alarms close when their finding resolves; host findings no longer reported by a scan are resolved.
+- Host posture scans no longer fail on unreadable or short-lived files, or on oversized reports.
+- The agent stops promptly during a scan, and drops a log batch only on 400, 413 or 422.
+- The host collector installer verifies downloads against the current upstream checksum files.
+
+### Security
+
+- Fixes GHSA-vf52-ppm4-c35w in the OpenTelemetry Collector.
+- Sign-out revokes the session; cross-site sign-in posts are refused.
+- Kubernetes pod logs and event messages are redacted on ingest.
+- Tighter OAuth limits, ingest token visibility, MCP scope handling and OTel metric mirroring.
+- Log rule matching is time-bounded, and the certificate probe checks target addresses.
+- The host agent has no extra capabilities by default.
+
 ## 0.1.1
 
 ### Added

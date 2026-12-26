@@ -37,7 +37,7 @@ Accepted bodies:
 | Title / external id | Falco `rule` |
 | Resource | pod / container / hostname when present |
 | Severity | Mapped from Falco `priority` |
-| Alarms | **New critical** findings → open alarm when `criticalFindingsToAlarms` is on |
+| Alarms | New findings at or above **Settings → Findings → Alarms** (default high) open an alarm |
 | Raw | Full event (incl. `output_fields`) |
 
 ## Log rules (no sensor required)
@@ -48,7 +48,7 @@ Hub-side patterns on streamed agent logs also detect webshell/C2 download string
 
 1. POST a sample Falco event with the runtime token
 2. Open **Dashboard → Security** → filter **Runtime**
-3. Critical priorities should also appear under **Alarms** when the findings→alarms setting is enabled
+3. Findings at or above the **Findings → Alarms** threshold (default high) also appear under **Alarms**
 
 ## Rotate
 

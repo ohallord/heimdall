@@ -164,6 +164,5 @@ Skimmed `.env.example`, Helm values, and code for hard-coded production credenti
 
 ## References
 
-- Spec Kit: private phase records
 - Deploy: `docs/deploy.md` (Agent authentication)
 - Architecture: `docs/architecture.md`

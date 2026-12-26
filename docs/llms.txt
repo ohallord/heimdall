@@ -1,0 +1,19 @@
+# Heimdall Monitoring
+
+> Self-hosted, open source (Apache 2.0) monitoring for servers, Docker and Kubernetes: uptime checks, vulnerability scanning, log threat detection, OpenTelemetry APM and alerting. Agents connect outbound only, so they work behind NAT and firewalls.
+
+This is not the linuxserver.io Heimdall application dashboard.
+
+## Docs
+
+- [Overview](https://ohallord.github.io/heimdall/user-guide/overview/): what it is and how the parts fit
+- [Installation](https://ohallord.github.io/heimdall/user-guide/installation/): Docker Compose and Helm
+- [Features](https://ohallord.github.io/heimdall/user-guide/features/)
+- [Comparison](https://ohallord.github.io/heimdall/user-guide/comparison/): against Prometheus, Uptime Kuma, Beszel, Netdata and Datadog
+- [Configuration reference](https://ohallord.github.io/heimdall/reference/configuration/)
+- [HTTP API](https://ohallord.github.io/heimdall/reference/api/)
+- [Security model](https://ohallord.github.io/heimdall/design/security-model/)
+
+## Source
+
+- [GitHub repository](https://github.com/ohallord/heimdall)

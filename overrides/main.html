@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{# Social cards and structured data. Search engines and link previews read these. #}
+{% block extrahead %}
+  {% set title = page.meta.title if page and page.meta and page.meta.title else (page.title if page and not page.is_homepage else config.site_name) %}
+  {% set description = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
+  {% set image = config.site_url ~ "screenshots/fleet.png" %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:url" content="{{ page.canonical_url if page else config.site_url }}">
+  <meta property="og:image" content="{{ image }}">
+  <meta name="twitter:card" content="summary_large_image">
+  {% if page and page.is_homepage %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Heimdall Monitoring",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Linux, Docker, Kubernetes",
+    "description": {{ config.site_description | tojson }},
+    "url": {{ config.site_url | tojson }},
+    "codeRepository": {{ config.repo_url | tojson }},
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "screenshot": {{ image | tojson }},
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+  {% endif %}
+{% endblock %}

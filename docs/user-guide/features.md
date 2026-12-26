@@ -1,3 +1,7 @@
+---
+description: "Heimdall Monitoring features: fleet health, uptime checks, SLOs, vulnerability findings, log threats, OpenTelemetry APM and alerting."
+---
+
 # Features tour
 
 The console follows one rule: **problems first**. Each page shows what is wrong before it shows what is fine. Status dots are green (healthy), yellow (warning band) or red (alarm). Use the **Light / Dark** toggle in the top right to switch themes.
@@ -73,8 +77,11 @@ One list of findings from every source, with severity tiles at the top. Filter b
 | `github` | Dependabot alerts, code scanning alerts (with source line links), and org security advisories from connected GitHub orgs |
 | `gitlab` | Vulnerabilities from connected GitLab projects |
 | `runtime` | Falco events through the runtime webhook |
+| `smart` | Failing drive health reported by the agent (opt-in, `--with-smart`) |
 
 Open a finding for details and to change its status (resolve). Findings at or above the **Settings → Findings → Alarms** threshold (default high) also open an alarm.
+
+Findings also resolve on their own when a scheduled host scan or a full GitHub or GitLab sync no longer reports them, and their alarms close. Severity tiles count every open finding, even when the list is shortened. Host findings carry a usage label (Running, On demand, Not in use, Not checked) that you can filter by; see [host posture](../host-posture.md#usage-labels).
 
 **Remotes** (`/dashboard/remotes`) lists the GitHub organizations and GitLab projects to sync (on an hourly or custom cron schedule, with a warning when Dependabot is disabled on a repo). Large accounts are synced page by page (up to 20 pages of 100 per list); if a list is cut off the sync reports a `truncated` warning. See the [security sync runbook](../runbooks/security-sync.md).
 
