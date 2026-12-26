@@ -192,6 +192,14 @@ trivy rootfs --quiet --format json --scanners vuln,misconfig <root>
 
 Secrets/license scanners are **not** enabled for posture v1.
 
+Snap and container runtime directories are **not** scanned: `snap`, `var/lib/snapd`, `var/snap`,
+`var/lib/rancher`, `var/lib/docker`, `var/lib/containerd` and `var/lib/kubelet` under the scan root.
+
+The upload has a 5-minute timeout. When one batch has more than 10 findings that would raise an alarm,
+the hub raises one summary alarm per source and agent, with one notification per channel, instead of
+one per finding. Each later large batch of new, reopened or raised findings gets its own summary;
+muting a summary silences later ones for that source and agent until the mute ends.
+
 Before upload the agent keeps only the fields the hub reads, with long text cut to 500 bytes. A report still over 9 MiB
 loses descriptions and resolutions, then LOW/UNKNOWN and then MEDIUM findings (logged as `dropped N findings`); CRITICAL and HIGH are always sent.
 

@@ -341,3 +341,62 @@ func TestScanRootfsDropsLowestSeveritiesOverBudget(t *testing.T) {
 		})
 	}
 }
+
+// Snap and container runtime directories hold other images' filesystems: they are
+// not the host's packages and they multiply the findings.
+func TestScanRootfsSkipsSnapAndContainerRuntimeDirs(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root")
+	skipped := []string{
+		"snap", "var/lib/snapd", "var/snap", "var/lib/rancher",
+		"var/lib/docker", "var/lib/containerd", "var/lib/kubelet",
+	}
+	for _, rel := range skipped {
+		sub := filepath.Join(root, rel)
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sub, "secret.json"), []byte("{}"), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := unreadableFiles(root); len(got) != 0 {
+		t.Errorf("walk entered skipped directories: %q", got)
+	}
+
+	configCopy := filepath.Join(dir, "config-copy")
+	script := filepath.Join(dir, "trivy")
+	content := `#!/bin/sh
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--config" ]; then cp "$2" '` + configCopy + `'; fi
+  shift
+done
+echo '{"Results":[]}'
+`
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HEIMDALL_TRIVY_BIN", script)
+	if _, err := ScanRootfs(root, 0); err != nil {
+		t.Fatalf("ScanRootfs: %v", err)
+	}
+	raw, err := os.ReadFile(configCopy)
+	if err != nil {
+		t.Fatalf("trivy got no config file: %v", err)
+	}
+	var cfg struct {
+		Scan struct {
+			SkipDirs []string `json:"skip-dirs"`
+		} `json:"scan"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	var want []string
+	for _, rel := range skipped {
+		want = append(want, filepath.Join(root, rel))
+	}
+	if !slices.Equal(cfg.Scan.SkipDirs, want) {
+		t.Fatalf("skip-dirs = %q, want %q", cfg.Scan.SkipDirs, want)
+	}
+}

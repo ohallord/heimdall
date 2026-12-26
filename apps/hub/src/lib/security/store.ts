@@ -8,7 +8,7 @@ import type {
 } from "@/lib/db/types";
 import { newId } from "@/lib/ids";
 import { openConnection, sealJson } from "@/lib/db/secrets";
-import { maybeRaiseFindingAlarm } from "./findings-alarms";
+import { raiseFindingAlarms } from "./findings-alarms";
 import { SEVERITY_ORDER, type FindingsAlarmMinSeverity } from "./settings";
 
 function severityRank(severity: string | null): number {
@@ -148,7 +148,8 @@ export async function upsertFindingsDetailed(
   if (findings.length === 0) return { written: 0, alarmsRaised: 0 };
   const db = await getDb();
   let written = 0;
-  let alarmsRaised = 0;
+  // Alarms wait for the whole batch: how many there are decides whether they are summarised.
+  const alarmable: VulnFindingRow[] = [];
   for (const f of findings) {
     const agentId = f.agentId?.trim() || null;
     const agentKey = agentId ?? "";
@@ -216,12 +217,10 @@ export async function upsertFindingsDetailed(
         resource: f.resource,
         agentId,
       });
-      if (row) {
-        const alarm = await maybeRaiseFindingAlarm(orgId, row);
-        if (alarm.raised) alarmsRaised += 1;
-      }
+      if (row) alarmable.push(row);
     }
   }
+  const alarmsRaised = await raiseFindingAlarms(orgId, alarmable);
   return { written, alarmsRaised };
 }
 

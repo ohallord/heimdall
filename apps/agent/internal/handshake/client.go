@@ -27,6 +27,12 @@ type Client struct {
 // maxResponseBytes caps what is read from a hub response; real ones are a few hundred bytes.
 const maxResponseBytes = 1 << 20
 
+const vulnsPath = "/api/v1/agents/vulns"
+
+// vulnsTimeout covers the hub storing a whole scan before it answers, which a first
+// rootfs scan can stretch to minutes.
+const vulnsTimeout = 5 * time.Minute
+
 // refuseRedirect stops the client following a redirect: a 307/308 replays the request body, which
 // carries the enrollment token and agent secret, to whatever host Location names.
 func refuseRedirect(req *http.Request, _ []*http.Request) error {
@@ -166,7 +172,13 @@ func (c *Client) postJSON(path string, payload any, out any, wantStatuses ...int
 	if b := c.bearer(); b != "" && path != "/api/v1/agents/register" {
 		req.Header.Set("Authorization", "Bearer "+b)
 	}
-	resp, err := c.httpClient.Do(req)
+	client := c.httpClient
+	if path == vulnsPath {
+		long := *client // keeps the transport and redirect refusal
+		long.Timeout = vulnsTimeout
+		client = &long
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}

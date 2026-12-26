@@ -302,7 +302,7 @@ func (c *Client) IngestVulnsScan(agentID string, trivyReport json.RawMessage, sc
 		TrivyReport: trivyReport,
 		ScanKind:    scanKind,
 	}
-	if err := c.postJSON("/api/v1/agents/vulns", payload, &out, 202, 200); err != nil {
+	if err := c.postJSON(vulnsPath, payload, &out, 202, 200); err != nil {
 		return err
 	}
 	return nil
