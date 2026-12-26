@@ -31,6 +31,18 @@ n=$(grep -c 'no-new-privileges:true' <<<"$out") || true
 [[ "$n" -ge 1 ]] || fail "agent lacks no-new-privileges"
 grep -A1 'cap_drop:' <<<"$out" | grep -q -- '- ALL' || fail "agent does not drop all capabilities"
 
+# Public URL and cookie flags default to local HTTP and follow what install.sh writes to the env file.
+for want in 'HEIMDALL_PUBLIC_URL: http://127.0.0.1:43123' 'HEIMDALL_ORIGIN: http://127.0.0.1:43123' \
+  'HEIMDALL_RP_ID: localhost' 'HEIMDALL_COOKIE_SECURE: "false"'; do
+  grep -qF "$want" <<<"$out" || fail "compose default changed: $want"
+done
+tls=$(cfg "${base[@]}" HEIMDALL_PUBLIC_URL=https://hub.example.com HEIMDALL_ORIGIN=https://hub.example.com \
+  HEIMDALL_RP_ID=hub.example.com HEIMDALL_COOKIE_SECURE=true) || fail "tls config: $tls"
+for want in 'HEIMDALL_PUBLIC_URL: https://hub.example.com' 'HEIMDALL_ORIGIN: https://hub.example.com' \
+  'HEIMDALL_RP_ID: hub.example.com' 'HEIMDALL_COOKIE_SECURE: "true"'; do
+  grep -qF "$want" <<<"$tls" || fail "compose ignores env: $want"
+done
+
 # Posture profile: still no-new-privileges, only DAC_READ_SEARCH added back.
 out=$(cfg "${base[@]}" COMPOSE_PROFILES=with-trivy) || fail "posture profile config: $out"
 [[ $(grep -c 'no-new-privileges:true' <<<"$out") -ge 2 ]] || fail "agent-posture lacks no-new-privileges"

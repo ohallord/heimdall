@@ -9,6 +9,7 @@ import {
 import type { User } from "@/lib/db/types";
 import { totpStep } from "@/lib/mfa/totp";
 import { readBytesLimited, readJsonLimited } from "@/lib/http-guard/body";
+import { assertSameOrigin, csrfDenied } from "@/lib/http-guard/csrf";
 import { clearLimit, clientIp, limit, presetFor, tooMany } from "@/lib/http-guard/rate-limit";
 import { type McpScope, scopesFromOAuthScopeParam } from "@/lib/mcp/scopes";
 
@@ -337,6 +338,14 @@ async function userForLogin(login: string, password: string): Promise<Awaited<Re
 
 export async function oauthAuthorize(request: Request): Promise<Response> {
   const url = new URL(request.url);
+  if (request.method === "POST") {
+    // Same origin as the Host this request arrived on, or HEIMDALL_PUBLIC_URL.
+    const site = request.headers.get("sec-fetch-site");
+    const ownHost =
+      (!site || site === "same-origin" || site === "none") &&
+      request.headers.get("origin") === issuer(request);
+    if (!ownHost && !assertSameOrigin(request)) return csrfDenied();
+  }
   const form = request.method === "POST" ? await cappedForm(request) : null;
   if (request.method === "POST" && !form) {
     return page("Authorize", "<p>Request too large.</p>", 413);

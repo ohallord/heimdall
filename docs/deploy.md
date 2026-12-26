@@ -115,7 +115,7 @@ curl -fsSL https://<hub>/install.sh | sudo bash -s -- --with-smart   # or sudo W
 HUB_URL=… TOKEN=… ./scripts/install-agent.sh --with-smart            # also install-baremetal.sh
 ```
 
-This writes `/etc/systemd/system/heimdall-agent.service.d/smart.conf`. An upgrade of an install that already has the `disk` group (the previous unit, or your own drop-in) keeps disk health on and says so. `WITH_SMART=0` removes the installer's drop-in (your own drop-ins are left, with a warning), and uninstall removes it too.
+This writes `/etc/systemd/system/heimdall-agent.service.d/smart.conf`. **Upgrading** from an agent unit that had disk access turns disk health off; reinstall with the option once to keep it. An earlier opt-in (`smart.conf`) carries over, and your own drop-ins are left alone. `WITH_SMART=0` removes the installer's drop-in (your own drop-ins are left, with a warning), and uninstall removes it too.
 
 **Agent + OpenTelemetry (metrics + journal/file logs)** — preferred for bare metal that should report service logs:
 

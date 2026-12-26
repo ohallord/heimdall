@@ -431,13 +431,13 @@ if [[ "$RUN_TESTS" -eq 1 ]]; then
   if command -v go >/dev/null 2>&1; then
     ( cd "$TEST_DIR/apps/agent" && scrubbed go test ./... )
   else
-    log "go not on PATH; running agent tests in golang:1.26-bookworm"
+    log "go not on PATH; running agent tests in golang:1.27-bookworm"
     scrubbed docker run --rm \
       -v "$TEST_DIR/apps/agent:/src" \
       -w /src \
       -e GOCACHE=/tmp/go-cache \
       -e GOPATH=/tmp/gopath \
-      golang:1.26-bookworm \
+      golang:1.27-bookworm \
       go test ./...
   fi
   (

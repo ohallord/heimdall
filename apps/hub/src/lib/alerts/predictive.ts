@@ -10,12 +10,14 @@
  * dedupe and auto-resolution.
  */
 
+import { isIP } from "node:net";
 import tls from "node:tls";
 import { alertDeepLink } from "@/lib/alerts/format";
 import { enqueueAlert } from "@/lib/alerts/queue";
 import { getDb } from "@/lib/db/client";
 import { insertAlertEvent, isFingerprintMuted, listAlertChannels, listNotificationPrefs } from "@/lib/db/store";
 import { forecastDisk } from "@/lib/forecast/disk";
+import { assertPublicUrl } from "@/lib/http-guard/safe-fetch";
 import { newId } from "@/lib/ids";
 import { listUptimeChecks } from "@/lib/uptime/store";
 
@@ -315,10 +317,18 @@ export async function evaluateBaselineAnomalies(orgId: string, now?: Date): Prom
 /** Injectable cert-expiry helper: returns days until expiry (negative if expired). */
 export type CertExpiryFn = (host: string, port: number, timeoutMs: number) => Promise<number>;
 
-/** Default real TLS implementation (not called in tests). */
-export function certExpiryDaysDefault(host: string, port: number, timeoutMs: number): Promise<number> {
+/** Default real TLS implementation. Connects only to an address the SSRF guard accepts. */
+export async function certExpiryDaysDefault(host: string, port: number, timeoutMs: number): Promise<number> {
+  const name = host.replace(/^\[|\]$/g, "");
+  const { addresses } = await assertPublicUrl(`https://${isIP(name) === 6 ? `[${name}]` : name}:${port}`);
   return new Promise((resolve, reject) => {
-    const socket = tls.connect({ host, port, servername: host, rejectUnauthorized: true });
+    // Connect to the checked IP; SNI and certificate name checks still use the hostname.
+    const socket = tls.connect({
+      host: addresses[0],
+      port,
+      ...(isIP(name) ? {} : { servername: name }),
+      rejectUnauthorized: true,
+    });
     const done = (err?: Error, daysLeft?: number) => {
       socket.destroy();
       if (err) reject(err);

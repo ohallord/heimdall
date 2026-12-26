@@ -46,7 +46,7 @@ A query language or Grafana-style dashboards; acting as a UniFi controller; clou
 | --- | --- | --- |
 | Hub | Next.js 16 App Router, React 19, TypeScript, Zod, iron-session, jose, SimpleWebAuthn, nodemailer, uPlot | `apps/hub` |
 | Database | PostgreSQL 16 via `pg`; PGlite for dev and tests | `apps/hub/db/schema.sql`, `src/lib/db` |
-| Agent | Go 1.26, static binary, distroless image; Docker Engine API; client-go | `apps/agent` |
+| Agent | Go 1.27, static binary, distroless image; Docker Engine API; client-go | `apps/agent` |
 | Collector | OpenTelemetry Collector Contrib 0.167.0 | `deploy/otel`, Helm `otel.*` |
 | Packaging | Compose, Helm chart, systemd units, shell installers | `deploy/`, `scripts/` |
 

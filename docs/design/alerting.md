@@ -116,7 +116,7 @@ CPU, memory and disk are the other case. A missing sample does not resolve those
 `enqueueAlert` writes one row per channel to `notification_outbox` without blocking ingest; a dispatcher (every 10 s, and right after enqueue) sends them.
 
 1. **Global pause** (`HEIMDALL_ALERTS_PAUSED` or the runtime toggle) → drop.
-2. **Quiet hours**, evaluated at enqueue time: if severity is not `critical` and **every** operator or admin with quiet hours enabled is inside their window (in each user's IANA timezone; windows may wrap midnight; start = end means all day) → drop. Users without quiet hours never block delivery. Viewers' preferences (quiet hours, channel opt-ins, SMS number) never affect delivery to the org's channels.
+2. **Quiet hours**, evaluated at enqueue time: if severity is not `critical` and **every** operator or admin with quiet hours enabled is inside their window (in each user's IANA timezone; windows may wrap midnight; start = end means all day) → drop. Users without quiet hours never block delivery. Viewers' and disabled users' preferences (quiet hours, channel opt-ins, SMS number) never affect delivery to the org's channels.
 3. For each enabled channel (`smtp`, `slack`, `discord`, `sms`, `ntfy`, `pushover`, `telegram`, `pagerduty`, `webhook`):
    - skip `smtp`, `slack`, `discord` or `sms` if operator or admin preferences exist and **no** such user wants it (the other kinds have no per-user opt-out);
    - for SMS with no org-level `to`, use the first opted-in operator's or admin's phone;

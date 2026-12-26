@@ -62,18 +62,19 @@ install_into envon
 assert_dropin reinstall
 grep -qi 'keeping SMART' "$out" || bad "reinstall: did not say SMART was kept"
 
-# upgrade from the old unit that granted disk itself
+# upgrade from the old unit that granted disk itself: off unless asked for
 mkdir -p "$T/legacy/etc/systemd/system"
 printf '[Service]\nSupplementaryGroups=disk\nAmbientCapabilities=CAP_SYS_ADMIN CAP_SYS_RAWIO\n' >"$T/legacy/$UNIT"
 install_into legacy
-assert_dropin legacy-upgrade
-grep -qi 'keeping SMART' "$out" || bad "legacy upgrade: did not say SMART was kept"
+[[ $rc -eq 0 ]] || bad "legacy upgrade: exit $rc"
+[[ ! -e "$R/$DROPIN" ]] || bad "legacy upgrade kept SMART access"
+grep -qi 'now off' "$out" || bad "legacy upgrade: did not say SMART was turned off"
 
 # upgrade where the operator's own drop-in grants disk
 mkdir -p "$T/own/$UNIT.d"
 printf '[Service]\nSupplementaryGroups=docker disk\n' >"$T/own/$UNIT.d/override.conf"
 install_into own
-assert_dropin own-override
+[[ ! -e "$R/$DROPIN" ]] || bad "own override: installer added its own grant"
 [[ -f "$R/$UNIT.d/override.conf" ]] || bad "operator override removed"
 
 # WITH_SMART=0 turns it off, including from the old unit

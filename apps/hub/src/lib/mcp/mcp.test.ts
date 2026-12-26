@@ -301,6 +301,9 @@ describe("heimdall mcp", () => {
       });
     }
 
+    // Inserts can share a timestamp; make the SSH alert unambiguously the oldest.
+    await db.query(`UPDATE alert_events SET created_at = NOW() - INTERVAL '1 hour' WHERE rule_id = $1`, [sshRule]);
+
     const page = await alertPayload({});
     expect(page.open).toBe(22);
     expect(page.alerts).toHaveLength(20);

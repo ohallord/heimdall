@@ -82,7 +82,7 @@ OUT="$(HEIMDALL_BOOTSTRAP_TOKEN="$TOKEN" docker run --rm --name "$AGENT_NAME" --
   -e HEIMDALL_BOOTSTRAP_TOKEN \
   -v "${ROOT}/apps/agent:/src" \
   -w /src \
-  golang:1.26-bookworm \
+  golang:1.27-bookworm \
   bash -c "go run ./cmd/agent register --hub http://${HUB_NAME}:43123 --hostname smoke-linux-01" 2>&1)" || {
   printf '%s\n' "$OUT" >&2
   echo "linux agent register failed" >&2

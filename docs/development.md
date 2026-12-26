@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Node.js 26+
-- Go 1.26+
+- Go 1.27+
 - Docker (optional, for Compose image builds)
 - Helm 3 (optional, for chart lint/template)
 

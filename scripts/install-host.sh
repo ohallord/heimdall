@@ -21,7 +21,7 @@
 #   HOSTNAME_VALUE CLUSTER_ID ENABLE_K8S LOG_UNITS LOG_PATHS OTELCOL_BIN DOCKER WITH_TRIVY TRIVY_VERSION TRIVY_SHA256  passed through
 #                               (DOCKER=0: do not add user heimdall to the docker group)
 #   WITH_SMART=1                disk group + CAP_SYS_ADMIN/CAP_SYS_RAWIO for disk health (default off;
-#                               kept on upgrade when already granted; 0 turns it off)
+#                               an earlier opt-in is kept; 0 turns it off)
 #   EXPECTED_SHA256             sha256 of the hub's SHA256SUMS, obtained out of band (release notes,
 #                               another admin); when set it must match or nothing is installed.
 #                               Without it, SHA256SUMS comes from the same hub as the files, so it

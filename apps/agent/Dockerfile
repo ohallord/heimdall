@@ -2,7 +2,7 @@
 
 # Use the host platform for the builder so QEMU is not needed for compilation.
 # TARGETOS / TARGETARCH are injected by BuildKit for multi-arch builds.
-FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

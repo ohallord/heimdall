@@ -28,7 +28,7 @@ func ScanImage(image string, timeout time.Duration) (json.RawMessage, error) {
 }
 
 // ScanRootfs runs `trivy rootfs --scanners vuln,misconfig --format json`.
-// Returns the raw JSON report for the hub to parse as host_posture.
+// Returns the report, trimmed to fit the upload cap, for the hub to parse as host_posture.
 func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, error) {
 	root = strings.TrimSpace(root)
 	if root == "" {
@@ -50,12 +50,16 @@ func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, error) {
 		return nil, fmt.Errorf("write trivy config: %w", err)
 	}
 	defer os.Remove(config)
-	return runTrivy(timeout,
+	report, err := runTrivy(timeout,
 		"rootfs", "--quiet", "--format", "json",
 		"--scanners", "vuln,misconfig",
 		"--config", config,
 		root,
 	)
+	if err != nil {
+		return nil, err
+	}
+	return trimReport(report)
 }
 
 // unreadableFiles lists the regular files under root that this process may not

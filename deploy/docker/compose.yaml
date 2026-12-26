@@ -45,9 +45,9 @@ services:
       HEIMDALL_SESSION_SECRET: "${HEIMDALL_SESSION_SECRET:?set HEIMDALL_SESSION_SECRET in .env (openssl rand -hex 32)}"
       # REQUIRED: encrypts TOTP/OIDC/alert/SCM secrets at rest. BACK IT UP (losing it = re-entering every secret).
       HEIMDALL_SECRET_KEY: "${HEIMDALL_SECRET_KEY:?set HEIMDALL_SECRET_KEY in .env (openssl rand -hex 32)}"
-      HEIMDALL_PUBLIC_URL: http://127.0.0.1:43123
+      HEIMDALL_PUBLIC_URL: "${HEIMDALL_PUBLIC_URL:-http://127.0.0.1:43123}"
       # HTTP Compose: keep session cookies non-Secure (see cookieSecure()).
-      HEIMDALL_COOKIE_SECURE: "false"
+      HEIMDALL_COOKIE_SECURE: "${HEIMDALL_COOKIE_SECURE:-false}"
       # Lab kill switch: set true to stop all outbound SMTP/Slack/Discord/SMS.
       HEIMDALL_ALERTS_PAUSED: "${HEIMDALL_ALERTS_PAUSED:-false}"
       # Read-only MCP. Always needs a bearer token. Empty (the default) does not invent one.
@@ -55,8 +55,8 @@ services:
       HEIMDALL_MCP_ALLOWED_HOSTS: "${HEIMDALL_MCP_ALLOWED_HOSTS:-}"
       # Optional: restrict SSO to verified emails in these domains (comma-separated).
       HEIMDALL_OIDC_ALLOWED_DOMAINS: "${HEIMDALL_OIDC_ALLOWED_DOMAINS:-}"
-      HEIMDALL_RP_ID: localhost
-      HEIMDALL_ORIGIN: http://127.0.0.1:43123
+      HEIMDALL_RP_ID: "${HEIMDALL_RP_ID:-localhost}"
+      HEIMDALL_ORIGIN: "${HEIMDALL_ORIGIN:-http://127.0.0.1:43123}"
       # Outbound dead man's switch heartbeat (Phase 47). Optional.
       # Set HEIMDALL_HEARTBEAT_URL in .env to a Healthchecks.io (or compatible) ping URL.
       # The hub sends GET <url> each tick when healthy, GET <url>/fail when degraded.

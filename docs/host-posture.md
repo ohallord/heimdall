@@ -34,6 +34,20 @@ HEIMDALL_TRIVY_BIN=/usr/local/bin/trivy trivy version
 
 ## Quick start
 
+### SMART drive health (bare-metal, opt-in)
+
+The agent runs without Linux capabilities. Reading SMART data needs raw disk access (group `disk`,
+`CAP_SYS_ADMIN`, `CAP_SYS_RAWIO`), which also allows writing to the disks, so it is off by default.
+Enable it per host:
+
+```bash
+curl -fsSL https://your-hub.example.com/install.sh | sudo bash -s -- --with-smart
+```
+
+This writes `heimdall-agent.service.d/smart.conf`, which later reinstalls keep. Remove it by
+installing with `WITH_SMART=0`. **Upgrading** from an agent unit that had disk access turns drive health off;
+run the command above once to keep it.
+
 ### Bare-metal agent (`--with-trivy`)
 
 The easiest way to install Trivy alongside the agent and enable host posture in one step:
@@ -177,6 +191,9 @@ trivy rootfs --quiet --format json --scanners vuln,misconfig <root>
 ```
 
 Secrets/license scanners are **not** enabled for posture v1.
+
+Before upload the agent keeps only the fields the hub reads, with long text cut to 500 bytes. A report still over 9 MiB
+loses descriptions and resolutions, then LOW/UNKNOWN and then MEDIUM findings (logged as `dropped N findings`); CRITICAL and HIGH are always sent.
 
 ## UI walkthrough
 

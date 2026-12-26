@@ -55,6 +55,27 @@ A second pass read every route handler, the auth stack, outbound fetch, backup, 
 | R13 | P2 | Export redaction missed webhook URLs and nested keys; 5xx bodies echoed driver/IdP error text; LIKE wildcards unescaped; `javascript:` advisory URLs stored; WebAuthn challenges never expired; any org could flip the hub-wide pause; OIDC `redirect_uri` from Host header | **Fixed** |
 | R14 | P1 | Deploy defaults: Postgres password `heimdall` published on 0.0.0.0, plaintext in Helm; no container `securityContext`; host root mounted by default; unauthenticated OTLP receivers on 0.0.0.0; CI without `permissions:` and tag-pinned actions; installers accepted http hubs; token on argv with `set -x` | **Fixed** — see `docs/deploy.md` and `docs/runbooks/` for upgrade notes |
 
+## 2026-12-25 review
+
+Each change has a regression test. Several of these areas were also fixed on `main` while the review was open (phases 56 to 63); the table describes what the hub does now.
+
+| Area | Behaviour now |
+| --- | --- |
+| MCP without a static token | A bearer is always required, including from localhost |
+| OAuth sessions and tokens | Bound to a user and session version, re-checked on every use; disabled users and admins without MFA are refused |
+| OAuth authorize | Credentials and consent come from the POST body only, and a cross-origin POST is refused |
+| OAuth endpoints | Body size caps; rate limits on register and token; per-user MFA attempt limit shared with the dashboard |
+| MCP scopes | A scope string with only unknown names grants no tools; standard identity scopes are ignored |
+| Log threat rules | Matching limited to the first 8000 characters; two patterns rewritten to run in linear time |
+| Notification preferences | Org-wide delivery follows enabled operators and admins; viewers and disabled users are left out |
+| Integration tokens | Minted on first read only for users with settings write permission |
+| Certificate expiry probe | Uses the outbound address guard and `HEIMDALL_ALLOW_PRIVATE_HOSTS` |
+| Publish build and tests | Run on a throwaway copy of the snapshot with a minimal environment |
+| Trivy install (`WITH_TRIVY=1`) | Pinned version with a per-arch SHA256; a mismatch installs nothing |
+| Agent HTTP client | Redirects are refused |
+| Compose public URL and cookie flags | Read from the environment or env file; local HTTP values are the defaults |
+| Bare-metal agent unit | No capabilities or raw disk access unless requested, including on upgrade; SMART is opt-in (`--with-smart`) |
+
 ### Known limitations (accepted, documented)
 
 - **Client IP without a proxy.** Next.js route handlers do not expose the socket address. Without `HEIMDALL_TRUST_PROXY`, per-IP buckets (login, setup, unauthenticated ingest) are shared by all clients, so one client can exhaust them. Run the hub behind a reverse proxy and set `HEIMDALL_TRUST_PROXY`.

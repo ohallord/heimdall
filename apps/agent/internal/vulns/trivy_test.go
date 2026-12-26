@@ -1,10 +1,15 @@
 package vulns
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -179,4 +184,160 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+// rootfsReport runs ScanRootfs against a fake trivy that prints report.
+func rootfsReport(t *testing.T, report any) []byte {
+	t.Helper()
+	dir := t.TempDir()
+	raw, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportPath := filepath.Join(dir, "report.json")
+	if err := os.WriteFile(reportPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(dir, "trivy")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ncat '"+reportPath+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HEIMDALL_TRIVY_BIN", script)
+	root := filepath.Join(dir, "root")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := ScanRootfs(root, 0)
+	if err != nil {
+		t.Fatalf("ScanRootfs: %v", err)
+	}
+	return out
+}
+
+func TestScanRootfsKeepsOnlyWhatTheHubReads(t *testing.T) {
+	// The leading byte puts the 500-byte cut inside a two-byte rune.
+	long := "a" + strings.Repeat("é", 4000)
+	refs := []string{strings.Repeat("https://example.com/", 100)}
+	var vulns []map[string]any
+	for i := range 2000 {
+		vulns = append(vulns, map[string]any{
+			"VulnerabilityID": fmt.Sprintf("CVE-%d", i), "PkgName": "pkg", "InstalledVersion": "1",
+			"FixedVersion": "", "Severity": "HIGH", "Title": long, "Description": long,
+			"PrimaryURL": "https://example.com/cve", "References": refs,
+		})
+	}
+	out := rootfsReport(t, map[string]any{
+		"SchemaVersion": 2,
+		"Results": []map[string]any{
+			{"Target": "clean", "Type": "debian"},
+			{"Target": "os", "Type": "debian", "Vulnerabilities": vulns},
+			{"Target": "conf", "Misconfigurations": []map[string]any{{
+				"ID": "DS-1", "AVDID": "AVD-1", "CheckID": "C-1", "Title": long, "Message": long,
+				"Description": long, "Severity": "CRITICAL", "PrimaryURL": "https://example.com/m",
+				"Resolution": long, "CauseMetadata": map[string]any{"Code": refs},
+			}}},
+		},
+	})
+
+	if len(out) > 9<<20 {
+		t.Fatalf("report is %d bytes, over the 9 MiB budget", len(out))
+	}
+	for _, unwanted := range []string{"SchemaVersion", "References", "CauseMetadata", "FixedVersion", `"clean"`} {
+		if strings.Contains(string(out), unwanted) {
+			t.Errorf("report still has %s", unwanted)
+		}
+	}
+	var got struct {
+		Results []struct {
+			Target, Type                       string
+			Vulnerabilities, Misconfigurations []map[string]string
+		}
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("json: %v", err)
+	}
+	if len(got.Results) != 2 || len(got.Results[0].Vulnerabilities) != 2000 || len(got.Results[1].Misconfigurations) != 1 {
+		t.Fatalf("findings were lost")
+	}
+	if got.Results[0].Target != "os" || got.Results[0].Type != "debian" {
+		t.Errorf("target/type = %q/%q", got.Results[0].Target, got.Results[0].Type)
+	}
+	m := got.Results[1].Misconfigurations[0]
+	for _, k := range []string{"ID", "AVDID", "CheckID", "Severity", "PrimaryURL"} {
+		if m[k] == "" {
+			t.Errorf("misconfiguration lost %s", k)
+		}
+	}
+	want := "a" + strings.Repeat("é", 249)
+	for _, k := range []string{"Title", "Message", "Description", "Resolution"} {
+		if m[k] != want {
+			t.Errorf("%s is %d bytes, want %d", k, len(m[k]), len(want))
+		}
+	}
+}
+
+func TestScanRootfsDropsLowestSeveritiesOverBudget(t *testing.T) {
+	long := strings.Repeat("x", 500)
+	findings := func(counts map[string]int) map[string]any {
+		var list []map[string]any
+		for severity, n := range counts {
+			for i := range n {
+				list = append(list, map[string]any{
+					"VulnerabilityID": fmt.Sprintf("CVE-%s-%d", severity, i),
+					"Severity":        severity, "Title": long, "Description": long,
+				})
+			}
+		}
+		return map[string]any{"Results": []map[string]any{{"Target": "os", "Vulnerabilities": list}}}
+	}
+	// Each finding is about 600 bytes without its description.
+	for _, tc := range []struct {
+		name   string
+		in     map[string]int
+		want   map[string]int
+		logged string
+	}{
+		{"descriptions only", map[string]int{"LOW": 10000}, map[string]int{"LOW": 10000}, ""},
+		{"low and unknown", map[string]int{"CRITICAL": 10, "MEDIUM": 10, "LOW": 9000, "UNKNOWN": 9000},
+			map[string]int{"CRITICAL": 10, "MEDIUM": 10}, "dropped 18000 findings (LOW 9000, UNKNOWN 9000)"},
+		{"medium", map[string]int{"HIGH": 10, "MEDIUM": 18000, "LOW": 5},
+			map[string]int{"HIGH": 10}, "dropped 18005 findings (MEDIUM 18000, LOW 5)"},
+		{"never high", map[string]int{"CRITICAL": 9000, "HIGH": 9000},
+			map[string]int{"CRITICAL": 9000, "HIGH": 9000}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			log.SetOutput(&logs)
+			defer log.SetOutput(os.Stderr)
+
+			out := rootfsReport(t, findings(tc.in))
+			var got struct {
+				Results []struct {
+					Vulnerabilities []struct{ Severity, Description string }
+				}
+			}
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatalf("json: %v", err)
+			}
+			counts := map[string]int{}
+			for _, r := range got.Results {
+				for _, v := range r.Vulnerabilities {
+					counts[v.Severity]++
+					if v.Description != "" {
+						t.Fatal("description kept in an over-budget report")
+					}
+				}
+			}
+			if !maps.Equal(counts, tc.want) {
+				t.Errorf("kept %v, want %v", counts, tc.want)
+			}
+			if tc.logged == "" {
+				if strings.Contains(logs.String(), "dropped") {
+					t.Errorf("unexpected drop log: %s", logs.String())
+				}
+			} else if !strings.Contains(logs.String(), tc.logged) {
+				t.Errorf("log = %q, want %q", logs.String(), tc.logged)
+			}
+		})
+	}
 }

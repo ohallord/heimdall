@@ -26,8 +26,8 @@
 #   TRIVY_BIN        Trivy binary install path (default: ${INSTALL_DIR}/trivy)
 #   --with-trivy     CLI alias for WITH_TRIVY=1
 #   WITH_SMART=1     Grant what smartctl needs for disk health: group disk, CAP_SYS_ADMIN and
-#                    CAP_SYS_RAWIO, as a systemd drop-in (default: off; an install that already
-#                    has the disk group keeps it). WITH_SMART=0 removes the drop-in.
+#                    CAP_SYS_RAWIO, as a systemd drop-in (default: off; only an earlier
+#                    opt-in carries over an upgrade). WITH_SMART=0 removes the drop-in.
 #   --with-smart     CLI alias for WITH_SMART=1
 #   --uninstall      Stop + disable the unit; remove binary, unit, env file (PURGE=1 also state dir)
 set -euo pipefail
@@ -79,7 +79,7 @@ Environment:
   TRIVY_VERSION          Trivy release to download (default: 0.77.0)
   TRIVY_SHA256           tarball SHA256; required when TRIVY_VERSION is overridden
   WITH_SMART=1           S.M.A.R.T. disk health: group disk + CAP_SYS_ADMIN/CAP_SYS_RAWIO
-                         (root-equivalent; default off, kept if already granted; 0 turns it off)
+                         (root-equivalent; default off, an earlier opt-in is kept; 0 turns it off)
   --with-smart           CLI alias for WITH_SMART=1
 
 For agent + OpenTelemetry Collector (metrics + logs), prefer:
@@ -265,13 +265,18 @@ disk_grants() {
 }
 
 # Must run before the unit is replaced: an older unit granted the disk group itself.
+# Only an earlier opt-in (our drop-in) carries over.
 decide_smart() {
   [[ -z "$WITH_SMART" ]] || return 0
-  if [[ -n "$(disk_grants)" ]]; then
+  if [[ -f "${DESTDIR}${SMART_DROPIN}" ]]; then
     WITH_SMART=1
-    echo "S.M.A.R.T.: keeping SMART disk health enabled (this install already has the disk group; WITH_SMART=0 turns it off)"
+    echo "S.M.A.R.T.: keeping SMART disk health enabled (WITH_SMART=0 turns it off)"
+    return 0
+  fi
+  WITH_SMART=0
+  if [[ -n "$(disk_grants)" ]]; then
+    echo "S.M.A.R.T. disk health is now off unless requested; this install had disk access before (WITH_SMART=1 or --with-smart enables it)"
   else
-    WITH_SMART=0
     echo "S.M.A.R.T. disk health is off (WITH_SMART=1 or --with-smart enables it)"
   fi
 }

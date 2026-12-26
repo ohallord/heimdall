@@ -5,6 +5,9 @@ on:
     branches: [main, "cursor/**"]
   pull_request:
     branches: [main]
+  # Weekly, so advisories published after the last push still fail a run.
+  schedule:
+    - cron: "0 7 * * 1"
 
 # Least privilege: no job writes to the repo, packages, or PRs.
 permissions:
@@ -47,7 +50,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.x"
+          go-version: "1.27.x"
           check-latest: true
           cache-dependency-path: apps/agent/go.sum
       - run: go test ./...
@@ -70,7 +73,7 @@ jobs:
           cache-dependency-path: apps/hub/package-lock.json
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.x"
+          go-version: "1.27.x"
           check-latest: true
           cache-dependency-path: apps/agent/go.sum
       - name: Install hub deps and build
@@ -207,6 +210,8 @@ jobs:
         run: ./scripts/test-deploy-cluster-helm.sh
       - name: deploy-cluster.sh fails closed when k3s import needs sudo
         run: ./scripts/test-deploy-cluster-import.sh
+      - name: Weekly security review never reports a false clean
+        run: ./scripts/tests/test-security-review.sh
       - name: OTel install scripts (Phase 28)
         run: |
           ./scripts/test-install-otelcol.sh

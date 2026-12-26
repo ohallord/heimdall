@@ -115,7 +115,8 @@ export const DEFAULT_LOG_RULES: readonly LogRule[] = [
       /cmd\.asp/i,
       /wget\s+.*\|\s*(ba)?sh/i,
       /curl\s+.*\|\s*(ba)?sh/i,
-      /curl\s+.*-o\s+\/tmp\/.*&&\s*chmod\s+\+x/i,
+      // Lookaheads keep this linear: only the first `curl` and `-o /tmp/` per line are tried.
+      /^(?=(.*?curl\s))\1(?=(.*?-o\s+\/tmp\/))\2.*?&&\s*chmod\s+\+x/im,
     ],
   },
   {
@@ -128,7 +129,7 @@ export const DEFAULT_LOG_RULES: readonly LogRule[] = [
       /chmod\s+[0-7]*[4-7][0-7]{2}\b/i,
       /chmod\s+u\+s\b/i,
       /chown\s+root:.*\s+\/tmp\//i,
-      /echo\s+.*\s*>>\s*\/etc\/sudoers/i,
+      /^(?=(.*?echo\s))\1.*?>>\s*\/etc\/sudoers/im,
       /visudo/i,
       /setcap\s+.*\+ep\b/i,
       /newgrp\s+root/i,

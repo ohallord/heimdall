@@ -669,8 +669,8 @@ export async function unmuteAlertEvent(input: {
 }
 
 /**
- * Preferences that shape delivery to the org's channels. Viewers' are left out: a read-only
- * role must not be able to silence them.
+ * Preferences that shape delivery to the org's channels. Viewers' are left out (a read-only
+ * role must not be able to silence them), and so are disabled users'.
  */
 export async function listNotificationPrefs(
   orgId: string,
@@ -679,7 +679,7 @@ export async function listNotificationPrefs(
   const result = await db.query<NotificationPrefsRow>(
     `SELECT p.* FROM user_notification_prefs p
      JOIN users u ON u.id = p.user_id
-     WHERE p.org_id = $1 AND u.role <> 'viewer'`,
+     WHERE p.org_id = $1 AND u.role <> 'viewer' AND u.disabled_at IS NULL`,
     [orgId],
   );
   return result.rows;

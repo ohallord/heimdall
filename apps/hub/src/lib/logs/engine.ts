@@ -31,6 +31,9 @@ export function highestSeverity(
   );
 }
 
+/** Rules only look at this much of a line (also the stored length). */
+const MAX_RULE_LINE = 8000;
+
 /** Evaluate one log line against the rule pack. */
 export function evaluateLogLine(
   line: string,
@@ -38,10 +41,11 @@ export function evaluateLogLine(
 ): EvaluatedLine {
   const matches: LogMatch[] = [];
   const text = line ?? "";
+  const scanned = text.slice(0, MAX_RULE_LINE);
   for (const rule of rules) {
     for (const pattern of rule.patterns) {
       pattern.lastIndex = 0;
-      if (pattern.test(text)) {
+      if (pattern.test(scanned)) {
         matches.push({
           ruleId: rule.id,
           ruleName: rule.name,

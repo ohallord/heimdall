@@ -18,6 +18,8 @@ export type McpScope = keyof typeof SCOPE_GROUPS;
 
 const SCOPE_NAMES = new Set<string>(Object.keys(SCOPE_GROUPS));
 
+const IDENTITY_SCOPES = new Set(["openid", "profile", "email", "offline_access"]);
+
 function validScope(s: string): s is McpScope {
   return SCOPE_NAMES.has(s);
 }
@@ -47,7 +49,9 @@ export function parseScopes(raw?: string | null): McpScope[] | null {
  */
 export function scopesFromOAuthScopeParam(raw?: string | null): McpScope[] | null {
   if (!raw?.trim()) return null;
-  const parts = raw.split(/[\s,]+/).filter(Boolean);
+  // Standard OIDC scope names say nothing about which tools a client may use.
+  const parts = raw.split(/[\s,]+/).filter((part) => part && !IDENTITY_SCOPES.has(part));
+  if (parts.length === 0) return null;
   // "mcp" alone means unrestricted
   if (parts.includes("mcp")) return null;
   const scopes: McpScope[] = [];
