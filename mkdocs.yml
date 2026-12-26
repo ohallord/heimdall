@@ -76,7 +76,8 @@ nav:
       - Comparison: user-guide/comparison.md
   - Topics:
       - Kubernetes monitoring: topics/kubernetes-monitoring.md
-      - UniFi alerts: topics/unifi-monitoring.md
+      - UniFi alarms to Discord or Slack: topics/unifi-monitoring.md
+      - Monitoring behind NAT: topics/monitor-behind-nat.md
       - Passkeys, TOTP and SSO: topics/passkey-mfa.md
       - Alert channels and webhooks: topics/webhook-alerts.md
       - UniFi setup: unifi.md

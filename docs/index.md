@@ -91,7 +91,7 @@ Prefer Kubernetes? See the [Helm install](user-guide/installation.md). Not sure 
 -   [**User guide**](user-guide/overview.md): concepts, install, upgrades, how-tos
 -   [**Reference**](reference/configuration.md): configuration, agent CLI, HTTP API
 -   [**Kubernetes monitoring**](topics/kubernetes-monitoring.md): Helm install, pods, exposure
--   [**UniFi alerts**](topics/unifi-monitoring.md): Alarm Manager webhooks
+-   [**UniFi alarms to Discord or Slack**](topics/unifi-monitoring.md): Alarm Manager webhooks
 -   [**Passkeys and SSO**](topics/passkey-mfa.md): TOTP, WebAuthn, OIDC
 -   [**Alert channels**](topics/webhook-alerts.md): Slack, ntfy, PagerDuty and more
 -   [**OpenTelemetry**](otel.md): send metrics, logs and traces

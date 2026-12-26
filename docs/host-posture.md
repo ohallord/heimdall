@@ -1,10 +1,11 @@
 ---
+title: Scan Linux servers for vulnerabilities with Trivy
 description: "Scan Linux hosts for vulnerabilities with Trivy and see the findings next to host health in a self-hosted monitoring console."
 ---
 
-# Host posture (Phase 13)
+# Scan Linux servers for vulnerabilities with Trivy
 
-Scan a server’s root filesystem with Trivy and show OS package CVEs plus misconfigs in Heimdall as findings source **`host_posture`**.
+Heimdall Monitoring runs [Trivy](https://trivy.dev/) against a server's root filesystem. In the dashboard you get package CVEs and misconfigurations for each host, a fleet-wide **Host posture** filter, a label showing whether the affected software was in use, and alarms for High and above by default. These findings use the source **`host_posture`**.
 
 Trivy is **optional** — the default distroless agent image does not include it. Without Trivy, metrics/containers/K8s still work; posture scans soft-skip.
 
@@ -259,6 +260,9 @@ trivy rootfs --quiet --format json --scanners vuln,misconfig /
 
 ## Related
 
+- [Monitor servers behind NAT without opening inbound ports](topics/monitor-behind-nat.md)
+- [Send UniFi alarms to Discord or Slack](topics/unifi-monitoring.md)
+- [How Heimdall Monitoring compares](user-guide/comparison.md)
 - Deploy matrix + short posture table: [`deploy.md`](deploy.md)
 - Agent install: [`../scripts/install-agent.sh`](https://github.com/ohallord/heimdall/blob/main/scripts/install-agent.sh)
 - One-shot scan helper: [`../scripts/scan-host-posture.sh`](https://github.com/ohallord/heimdall/blob/main/scripts/scan-host-posture.sh)

@@ -2,7 +2,7 @@
 description: "Send OpenTelemetry metrics, logs and traces to Heimdall Monitoring over OTLP/HTTP for self-hosted APM."
 ---
 
-# OpenTelemetry metrics, logs & traces (Phases 14 / 23 / 29)
+# OpenTelemetry metrics, logs & traces
 
 Heimdall accepts **OTLP/HTTP JSON**:
 

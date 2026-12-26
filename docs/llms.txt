@@ -9,6 +9,9 @@ This is not the linuxserver.io Heimdall application dashboard.
 - [Overview](https://ohallord.github.io/heimdall/user-guide/overview/): what it is and how the parts fit
 - [Installation](https://ohallord.github.io/heimdall/user-guide/installation/): Docker Compose and Helm
 - [Features](https://ohallord.github.io/heimdall/user-guide/features/)
+- [Send UniFi alarms to Discord or Slack](https://ohallord.github.io/heimdall/topics/unifi-monitoring/)
+- [Scan Linux servers for vulnerabilities with Trivy](https://ohallord.github.io/heimdall/host-posture/)
+- [Monitor servers behind NAT without opening inbound ports](https://ohallord.github.io/heimdall/topics/monitor-behind-nat/)
 - [Comparison](https://ohallord.github.io/heimdall/user-guide/comparison/): against Prometheus, Uptime Kuma, Beszel, Netdata and Datadog
 - [Configuration reference](https://ohallord.github.io/heimdall/reference/configuration/)
 - [HTTP API](https://ohallord.github.io/heimdall/reference/api/)

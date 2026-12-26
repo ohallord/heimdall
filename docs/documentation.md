@@ -19,6 +19,8 @@ Start with the section that matches what you are doing.
 Integration guides (detailed, per feature):
 [OpenTelemetry](otel.md) · [UniFi](unifi.md) · [Runtime threats (Falco)](runtime.md) · [Host posture (Trivy)](host-posture.md) · [Network security](network-security.md) · [Compose → Kubernetes migration](migrate-compose-to-k8s.md)
 
+Common tasks: [Send UniFi alarms to Discord or Slack](topics/unifi-monitoring.md) · [Scan Linux servers for vulnerabilities](host-posture.md) · [Monitor servers behind NAT](topics/monitor-behind-nat.md)
+
 Deployment deep dive: [deploy.md](deploy.md) (every install path, request protection, secrets at rest, outbound SSRF guard).
 
 ## Reference

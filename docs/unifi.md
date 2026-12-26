@@ -27,7 +27,7 @@ Heimdall does **not** replace the UniFi Network application. Local API polling i
    — or custom header `X-Heimdall-Token: <token>`
 6. Save and use **Test** if available
 
-Recommended triggers: internet disconnected, high latency, packet loss, device offline.
+Recommended triggers: internet disconnected, high latency, packet loss, device offline. Only events rated critical send a notification, so latency and packet loss events may be recorded without notifying.
 
 ## What Heimdall stores
 
@@ -38,7 +38,7 @@ Recommended triggers: internet disconnected, high latency, packet loss, device o
 | Device | Network `parameters.UNIFIhost`, or first Protect `triggers[].device` |
 | Category | Network `UNIFIcategory` (+ optional `UNIFIsubCategory`) |
 | Payload | `source: "unifi"` plus name/device/category and raw JSON |
-| Notify | **critical** → every enabled notification channel (pause and quiet hours apply) |
+| Notify | **critical** → every enabled notification channel (pause applies; quiet hours do not hold back critical alerts) |
 
 On **Dashboard → Network**, UniFi alerts are grouped by category (or alarm name), then device. See also [network-security.md](network-security.md) for K8s exposure on the same page.
 
