@@ -3,9 +3,13 @@ package vulns
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -33,11 +37,86 @@ func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, error) {
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
 	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve scan root: %w", err)
+	}
+	skip := unreadableFiles(root)
+	if len(skip) > 0 {
+		log.Printf("host posture: skipping %d files this user cannot read", len(skip))
+	}
+	config, err := writeSkipConfig(skip)
+	if err != nil {
+		return nil, fmt.Errorf("write trivy config: %w", err)
+	}
+	defer os.Remove(config)
 	return runTrivy(timeout,
 		"rootfs", "--quiet", "--format", "json",
 		"--scanners", "vuln,misconfig",
+		"--config", config,
 		root,
 	)
+}
+
+// unreadableFiles lists the regular files under root that this process may not
+// open. Trivy's post-analyzers (the misconfig walk among them) abort the whole
+// scan on the first one, so they are skipped rather than given to the agent.
+func unreadableFiles(root string) []string {
+	var files []string
+	// The callback never returns an error: an unreadable directory is passed over
+	// here as Trivy passes over it.
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			// Trivy does not scan these either.
+			switch rel, _ := filepath.Rel(root, path); rel {
+			case "proc", "sys", "dev":
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		f, err := os.Open(path)
+		if errors.Is(err, fs.ErrPermission) {
+			files = append(files, path)
+		} else if err == nil {
+			_ = f.Close()
+		}
+		return nil
+	})
+	return files
+}
+
+// Trivy reads skip-files as glob patterns.
+var globEscaper = strings.NewReplacer(
+	`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`, `{`, `\{`, `}`, `\}`,
+)
+
+// writeSkipConfig writes a temporary Trivy config naming files to skip. A config
+// file, unlike --skip-files, has no argument-length limit and keeps commas in
+// file names. The caller removes it.
+func writeSkipConfig(files []string) (string, error) {
+	patterns := make([]string, 0, len(files))
+	for _, f := range files {
+		patterns = append(patterns, globEscaper.Replace(f))
+	}
+	f, err := os.CreateTemp("", "heimdall-trivy-*.yaml")
+	if err != nil {
+		return "", err
+	}
+	// JSON is valid YAML.
+	err = json.NewEncoder(f).Encode(map[string]any{
+		"scan": map[string]any{"skip-files": patterns},
+	})
+	if err = errors.Join(err, f.Close()); err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }
 
 // ResolveHostRoot picks HEIMDALL_HOST_ROOT, else /host if present, else /.

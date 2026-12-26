@@ -52,6 +52,11 @@ the script (x86_64 and aarch64), and replaces an installed binary of another ver
 to `${INSTALL_DIR}/trivy`, and writes `HEIMDALL_HOST_POSTURE=1` + `HEIMDALL_TRIVY_BIN` to
 `/etc/heimdall/agent.env` automatically.
 
+The agent runs as an unprivileged user. Files under the scan root that it cannot open are left
+out of the scan, and the agent logs how many (`host posture: skipping N files this user cannot
+read`). Trivy would otherwise abort the whole scan on the first one. Do not widen file
+permissions to include them.
+
 ### Kubernetes (Helm)
 
 ```bash

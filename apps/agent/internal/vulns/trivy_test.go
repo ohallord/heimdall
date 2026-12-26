@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -86,6 +87,67 @@ func TestScanRootfsWithFakeTrivy(t *testing.T) {
 	var parsed map[string]any
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		t.Fatalf("json: %v", err)
+	}
+}
+
+// Trivy aborts the whole rootfs scan when a post-analyzer opens a file it cannot
+// read, so every such file has to be named in skip-files.
+func TestScanRootfsSkipsUnreadableFiles(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read every file")
+	}
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root")
+	etc := filepath.Join(root, "etc")
+	if err := os.MkdirAll(etc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path string, mode os.FileMode) {
+		if err := os.WriteFile(path, []byte("{}"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readable := filepath.Join(etc, "readable.json")
+	write(readable, 0o644)
+	write(filepath.Join(etc, "secret.json"), 0)
+	write(filepath.Join(etc, "a[1]{b,c}*?.json"), 0)
+
+	// The fake trivy keeps a copy of whatever --config file it was given.
+	configCopy := filepath.Join(dir, "config-copy")
+	script := filepath.Join(dir, "trivy")
+	content := `#!/bin/sh
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--config" ]; then cp "$2" '` + configCopy + `'; fi
+  shift
+done
+echo '{"Results":[]}'
+`
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HEIMDALL_TRIVY_BIN", script)
+
+	if _, err := ScanRootfs(root, 0); err != nil {
+		t.Fatalf("ScanRootfs: %v", err)
+	}
+	raw, err := os.ReadFile(configCopy)
+	if err != nil {
+		t.Fatalf("trivy got no config file: %v", err)
+	}
+	var cfg struct {
+		Scan struct {
+			SkipFiles []string `json:"skip-files"`
+		} `json:"scan"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	want := []string{
+		filepath.Join(etc, `a\[1\]\{b,c\}\*\?.json`),
+		filepath.Join(etc, "secret.json"),
+	}
+	if !slices.Equal(cfg.Scan.SkipFiles, want) {
+		t.Fatalf("skip-files = %q, want %q", cfg.Scan.SkipFiles, want)
 	}
 }
 
