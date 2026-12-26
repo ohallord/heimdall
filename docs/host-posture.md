@@ -194,6 +194,8 @@ Secrets/license scanners are **not** enabled for posture v1.
 
 Snap and container runtime directories are **not** scanned: `snap`, `var/lib/snapd`, `var/snap`,
 `var/lib/rancher`, `var/lib/docker`, `var/lib/containerd` and `var/lib/kubelet` under the scan root.
+Neither are `run`, `tmp` and `var/tmp`, whose files come and go during a scan. If Trivy still meets
+a file it cannot open, the agent scans again without it, up to three times.
 
 The upload has a 5-minute timeout. When one batch has more than 10 findings that would raise an alarm,
 the hub raises one summary alarm per source and agent, with one notification per channel, instead of

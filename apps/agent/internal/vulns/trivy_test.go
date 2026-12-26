@@ -156,6 +156,59 @@ echo '{"Results":[]}'
 	}
 }
 
+// A file can appear, or lose its permissions, between the walk and Trivy opening
+// it. The scan is run again without it.
+func TestScanRootfsRetriesWithoutAFileTrivyCouldNotOpen(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	late := filepath.Join(root, "late: [1].json")
+	configCopy := filepath.Join(dir, "config-copy")
+	ran := filepath.Join(dir, "ran")
+	script := filepath.Join(dir, "trivy")
+	content := `#!/bin/sh
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--config" ]; then cp "$2" '` + configCopy + `'; fi
+  shift
+done
+if [ ! -e '` + ran + `' ]; then
+  touch '` + ran + `'
+  echo 'FATAL ansible scan error: walk error open ` + late + `: permission denied: open ` + late + `: permission denied' >&2
+  exit 1
+fi
+echo '{"Results":[]}'
+`
+	if err := os.WriteFile(script, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HEIMDALL_TRIVY_BIN", script)
+
+	_, coverage, err := ScanRootfs(root, 0)
+	if err != nil {
+		t.Fatalf("ScanRootfs: %v", err)
+	}
+	raw, err := os.ReadFile(configCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Scan struct {
+			SkipFiles []string `json:"skip-files"`
+		} `json:"scan"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	if want := []string{filepath.Join(root, `late: \[1\].json`)}; !slices.Equal(cfg.Scan.SkipFiles, want) {
+		t.Fatalf("skip-files = %q, want %q", cfg.Scan.SkipFiles, want)
+	}
+	if want := []string{"late: [1].json"}; !slices.Equal(coverage.UnreadablePaths, want) {
+		t.Fatalf("unreadable = %q, want %q", coverage.UnreadablePaths, want)
+	}
+}
+
 func TestResolveHostRoot(t *testing.T) {
 	t.Setenv("HEIMDALL_HOST_ROOT", "/custom/root")
 	if got := ResolveHostRoot(); got != "/custom/root" {
@@ -356,6 +409,7 @@ func TestScanRootfsSkipsSnapAndContainerRuntimeDirs(t *testing.T) {
 	skipped := []string{
 		"snap", "var/lib/snapd", "var/snap", "var/lib/rancher",
 		"var/lib/docker", "var/lib/containerd", "var/lib/kubelet",
+		"run", "tmp", "var/tmp",
 	}
 	for _, rel := range skipped {
 		sub := filepath.Join(root, rel)

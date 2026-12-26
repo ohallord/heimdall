@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -47,17 +48,7 @@ func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, Coverage, 
 	if len(skip) > 0 {
 		log.Printf("host posture: skipping %d files this user cannot read", len(skip))
 	}
-	config, err := writeSkipConfig(root, skip)
-	if err != nil {
-		return nil, Coverage{}, fmt.Errorf("write trivy config: %w", err)
-	}
-	defer os.Remove(config)
-	report, err := runTrivy(timeout,
-		"rootfs", "--quiet", "--format", "json",
-		"--scanners", "vuln,misconfig",
-		"--config", config,
-		root,
-	)
+	report, skip, err := scanSkipping(root, skip, timeout)
 	if err != nil {
 		return nil, Coverage{}, err
 	}
@@ -66,6 +57,44 @@ func ScanRootfs(root string, timeout time.Duration) (json.RawMessage, Coverage, 
 		return nil, Coverage{}, err
 	}
 	return trimmed, newCoverage(dropped, root, append(skip, skipDirs...)), nil
+}
+
+// maxRetries bounds the reruns for files the walk did not catch.
+const maxRetries = 3
+
+// unopened matches the file Trivy gave up on.
+var unopened = regexp.MustCompile(`walk error open (.+?): permission denied`)
+
+// scanSkipping scans root without the skip files. A file that appears after the
+// walk (or that only Trivy is refused) aborts the scan, so it is added to the list
+// and the scan is run again. The returned list is what the last run skipped.
+func scanSkipping(root string, skip []string, timeout time.Duration) (json.RawMessage, []string, error) {
+	for retry := 0; ; retry++ {
+		report, err := scanOnce(root, skip, timeout)
+		if err == nil {
+			return report, skip, nil
+		}
+		m := unopened.FindStringSubmatch(err.Error())
+		if m == nil || retry == maxRetries || slices.Contains(skip, m[1]) {
+			return nil, nil, err
+		}
+		log.Printf("host posture: trivy could not open %s, scanning again without it", m[1])
+		skip = append(skip, m[1])
+	}
+}
+
+func scanOnce(root string, skip []string, timeout time.Duration) (json.RawMessage, error) {
+	config, err := writeSkipConfig(root, skip)
+	if err != nil {
+		return nil, fmt.Errorf("write trivy config: %w", err)
+	}
+	defer os.Remove(config)
+	return runTrivy(timeout,
+		"rootfs", "--quiet", "--format", "json",
+		"--scanners", "vuln,misconfig",
+		"--config", config,
+		root,
+	)
 }
 
 // Coverage says what a rootfs report does not cover, so that the hub does not take
@@ -95,10 +124,12 @@ func newCoverage(dropped []string, root string, paths []string) Coverage {
 }
 
 // skippedDirs, relative to the scan root, hold snap and container filesystems
-// rather than the host's own.
+// rather than the host's own, or runtime and temporary files that come and go
+// while the scan runs.
 var skippedDirs = []string{
 	"snap", "var/lib/snapd", "var/snap", "var/lib/rancher",
 	"var/lib/docker", "var/lib/containerd", "var/lib/kubelet",
+	"run", "tmp", "var/tmp",
 }
 
 // unreadable lists the regular files and the directories under root that this
