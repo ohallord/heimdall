@@ -45,3 +45,6 @@ apps/agent/bin/
 
 # rendered Helm output
 /.out
+
+# local code knowledge graph
+.codebase-memory/
