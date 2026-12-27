@@ -234,7 +234,7 @@ function LoginInner() {
       )}
       <footer className="text-center font-mono text-xs text-muted">
         <a
-          href="https://ohallord.github.io/heimdall/"
+          href="https://heimdallmonitoring.dev/"
           target="_blank"
           rel="noreferrer"
           className="underline hover:text-foreground"

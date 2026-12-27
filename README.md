@@ -23,7 +23,7 @@ I built this because I needed a single place to monitor my homelab. It started a
 - **Homelab to small fleet.** Designed for one person or a small team managing tens of servers, not a cloud-scale platform.
 - **Docker Compose or Helm.** One guided installer covers both: the hub plus Postgres, with no message queue to operate.
 
-**Docs:** [ohallord.github.io/heimdall](https://ohallord.github.io/heimdall/) · [How it compares to Prometheus, Uptime Kuma, Beszel, Netdata and Datadog](https://ohallord.github.io/heimdall/user-guide/comparison/)
+**Docs:** [heimdallmonitoring.dev](https://heimdallmonitoring.dev/) · [How it compares to Prometheus, Uptime Kuma, Beszel, Netdata and Datadog](https://heimdallmonitoring.dev/user-guide/comparison/)
 
 ## What it does
 
