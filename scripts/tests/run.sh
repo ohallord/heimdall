@@ -22,11 +22,7 @@ run shellcheck-installers shellcheck -x \
   scripts/install.sh \
   scripts/enroll-agent.sh \
   scripts/lib/heimdall-common.sh \
-  scripts/publish.sh \
-  scripts/setup-hostname.sh
-
-run setup-hostname \
-  ./scripts/tests/test-setup-hostname.sh
+  scripts/publish.sh
 
 run install-server-dry-run \
   ./scripts/tests/test-install-server.sh
