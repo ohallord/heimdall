@@ -1,3 +1,7 @@
+---
+description: Resolve Heimdall GitHub and GitLab security sync warnings, set the findings alarm threshold and troubleshoot the sync schedule.
+---
+
 # Runbook: Security sync warnings (GitHub / GitLab remotes)
 
 **Dashboard → Security → Sync GitHub / GitLab remotes** lists each warning under the button. The hub

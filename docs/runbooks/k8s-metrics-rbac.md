@@ -1,3 +1,7 @@
+---
+description: The read-only metrics.k8s.io permissions the Heimdall agent uses for node and pod CPU and memory, what happens without them and how to verify.
+---
+
 # Kubernetes usage metrics (metrics.k8s.io) RBAC
 
 Phase 38 tier 3. The agent (not the hub) talks to the Kubernetes API. It now also reads

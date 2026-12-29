@@ -1,3 +1,7 @@
+---
+description: What changes on the first Heimdall upgrade after the security-review hardening, what to do if something breaks and how to verify the deploy.
+---
+
 # Runbook: first upgrade after the security-review hardening
 
 `scripts/deploy-cluster.sh` (Helm `--reset-then-reuse-values` + `values-host-mounts.yaml`) needs no

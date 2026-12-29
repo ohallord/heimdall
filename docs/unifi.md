@@ -1,3 +1,7 @@
+---
+description: "Set up the UniFi Alarm Manager webhook for Heimdall: mint a token, configure the custom webhook, see what is stored, verify it and rotate the token."
+---
+
 # UniFi alerts (Phase 14)
 
 Send UniFi **Alarm Manager** events into Heimdall via a shared-secret webhook. Events appear on **Network** and **Alert history**. Critical severities also fan out to configured notification channels.

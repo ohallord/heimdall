@@ -1,3 +1,7 @@
+---
+description: "Symptoms, causes and fixes after Heimdall security hardening: agent identity errors, secret key problems, rate limits, blocked hosts and CSRF."
+---
+
 # Runbook — Phase 24 hardening (symptoms and fixes)
 
 | Symptom | Cause | Fix |

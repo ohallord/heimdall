@@ -1,3 +1,7 @@
+---
+description: "Find a Heimdall symptom and its fix: agents not appearing, sign-in errors, hub startup messages, missing notifications and OpenTelemetry problems."
+---
+
 # Troubleshooting
 
 Find your symptom below. Each entry gives the likely cause and the fix. Specific incidents have their own runbooks in [`../runbooks/`](../runbooks/).

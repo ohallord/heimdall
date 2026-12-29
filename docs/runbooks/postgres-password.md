@@ -1,3 +1,7 @@
+---
+description: Rotate the bundled Postgres password for Heimdall on Helm or Compose, and fix a hub that cannot authenticate after an upgrade.
+---
+
 # Runbook: Postgres password (bundled Postgres, Compose and Helm)
 
 Postgres sets the password **only when it initialises an empty data volume**. Changing

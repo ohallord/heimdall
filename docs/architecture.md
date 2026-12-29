@@ -1,3 +1,7 @@
+---
+description: "Short overview of the Heimdall hub and outbound agent model: host metrics, containers, sign-in and setup, multi-cluster, Git remotes and backup."
+---
+
 # Architecture
 
 Heimdall uses a **hub + outbound agents** model.

@@ -1,3 +1,7 @@
+---
+description: Short Heimdall how-to recipes for adding servers, alert channels and thresholds, security scans, OpenTelemetry, MFA, SSO, backups and retention.
+---
+
 # How-to guides
 
 Short recipes for common tasks. Each one says which role it needs.

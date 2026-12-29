@@ -1,3 +1,7 @@
+---
+description: Recover a Heimdall Postgres database on Kubernetes that is lost or will not start, with symptoms, known causes, recovery steps and prevention.
+---
+
 # Runbook: Postgres lost / won't start (k8s)
 
 ## Symptoms

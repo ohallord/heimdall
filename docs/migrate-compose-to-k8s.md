@@ -1,3 +1,7 @@
+---
+description: Move a single-server Heimdall install from Docker Compose to Kubernetes with the migration script, keeping the secret key, data and a rollback path.
+---
+
 # Migrate Heimdall: Docker Compose → Kubernetes
 
 For a single server (Compose hub + Postgres + `compose-agent-01` today → full Helm in-cluster). This script is experimental: test it, and keep the Compose volume until you have verified the result.

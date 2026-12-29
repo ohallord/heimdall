@@ -1,3 +1,7 @@
+---
+description: Send runtime events from Falco Sidekick to the Heimdall webhook, store them as security findings, and use hub-side log threat rules without a sensor.
+---
+
 # Runtime threats (Phase 20)
 
 Optional **Falco / Sidekick-compatible** webhook ingest for runtime policy events, plus expanded hub-side log threat rules. Privileged eBPF/Falco is **not** a hard dependency — operators who only stream agent logs still get intrusion-adjacent matches.

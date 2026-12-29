@@ -1,3 +1,7 @@
+---
+description: "Design of the Heimdall agent: the run loop, identity and registration, host, container, Kubernetes, log and vulnerability collectors, and failures."
+---
+
 # Agent design
 
 `heimdall-agent` is one static Go binary (`CGO_ENABLED=0`, `-trimpath`) for linux/amd64 and linux/arm64. The container image is `gcr.io/distroless/base-debian13:nonroot` (glibc, so `nvidia-smi` can run): it has no shell and no Trivy.

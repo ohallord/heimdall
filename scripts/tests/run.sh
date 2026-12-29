@@ -49,6 +49,9 @@ run publish-test-isolation \
 run expose-mcp-ingress \
   ./scripts/tests/test-expose-mcp.sh
 
+run docs-seo \
+  ./scripts/tests/test-docs-seo.sh
+
 if [[ "$fail" -ne 0 ]]; then
   echo "FAILED $fail test group(s)" >&2
   exit 1

@@ -1,3 +1,7 @@
+---
+description: "Commands and flags for heimdall-agent: run, register, collect, scan-image, scan-host, watch-logs and version."
+---
+
 # `heimdall-agent` command reference
 
 ```

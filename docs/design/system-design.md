@@ -1,3 +1,7 @@
+---
+description: "Heimdall system design: goals, components, hub modules, key data flows, deployment topologies and scaling limits."
+---
+
 # System design
 
 **Status:** current as of December 2026.

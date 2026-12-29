@@ -1,3 +1,7 @@
+---
+description: "Deploy Heimdall with Helm, Docker Compose or systemd: container images, required secrets, request protection, backups and agent authentication."
+---
+
 # Deploying Heimdall (self-hosters)
 
 Heimdall ships three first-class install paths: **Helm** (Kubernetes), **Docker Compose** (dev / small fleets), and **standalone** (binary + systemd). License is Apache-2.0. The public tree is the allowlisted snapshot on GitHub.

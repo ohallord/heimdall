@@ -1,3 +1,7 @@
+---
+description: "Heimdall security model: assets, trust boundaries, credentials, authentication, secrets at rest, SSRF protection and known limitations."
+---
+
 # Security model
 
 This document describes how Heimdall is designed to be secure. For the formal review, findings and their dispositions, see [security-review.md](../security-review.md).

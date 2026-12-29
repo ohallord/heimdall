@@ -1,3 +1,7 @@
+---
+description: "Expose the read-only Heimdall MCP endpoint: available tools, named, static and OAuth tokens, tool scopes and a Cloudflare tunnel setup."
+---
+
 # Runbook: expose the read-only MCP endpoint
 
 The hub serves a read-only MCP endpoint at `/mcp` (streamable HTTP, one JSON-RPC call per POST). It reports fleet state for `HEIMDALL_ORG_ID` when that org exists, otherwise the org that has an admin, otherwise the oldest org. It cannot mute, dismiss, enroll, or change anything. Dashboard session cookies do not authorize it.

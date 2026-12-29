@@ -1,3 +1,7 @@
+---
+description: "Index of the Heimdall documentation: user guide, integration guides, reference, design documents, operations runbooks and contributing links."
+---
+
 # Documentation
 
 Heimdall is a self-hosted monitoring hub with lightweight outbound agents. It watches hosts, containers and Kubernetes clusters, and it collects security findings, logs, OpenTelemetry metrics and traces, and network events. It all shows up in one operator console with alerting.

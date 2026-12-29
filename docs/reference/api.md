@@ -1,3 +1,7 @@
+---
+description: "Heimdall HTTP API reference: every endpoint with its authentication method, required permission, error codes and body limits."
+---
+
 # HTTP API reference
 
 All endpoints take and return JSON, except `/install.sh`, `/downloads/*`, the `/status` page and the OAuth endpoints under `/oauth/`. Base path: `https://<hub>`.

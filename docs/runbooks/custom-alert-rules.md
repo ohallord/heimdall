@@ -1,3 +1,7 @@
+---
+description: How custom metric and log alert rules are stored and evaluated in Heimdall, and what to check when a rule does not fire or notify.
+---
+
 # Custom alert rules
 
 User-defined rules from Dashboard → Settings → Custom alert rules (API `/api/v1/alerts/rules`).

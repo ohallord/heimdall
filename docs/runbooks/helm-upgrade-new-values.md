@@ -1,3 +1,7 @@
+---
+description: Fix a Heimdall Helm upgrade that fails with a nil pointer error because new chart defaults were skipped by the reuse-values flag.
+---
+
 # Helm upgrade fails with `nil pointer evaluating interface {}.<key>`
 
 ## Symptom

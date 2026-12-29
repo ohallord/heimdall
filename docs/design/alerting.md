@@ -1,3 +1,7 @@
+---
+description: "How Heimdall alerting works: built-in rules, warn and alarm bands, fingerprints, sustain windows, delivery, quiet hours, mute and recovery."
+---
+
 # Alerting design
 
 Source: `apps/hub/src/lib/alerts/`, evaluation in `src/lib/metrics/ingest.ts` and `src/lib/logs/ingest.ts` (agent offline: `src/lib/alerts/agent-offline.ts`, on a timer).

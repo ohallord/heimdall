@@ -1,3 +1,7 @@
+---
+description: "Heimdall architecture decision records: the context, decision and consequences for agents, database, alerting, secrets, telemetry and the console."
+---
+
 # Architecture decision log
 
 Short records of the decisions that shape Heimdall. Each one gives the context, the decision and its consequences.

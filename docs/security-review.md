@@ -1,3 +1,7 @@
+---
+description: "STRIDE security review of Heimdall: trust boundaries, findings and dispositions, known limitations, hardening shipped and supply chain evidence."
+---
+
 # Heimdall product security review (Phase 22, updated Phase 24 and 2026-11-07)
 
 **Date:** 2026-10-22  

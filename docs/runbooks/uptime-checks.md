@@ -1,3 +1,7 @@
+---
+description: How Heimdall uptime checks run and what counts as down, including heartbeat tokens, ping limits, the public status page and troubleshooting.
+---
+
 # Uptime checks
 
 Synthetic http / keyword / tcp / tls / dns / ping / heartbeat checks run by the hub (Dashboard → **Uptime**, API `/api/v1/uptime`).

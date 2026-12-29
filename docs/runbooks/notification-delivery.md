@@ -1,3 +1,7 @@
+---
+description: How the Heimdall notification outbox retries alerts, how to check the queue and replay dead letters, plus webhook signatures and escalation.
+---
+
 # Notification delivery (outbox)
 
 Alerts are written to a durable outbox (`notification_outbox`) before they are sent, so a failed send or a hub

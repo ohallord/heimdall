@@ -1,6 +1,6 @@
 ---
 title: Alert channels and webhooks
-description: Send Heimdall Monitoring alerts to Slack, Discord, email, SMS, ntfy, Pushover, Telegram, PagerDuty and generic webhooks, and receive UniFi and Falco webhooks. Sustain windows, quiet hours and an SSRF guard.
+description: Send Heimdall Monitoring alerts to Slack, Discord, email, SMS, ntfy, PagerDuty and other channels, and receive UniFi and Falco webhooks.
 ---
 
 # Alert channels and webhooks

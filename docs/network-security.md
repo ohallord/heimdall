@@ -1,3 +1,7 @@
+---
+description: How Heimdall groups UniFi alarms by category and device, and summarizes exposed Kubernetes Services and NetworkPolicy coverage on the Network page.
+---
+
 # Network security depth (Phase 21)
 
 Heimdall deepens network posture without becoming an NMS or full CSPM:

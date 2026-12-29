@@ -1,3 +1,7 @@
+---
+description: What the Heimdall audit log records, how to read it in the console or through the API, how long rows are kept and what happens if a write fails.
+---
+
 # Audit log
 
 The hub records administrative changes in the `audit_log` table so you can answer "who changed this?".

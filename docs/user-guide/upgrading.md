@@ -1,3 +1,7 @@
+---
+description: Upgrade the Heimdall hub and agents safely on Docker Compose, Kubernetes or a standalone install, with backups, post-upgrade checks and rollback.
+---
+
 # Upgrading
 
 Heimdall upgrades in place. The hub applies its database schema changes automatically at startup. Every schema change is additive (`CREATE … IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`), so there is no separate migration step.

@@ -1,3 +1,7 @@
+---
+description: Definitions of Heimdall terms and token prefixes, from agent secret and alarm to fingerprint, quiet hours and watch mounts.
+---
+
 # Glossary
 
 | Term | Meaning |

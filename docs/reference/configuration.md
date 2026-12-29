@@ -1,3 +1,7 @@
+---
+description: Every Heimdall hub and agent environment variable, the installer options, OpenTelemetry filter and sampling settings, and the main Helm values.
+---
+
 # Configuration reference
 
 Heimdall is configured through environment variables. Settings stored in the database, such as thresholds, retention and integrations, are changed in the console and listed in the [features tour](../user-guide/features.md#settings-dashboardsettings).

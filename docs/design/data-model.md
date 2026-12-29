@@ -1,3 +1,7 @@
+---
+description: "The Heimdall database: tables for identity, configuration, telemetry, rollups and alarms, with retention, sizing and backup scope."
+---
+
 # Data model
 
 Schema source of truth: [`apps/hub/db/schema.sql`](https://github.com/ohallord/heimdall/blob/main/apps/hub/db/schema.sql). The hub applies it on every start. Statements are idempotent, and changes are added as `ALTER TABLE … ADD COLUMN IF NOT EXISTS` so older databases upgrade in place.
