@@ -1,4 +1,5 @@
 ---
+title: Set up a local Heimdall Monitoring development environment
 description: "Set up Heimdall for development: prerequisites, monorepo layout, building and testing the hub and agent, an optional code graph and conventions."
 ---
 

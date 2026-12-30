@@ -1,4 +1,5 @@
 ---
+title: Fix Heimdall Monitoring Helm upgrades that skip new values
 description: Fix a Heimdall Helm upgrade that fails with a nil pointer error because new chart defaults were skipped by the reuse-values flag.
 ---
 

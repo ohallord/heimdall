@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring alerting design, rules, and delivery
 description: "How Heimdall alerting works: built-in rules, warn and alarm bands, fingerprints, sustain windows, delivery, quiet hours, mute and recovery."
 ---
 

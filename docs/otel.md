@@ -1,4 +1,5 @@
 ---
+title: Send OpenTelemetry metrics, logs, and traces to Heimdall Monitoring
 description: "Send OpenTelemetry metrics, logs and traces to Heimdall Monitoring over OTLP/HTTP for self-hosted APM."
 ---
 

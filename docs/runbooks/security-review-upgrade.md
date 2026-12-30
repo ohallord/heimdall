@@ -1,4 +1,5 @@
 ---
+title: Upgrade Heimdall Monitoring after security-review hardening
 description: What changes on the first Heimdall upgrade after the security-review hardening, what to do if something breaks and how to verify the deploy.
 ---
 

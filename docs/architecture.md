@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring architecture of hub and outbound agents
 description: "Short overview of the Heimdall hub and outbound agent model: host metrics, containers, sign-in and setup, multi-cluster, Git remotes and backup."
 ---
 

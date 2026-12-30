@@ -1,4 +1,5 @@
 ---
+title: Set up UniFi Alarm Manager webhooks in Heimdall Monitoring
 description: "Set up the UniFi Alarm Manager webhook for Heimdall: mint a token, configure the custom webhook, see what is stored, verify it and rotate the token."
 ---
 

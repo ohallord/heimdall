@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring configuration and environment variables
 description: Every Heimdall hub and agent environment variable, the installer options, OpenTelemetry filter and sampling settings, and the main Helm values.
 ---
 

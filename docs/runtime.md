@@ -1,4 +1,5 @@
 ---
+title: Ingest Falco runtime threats into Heimdall Monitoring
 description: Send runtime events from Falco Sidekick to the Heimdall webhook, store them as security findings, and use hub-side log threat rules without a sensor.
 ---
 

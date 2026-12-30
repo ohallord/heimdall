@@ -1,4 +1,5 @@
 ---
+title: Deploy Heimdall Monitoring with Helm, Compose, or systemd
 description: "Deploy Heimdall with Helm, Docker Compose or systemd: container images, required secrets, request protection, backups and agent authentication."
 ---
 

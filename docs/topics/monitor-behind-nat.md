@@ -5,7 +5,7 @@ description: Monitor Linux servers behind NAT or a firewall with an outbound-onl
 
 # Monitor servers behind NAT without opening inbound ports
 
-The Heimdall Monitoring agent connects out to your hub over HTTP or HTTPS. It does not listen on any port, so the servers you monitor need no port forwarding, public IP or inbound firewall rule.
+Yes. You can monitor servers behind NAT without opening inbound ports. The Heimdall Monitoring agent connects out to your hub over HTTP or HTTPS and does not listen on any port, so those servers need no port forwarding, public IP or inbound firewall rule.
 
 ```text
 server behind NAT  --- outbound HTTPS --->  hub (<hub>)

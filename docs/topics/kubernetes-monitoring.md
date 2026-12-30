@@ -1,6 +1,6 @@
 ---
-title: Kubernetes monitoring
-description: Monitor Kubernetes clusters with Heimdall Monitoring. One Helm install gives you an in-cluster agent, pod and node health, exposure and NetworkPolicy checks, and alerts. Self-hosted, multi-cluster.
+title: Monitor Kubernetes clusters with Heimdall Monitoring
+description: Monitor Kubernetes clusters with Heimdall Monitoring. One Helm install adds an in-cluster agent, pod and node health, NetworkPolicy checks, and alerts.
 ---
 
 # Kubernetes monitoring

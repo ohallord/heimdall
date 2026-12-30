@@ -1,4 +1,5 @@
 ---
+title: "Heimdall Monitoring features: fleet, security, and alerts"
 description: "Heimdall Monitoring features: fleet health, uptime checks, SLOs, vulnerability findings, log threats, OpenTelemetry APM and alerting."
 ---
 

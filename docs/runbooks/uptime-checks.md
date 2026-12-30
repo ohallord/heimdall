@@ -1,4 +1,5 @@
 ---
+title: Run Heimdall Monitoring uptime checks and a public status page
 description: How Heimdall uptime checks run and what counts as down, including heartbeat tokens, ping limits, the public status page and troubleshooting.
 ---
 

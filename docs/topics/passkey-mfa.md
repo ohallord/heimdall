@@ -1,5 +1,5 @@
 ---
-title: Passkey and TOTP multi-factor authentication
+title: Heimdall Monitoring passkey and TOTP multi-factor authentication
 description: Protect the Heimdall Monitoring console with TOTP authenticators and WebAuthn passkeys, plus OIDC single sign-on. Self-hosted, with recovery codes.
 ---
 

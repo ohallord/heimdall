@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring overview, hub, agents, and concepts
 description: "What Heimdall Monitoring is: a self-hosted hub and outbound-only agents for server, Docker and Kubernetes monitoring and security."
 ---
 

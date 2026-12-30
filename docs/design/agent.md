@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring agent design, collectors, and identity
 description: "Design of the Heimdall agent: the run loop, identity and registration, host, container, Kubernetes, log and vulnerability collectors, and failures."
 ---
 

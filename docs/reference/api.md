@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring HTTP API endpoints and authentication
 description: "Heimdall HTTP API reference: every endpoint with its authentication method, required permission, error codes and body limits."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: Rotate the bundled Postgres password for Heimdall Monitoring
 description: Rotate the bundled Postgres password for Heimdall on Helm or Compose, and fix a hub that cannot authenticate after an upgrade.
 ---
 

@@ -16,18 +16,38 @@ if not robots.is_file() or f"Sitemap: {site_url}/sitemap.xml" not in robots.read
 
 nav = config.split("\nnav:\n", 1)[1]
 seen = {}
+seen_titles = {}
 for page in re.findall(r"([\w./-]+\.md)\s*$", nav, re.M):
-    front = re.match(r"---\n(.*?)\n---\n", pathlib.Path("docs", page).read_text(), re.S)
+    text = pathlib.Path("docs", page).read_text()
+    front = re.match(r"---\n(.*?)\n---\n", text, re.S)
     found = front and re.search(r"^description:[ \t]*(.+)$", front.group(1), re.M)
     if not found:
         errors.append(f"{page}: no description")
+    else:
+        desc = found.group(1).strip().strip("\"'")
+        if not 50 <= len(desc) <= 200:
+            errors.append(f"{page}: description is {len(desc)} characters (want 50-200)")
+        if desc in seen:
+            errors.append(f"{page}: same description as {seen[desc]}")
+        seen[desc] = page
+
+    title_found = front and re.search(r"^title:[ \t]*(.+)$", front.group(1), re.M)
+    if not title_found:
+        errors.append(f"{page}: no title")
         continue
-    text = found.group(1).strip().strip("\"'")
-    if not 50 <= len(text) <= 200:
-        errors.append(f"{page}: description is {len(text)} characters (want 50-200)")
-    if text in seen:
-        errors.append(f"{page}: same description as {seen[text]}")
-    seen[text] = page
+    title = title_found.group(1).strip().strip("\"'")
+    if title in seen_titles:
+        errors.append(f"{page}: same title as {seen_titles[title]}")
+    seen_titles[title] = page
+
+# Directory links such as ../runbooks/ resolve to a missing /user-guide/runbooks/ page.
+broken_dir = re.compile(r"\]\((?:\.\./)*runbooks/?\)")
+for path in pathlib.Path("docs").rglob("*.md"):
+    body = path.read_text()
+    if "../runbooks/" in body and broken_dir.search(body):
+        errors.append(f"{path.relative_to('docs')}: broken directory link to runbooks/")
+    elif broken_dir.search(body):
+        errors.append(f"{path.relative_to('docs')}: broken directory link to runbooks/")
 
 print("\n".join(errors))
 sys.exit(1 if errors else 0)

@@ -1,4 +1,5 @@
 ---
+title: Review UniFi and Kubernetes network security in Heimdall Monitoring
 description: How Heimdall groups UniFi alarms by category and device, and summarizes exposed Kubernetes Services and NetworkPolicy coverage on the Network page.
 ---
 

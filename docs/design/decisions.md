@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring architecture decisions and tradeoffs
 description: "Heimdall architecture decision records: the context, decision and consequences for agents, database, alerting, secrets, telemetry and the console."
 ---
 

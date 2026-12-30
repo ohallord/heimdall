@@ -1,4 +1,5 @@
 ---
+title: Fix Heimdall Monitoring GitHub and GitLab security sync
 description: Resolve Heimdall GitHub and GitLab security sync warnings, set the findings alarm threshold and troubleshoot the sync schedule.
 ---
 

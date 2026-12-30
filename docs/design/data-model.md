@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring data model, tables, and retention
 description: "The Heimdall database: tables for identity, configuration, telemetry, rollups and alarms, with retention, sizing and backup scope."
 ---
 
