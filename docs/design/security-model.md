@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring security model, secrets, and trust
 description: "Heimdall security model: assets, trust boundaries, credentials, authentication, secrets at rest, SSRF protection and known limitations."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: Install Heimdall Monitoring with Docker Compose or Helm
 description: "Install Heimdall Monitoring with Docker Compose or Helm, then enroll agents on your servers, containers and Kubernetes clusters."
 ---
 

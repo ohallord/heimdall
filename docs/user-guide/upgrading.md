@@ -1,4 +1,5 @@
 ---
+title: Upgrade the Heimdall Monitoring hub and agents safely
 description: Upgrade the Heimdall hub and agents safely on Docker Compose, Kubernetes or a standalone install, with backups, post-upgrade checks and rollback.
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: Fix Heimdall Monitoring symptoms after security hardening
 description: "Symptoms, causes and fixes after Heimdall security hardening: agent identity errors, secret key problems, rate limits, blocked hosts and CSRF."
 ---
 

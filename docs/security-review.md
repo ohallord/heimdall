@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring product security review and findings
 description: "STRIDE security review of Heimdall: trust boundaries, findings and dispositions, known limitations, hardening shipped and supply chain evidence."
 ---
 

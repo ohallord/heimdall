@@ -54,6 +54,9 @@ markdown_extensions:
 plugins:
   - search
 
+hooks:
+  - hooks/lazy_images.py
+
 # Exclude private files that live in docs/ but are not allowlisted for public release.
 exclude_docs: |
   phases/STATUS.md

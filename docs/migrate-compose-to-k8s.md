@@ -1,4 +1,5 @@
 ---
+title: Migrate Heimdall Monitoring from Docker Compose to Kubernetes
 description: Move a single-server Heimdall install from Docker Compose to Kubernetes with the migration script, keeping the secret key, data and a rollback path.
 ---
 

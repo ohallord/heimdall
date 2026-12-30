@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring system design, components, and data flows
 description: "Heimdall system design: goals, components, hub modules, key data flows, deployment topologies and scaling limits."
 ---
 

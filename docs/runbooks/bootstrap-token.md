@@ -1,4 +1,5 @@
 ---
+title: Manage Heimdall Monitoring bootstrap and enrollment tokens
 description: "Manage Heimdall bootstrap and enrollment tokens: add a server, fix the insecure token warning, disable or rotate it, and recover if locked out."
 ---
 

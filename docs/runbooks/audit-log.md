@@ -1,4 +1,5 @@
 ---
+title: Read the Heimdall Monitoring audit log of admin changes
 description: What the Heimdall audit log records, how to read it in the console or through the API, how long rows are kept and what happens if a write fails.
 ---
 

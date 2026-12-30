@@ -1,4 +1,5 @@
 ---
+title: Expose the read-only Heimdall Monitoring MCP endpoint
 description: "Expose the read-only Heimdall MCP endpoint: available tools, named, static and OAuth tokens, tool scopes and a Cloudflare tunnel setup."
 ---
 

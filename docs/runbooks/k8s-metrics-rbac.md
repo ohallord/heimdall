@@ -1,4 +1,5 @@
 ---
+title: Grant Kubernetes metrics RBAC to the Heimdall Monitoring agent
 description: The read-only metrics.k8s.io permissions the Heimdall agent uses for node and pod CPU and memory, what happens without them and how to verify.
 ---
 

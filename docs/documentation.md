@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring documentation for install and operations
 description: "Index of the Heimdall documentation: user guide, integration guides, reference, design documents, operations runbooks and contributing links."
 ---
 

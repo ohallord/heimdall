@@ -1,4 +1,5 @@
 ---
+title: Create custom metric and log alert rules in Heimdall Monitoring
 description: How custom metric and log alert rules are stored and evaluated in Heimdall, and what to check when a rule does not fire or notify.
 ---
 

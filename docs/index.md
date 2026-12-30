@@ -1,6 +1,6 @@
 ---
 title: Self-hosted monitoring for servers, Docker and Kubernetes
-description: Heimdall Monitoring is a self-hosted, all-in-one monitoring hub. Uptime checks, vulnerability scanning, log threat detection, OpenTelemetry APM and alerting, with outbound-only agents.
+description: Heimdall Monitoring is self-hosted monitoring for servers, Docker and Kubernetes, with uptime checks, vulnerability scanning, log threats and OpenTelemetry APM.
 hide:
   - navigation
   - toc

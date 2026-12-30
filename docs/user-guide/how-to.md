@@ -1,4 +1,5 @@
 ---
+title: Heimdall Monitoring how-to guides for common operator tasks
 description: Short Heimdall how-to recipes for adding servers, alert channels and thresholds, security scans, OpenTelemetry, MFA, SSO, backups and retention.
 ---
 

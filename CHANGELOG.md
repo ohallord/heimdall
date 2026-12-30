@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- The public docs site uses search-oriented page titles, a working troubleshooting runbooks link, smaller screenshots, and lazy-loaded images below the first screen.
 - The "Agent offline" alarm now fires.
 - Backup restore accepts exported alert rules, including custom rules, and MCP tokens.
 - Settings shows and keeps the saved findings alarm severity; dead mobile menu links are fixed.
