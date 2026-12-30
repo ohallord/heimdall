@@ -1,5 +1,5 @@
 ---
-title: Self-hosted monitoring for servers, Docker and Kubernetes
+title: Self-hosted Heimdall Monitoring for servers, Docker and Kubernetes
 description: Heimdall Monitoring is self-hosted monitoring for servers, Docker and Kubernetes, with uptime checks, vulnerability scanning, log threats and OpenTelemetry APM.
 hide:
   - navigation
@@ -18,7 +18,7 @@ Self-hosted monitoring for servers, Docker and Kubernetes. Uptime checks, securi
 
 </div>
 
-![Heimdall fleet overview](screenshots/fleet.png){ .hm-shot }
+![Heimdall Monitoring fleet overview](screenshots/fleet.png){ .hm-shot }
 
 *Screenshots use synthetic demo data.*
 
@@ -82,7 +82,7 @@ Then enroll a server from the console with one command:
 curl -fsSL https://<your-hub>/install.sh | sudo bash
 ```
 
-Prefer Kubernetes? See the [Helm install](user-guide/installation.md). Not sure Heimdall is the right fit? Read how it [compares to Prometheus + Grafana, Uptime Kuma, Beszel, Netdata and Datadog](user-guide/comparison.md).
+Prefer Kubernetes? See the [Helm install](user-guide/installation.md). Not sure Heimdall Monitoring is the right fit? Read how it [compares to Prometheus + Grafana, Uptime Kuma, Beszel, Netdata and Datadog](user-guide/comparison.md).
 
 ## Where next
 
@@ -92,6 +92,8 @@ Prefer Kubernetes? See the [Helm install](user-guide/installation.md). Not sure 
 -   [**Reference**](reference/configuration.md): configuration, agent CLI, HTTP API
 -   [**Kubernetes monitoring**](topics/kubernetes-monitoring.md): Helm install, pods, exposure
 -   [**UniFi alarms to Discord or Slack**](topics/unifi-monitoring.md): Alarm Manager webhooks
+-   [**Monitor servers behind NAT**](topics/monitor-behind-nat.md): outbound-only agents, no inbound ports
+-   [**Scan Linux servers with Trivy**](host-posture.md): host vulnerability findings
 -   [**Passkeys and SSO**](topics/passkey-mfa.md): TOTP, WebAuthn, OIDC
 -   [**Alert channels**](topics/webhook-alerts.md): Slack, ntfy, PagerDuty and more
 -   [**OpenTelemetry**](otel.md): send metrics, logs and traces

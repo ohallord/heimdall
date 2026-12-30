@@ -20,7 +20,9 @@
 
 ### Fixed
 
+- The hub lockfile pins minimatch 11.0.25 so `npm audit --audit-level=moderate` no longer fails on GHSA-p9q2-3w37-w9wr.
 - The public docs site uses search-oriented page titles, a working troubleshooting runbooks link, smaller screenshots, and lazy-loaded images below the first screen.
+- Homepage and ranking pages use the full name Heimdall Monitoring, answer UniFi, NAT and Trivy searches in the first paragraph, and link those three guides from the homepage.
 - The "Agent offline" alarm now fires.
 - Backup restore accepts exported alert rules, including custom rules, and MCP tokens.
 - Settings shows and keeps the saved findings alarm severity; dead mobile menu links are fixed.

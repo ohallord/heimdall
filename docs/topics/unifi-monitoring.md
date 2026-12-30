@@ -5,7 +5,7 @@ description: Forward UniFi Alarm Manager alarms to Discord or Slack through a se
 
 # Send UniFi alarms to Discord or Slack
 
-UniFi Alarm Manager posts a webhook to your Heimdall Monitoring hub. The hub records the event and sends critical ones to Discord, Slack or any other alert channel you have set up.
+Yes. Heimdall Monitoring can send UniFi alarms to Discord or Slack. UniFi Alarm Manager posts a webhook to your hub, the hub records the event, and critical alarms go to the Discord or Slack channel you configure.
 
 ```text
 UniFi Alarm Manager  ->  Heimdall hub (<hub>)  ->  Discord or Slack

@@ -5,7 +5,7 @@ description: "Scan Linux hosts for vulnerabilities with Trivy and see the findin
 
 # Scan Linux servers for vulnerabilities with Trivy
 
-Heimdall Monitoring runs [Trivy](https://trivy.dev/) against a server's root filesystem. In the dashboard you get package CVEs and misconfigurations for each host, a fleet-wide **Host posture** filter, a label showing whether the affected software was in use, and alarms for High and above by default. These findings use the source **`host_posture`**.
+Yes. Heimdall Monitoring can scan Linux servers for vulnerabilities with [Trivy](https://trivy.dev/). The agent scans the host root filesystem, and the dashboard shows package CVEs and misconfigurations for each server, a fleet-wide **Host posture** filter, a label showing whether the affected software was in use, and alarms for High and above by default. These findings use the source **`host_posture`**.
 
 Trivy is **optional** — the default distroless agent image does not include it. Without Trivy, metrics/containers/K8s still work; posture scans soft-skip.
 
