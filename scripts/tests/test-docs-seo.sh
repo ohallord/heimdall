@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Docs site: robots.txt names the sitemap, and every page in the nav has its own description.
+# Docs site: robots.txt names the sitemap, the IndexNow key file is published, and every page in the nav has its own description.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -13,6 +13,18 @@ site_url = re.search(r"^site_url:\s*(\S+)", config, re.M).group(1).rstrip("/")
 robots = pathlib.Path("docs/robots.txt")
 if not robots.is_file() or f"Sitemap: {site_url}/sitemap.xml" not in robots.read_text().splitlines():
     errors.append(f"docs/robots.txt must contain: Sitemap: {site_url}/sitemap.xml")
+
+workflow = pathlib.Path(".github/workflows/docs.yml").read_text()
+proof = re.search(r"^\s*INDEXNOW_PROOF: ([0-9a-f]{32})$", workflow, re.M)
+if not proof:
+    errors.append("docs.yml must set INDEXNOW_PROOF and notify IndexNow after the deploy")
+else:
+    name = f"docs/{proof.group(1)}.txt"
+    if not pathlib.Path(name).is_file() or pathlib.Path(name).read_text().strip() != proof.group(1):
+        errors.append(f"{name} must exist and contain the IndexNow key")
+    allowlist = pathlib.Path(".publish/allowlist")  # private repo only
+    if allowlist.is_file() and name not in allowlist.read_text().splitlines():
+        errors.append(f"{name} must be in .publish/allowlist, or the live site will not serve it")
 
 nav = config.split("\nnav:\n", 1)[1]
 seen = {}
