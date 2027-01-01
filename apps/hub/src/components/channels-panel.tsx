@@ -12,7 +12,16 @@ export type ChannelView = {
   summary: string;
 };
 
-type Field = { key: string; label: string; secret?: boolean; optional?: boolean; type?: "number" | "bool" };
+type Field = {
+  key: string;
+  label: string;
+  secret?: boolean;
+  optional?: boolean;
+  type?: "number" | "bool";
+  /** Fixed choices, shown as a select. */
+  options?: { value: string; label: string }[];
+  hint?: string;
+};
 
 /** Fields each channel kind accepts; mirrors lib/alerts/channel-config.ts. */
 export const CHANNEL_FIELDS: Record<string, Field[]> = {
@@ -26,6 +35,19 @@ export const CHANNEL_FIELDS: Record<string, Field[]> = {
   webhook: [
     { key: "url", label: "URL", secret: true },
     { key: "secret", label: "Signing secret", secret: true, optional: true },
+    {
+      key: "reviewers",
+      label: "AI alert review",
+      optional: true,
+      hint: "Only for an alert-triage receiver. The backup runs when the primary fails. Grok is skipped until it is set up there.",
+      options: [
+        { value: "default", label: "Use the receiver's setting" },
+        { value: "claude,grok", label: "Claude, Grok as backup" },
+        { value: "grok,claude", label: "Grok, Claude as backup" },
+        { value: "claude", label: "Claude only" },
+        { value: "grok", label: "Grok only" },
+      ],
+    },
   ],
   pushover: [
     { key: "appToken", label: "App token", secret: true },
@@ -204,6 +226,23 @@ export function ChannelsPanel({
                     onChange={(e) => setValues({ ...values, [f.key]: e.target.checked })}
                   />
                   {f.label}
+                </label>
+              ) : f.options ? (
+                <label key={f.key} className="flex w-64 flex-col gap-1">
+                  <span className="font-mono text-xs uppercase text-muted">{f.label}</span>
+                  <select
+                    value={String(values[f.key] ?? "")}
+                    onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                    className="w-full border border-border bg-background px-3 py-2 font-mono text-base sm:text-sm"
+                  >
+                    <option value="">{existing.has(editing) ? "unchanged" : "not set"}</option>
+                    {f.options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  {f.hint ? <span className="text-xs text-muted">{f.hint}</span> : null}
                 </label>
               ) : (
                 <label key={f.key} className="flex flex-col gap-1">

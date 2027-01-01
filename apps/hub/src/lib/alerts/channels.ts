@@ -167,7 +167,13 @@ export type GenericWebhookConfig = {
   url: string;
   /** Optional shared secret. When set, requests carry an HMAC-SHA256 signature header. */
   secret?: string;
+  /** AI review order for an alert-triage receiver. Unset or "default" leaves the choice to the receiver. */
+  reviewers?: ReviewerOrder;
 };
+
+/** Orders a webhook can ask its alert-triage receiver for: primary first, then backup. */
+export const REVIEWER_ORDERS = ["default", "claude", "claude,grok", "grok,claude", "grok"] as const;
+export type ReviewerOrder = (typeof REVIEWER_ORDERS)[number];
 
 /** Signature over `${timestamp}.${body}`, formatted `sha256=<hex>`. */
 export function signWebhookBody(secret: string, timestamp: string, body: string): string {
@@ -184,6 +190,7 @@ export class WebhookChannel implements AlertChannel {
   }
 
   private async sendUnsafe(payload: AlertPayload, ctx?: SendContext): Promise<ChannelSendResult> {
+    const { reviewers } = this.config;
     const body = JSON.stringify({
       version: 1,
       kind: payload.kind ?? "alert",
@@ -194,6 +201,7 @@ export class WebhookChannel implements AlertChannel {
       deepLink: payload.deepLink ?? null,
       hostname: payload.hostname ?? null,
       dedupKey: payload.dedupKey ?? null,
+      ...(reviewers && reviewers !== "default" ? { reviewers: reviewers.split(",") } : {}),
     });
     const timestamp = String(Math.floor(Date.now() / 1000));
     const headers: Record<string, string> = {

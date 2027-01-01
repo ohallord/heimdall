@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { smtpProbeUrl, validateChannelConfig } from "@/lib/alerts/channels";
+import { REVIEWER_ORDERS, smtpProbeUrl, validateChannelConfig } from "@/lib/alerts/channels";
 import type { AlertChannelKind } from "@/lib/db/types";
 
 export const CHANNEL_KINDS = [
@@ -50,7 +50,11 @@ export const CHANNEL_SCHEMAS: Record<AlertChannelKind, z.ZodType<Record<string, 
     apiBaseUrl: url.optional(),
   }),
   pagerduty: z.object({ routingKey: z.string().min(1), apiBaseUrl: url.optional() }),
-  webhook: z.object({ url, secret: z.string().min(1).max(256).optional() }),
+  webhook: z.object({
+    url,
+    secret: z.string().min(1).max(256).optional(),
+    reviewers: z.enum(REVIEWER_ORDERS).optional(),
+  }),
 };
 
 export function isChannelKind(kind: string): kind is AlertChannelKind {
@@ -96,8 +100,13 @@ export function describeChannel(kind: AlertChannelKind, config: Record<string, u
       return `${String(config.host ?? "")}:${String(config.port ?? "")} to ${String(config.to ?? "")}`;
     case "slack":
     case "discord":
-    case "webhook":
       return hostOf(config.url);
+    case "webhook": {
+      const order = typeof config.reviewers === "string" && config.reviewers !== "default" ? config.reviewers.split(",") : [];
+      const names = order.map((n) => n.charAt(0).toUpperCase() + n.slice(1));
+      if (names.length === 0) return hostOf(config.url);
+      return `${hostOf(config.url)} · ${names.length === 1 ? `${names[0]} only` : names.join(", then ")}`;
+    }
     case "ntfy":
       return `topic ${String(config.topic ?? "")}${config.serverUrl ? ` on ${hostOf(config.serverUrl)}` : ""}`;
     case "telegram":
