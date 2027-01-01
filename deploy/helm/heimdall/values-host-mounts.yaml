@@ -2,6 +2,10 @@
 # Usage: helm upgrade --reuse-values … -f deploy/helm/heimdall/values-host-mounts.yaml
 #
 # Prefer this file over --set for watchMounts (Helm splits commas in --set-string).
+hub:
+  extraEnv:
+    # k3s node address on the pod bridge: lets the webhook channel reach the alert triage receiver on this host.
+    HEIMDALL_ALLOW_PRIVATE_HOSTS: "203.0.113.20"
 agent:
   hostMounts:
     enabled: true
