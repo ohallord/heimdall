@@ -1,5 +1,5 @@
 ---
-title: Heimdall Monitoring vs Prometheus + Grafana, Uptime Kuma, Beszel, Netdata and Datadog
+title: Heimdall Monitoring vs Prometheus, Uptime Kuma, Netdata and Datadog
 description: "How Heimdall Monitoring compares with Prometheus and Grafana, Uptime Kuma, Beszel, Netdata and Datadog for self-hosted monitoring."
 ---
 

@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 
+{# Page titles are written in full in front matter. Adding the site name again made them too long for search results. #}
+{% block htmltitle %}
+  {% if page and page.meta and page.meta.title %}
+    <title>{{ page.meta.title }}</title>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+
 {# Social cards and structured data. Search engines and link previews read these. #}
 {% block extrahead %}
   <meta name="google-site-verification" content="11hkQ6vudCrHjYpt68xYpUrcVxokXPZKsne9g79eYuw">

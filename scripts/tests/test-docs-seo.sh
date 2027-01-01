@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Docs site: robots.txt names the sitemap, the IndexNow key file is published, and every page in the nav has its own description.
+# Docs site: robots.txt names the sitemap, the IndexNow key file is published, and every page in the nav has its own description and a title under 70 characters.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -26,6 +26,11 @@ else:
     if allowlist.is_file() and name not in allowlist.read_text().splitlines():
         errors.append(f"{name} must be in .publish/allowlist, or the live site will not serve it")
 
+# Material appends " - <site_name>" to every title, which pushes most of them past Bing's 70 character limit.
+override = pathlib.Path("overrides/main.html").read_text()
+if not re.search(r"{% block htmltitle %}.*<title>{{ page\.meta\.title }}</title>.*?{% endblock %}", override, re.S):
+    errors.append("overrides/main.html must render page.meta.title as the whole <title>, with no site name suffix")
+
 nav = config.split("\nnav:\n", 1)[1]
 seen = {}
 seen_titles = {}
@@ -48,6 +53,8 @@ for page in re.findall(r"([\w./-]+\.md)\s*$", nav, re.M):
         errors.append(f"{page}: no title")
         continue
     title = title_found.group(1).strip().strip("\"'")
+    if len(title) >= 70:
+        errors.append(f"{page}: title is {len(title)} characters (want under 70)")
     if title in seen_titles:
         errors.append(f"{page}: same title as {seen_titles[title]}")
     seen_titles[title] = page
