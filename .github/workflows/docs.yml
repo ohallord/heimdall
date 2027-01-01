@@ -55,3 +55,20 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      # Tells Bing (which also feeds DuckDuckGo) and other IndexNow engines which pages exist.
+      # The key is public by design: docs/<key>.txt on the live site proves who owns it.
+      - name: Notify search engines
+        continue-on-error: true
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+          INDEXNOW_PROOF: 8b307b900f35afc55f0fab8a674ab31e
+        run: |
+          set -o pipefail
+          curl -fsS "${SITE%/}/sitemap.xml" | python3 -c '
+          import json, os, re, sys
+          site = os.environ["SITE"].rstrip("/") + "/"
+          proof = os.environ["INDEXNOW_PROOF"]
+          urls = re.findall(r"<loc>(.*?)</loc>", sys.stdin.read())
+          print(json.dumps({"host": site.split("/")[2], "key": proof,
+                            "keyLocation": site + proof + ".txt", "urlList": urls}))' |
+          curl -fsS -w "IndexNow HTTP %{http_code}\n" -H "Content-Type: application/json" --data-binary @- https://api.indexnow.org/indexnow
