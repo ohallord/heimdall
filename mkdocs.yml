@@ -64,6 +64,7 @@ exclude_docs: |
   phases/phase-*/
   discussion-log.md
   runbooks/weekly-security-review.md
+  runbooks/alert-triage.md
   runbooks/lxd-test-host.md
 
 nav:

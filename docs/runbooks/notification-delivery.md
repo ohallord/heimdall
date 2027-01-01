@@ -55,6 +55,14 @@ Channel kind `webhook`, config `{ "url": "...", "secret": "..." }` (see the
 `X-Heimdall-Signature`; reject timestamps older than about 5 minutes. Targets go through the same SSRF guard as the other
 channels (`HEIMDALL_ALLOW_PRIVATE_HOSTS`).
 
+If you write your own receiver:
+
+- The body arrives with `Transfer-Encoding: chunked` and no `Content-Length`. A server that requires a length answers
+  `411`, and like any 4xx except 408 and 429 that is not retried.
+- Check the signature against the raw bytes, before parsing the JSON.
+- `kind` is `alert` or `recovery`. **Test alert** sends a normal signed `alert`.
+- Reply 2xx within 5 seconds and do slow work afterwards.
+
 ## Escalation, acknowledge and maintenance windows (Phase 37)
 
 - An escalation is a normal `notification_outbox` row for the escalate-to channel with `next_attempt_at` set N minutes
