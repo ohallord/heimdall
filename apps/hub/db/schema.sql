@@ -309,7 +309,7 @@ ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS agent_id TEXT REFERENCES agen
 ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS agent_key TEXT NOT NULL DEFAULT '';
 ALTER TABLE vuln_findings DROP CONSTRAINT IF EXISTS vuln_findings_source_check;
 ALTER TABLE vuln_findings ADD CONSTRAINT vuln_findings_source_check
-  CHECK (source IN ('trivy', 'osv', 'github', 'gitlab', 'host_posture', 'runtime'));
+  CHECK (source IN ('trivy', 'osv', 'github', 'gitlab', 'host_posture', 'runtime', 'smart'));
 -- Replace pre-Phase-13 unique (4-col) and recreate named 5-col unique
 ALTER TABLE vuln_findings DROP CONSTRAINT IF EXISTS vuln_findings_org_id_source_external_id_resource_key;
 ALTER TABLE vuln_findings DROP CONSTRAINT IF EXISTS vuln_findings_org_id_source_external_id_resource_agent_key_key;
@@ -541,10 +541,11 @@ ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS severity TEXT;
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS channel_ids TEXT;
 ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS log_pattern TEXT;
 
--- Alert channel kinds: add ntfy, pushover, telegram, pagerduty (idempotent: drop and re-add the CHECK).
+-- Alert channel kinds (idempotent: drop and re-add the CHECK). This file re-runs on every hub start, so add new
+-- kinds to this list; a second, wider copy further down would leave this one rejecting existing rows.
 ALTER TABLE alert_channels DROP CONSTRAINT IF EXISTS alert_channels_kind_check;
 ALTER TABLE alert_channels ADD CONSTRAINT alert_channels_kind_check
-  CHECK (kind IN ('smtp', 'slack', 'discord', 'sms', 'ntfy', 'pushover', 'telegram', 'pagerduty'));
+  CHECK (kind IN ('smtp', 'slack', 'discord', 'sms', 'ntfy', 'pushover', 'telegram', 'pagerduty', 'webhook'));
 
 -- Synthetic uptime checks (http / tcp / tls), run by the in-hub scheduler. last_run_at doubles as the
 -- claim token (compare-and-swap) so a tick runs once across restarts. failing_since starts the
@@ -677,11 +678,6 @@ CREATE TABLE IF NOT EXISTS log_daily (
   PRIMARY KEY (org_id, day, source, severity)
 );
 
--- Phase 33: webhook channel kind (idempotent: drop and re-add the CHECK).
-ALTER TABLE alert_channels DROP CONSTRAINT IF EXISTS alert_channels_kind_check;
-ALTER TABLE alert_channels ADD CONSTRAINT alert_channels_kind_check
-  CHECK (kind IN ('smtp', 'slack', 'discord', 'sms', 'ntfy', 'pushover', 'telegram', 'pagerduty', 'webhook'));
-
 -- Phase 33: durable notification outbox. One row per (notification, channel). The dispatcher claims due
 -- rows with a compare-and-swap on claimed_until, retries with backoff, and dead-letters after the max
 -- attempts. Channel config is read at send time (it is encrypted in alert_channels), never copied here.
@@ -778,11 +774,6 @@ CREATE TABLE IF NOT EXISTS agent_smart_latest (
   data_json TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
--- Phase 43: extend vuln_findings source to include 'smart'.
-ALTER TABLE vuln_findings DROP CONSTRAINT IF EXISTS vuln_findings_source_check;
-ALTER TABLE vuln_findings ADD CONSTRAINT vuln_findings_source_check
-  CHECK (source IN ('trivy', 'osv', 'github', 'gitlab', 'host_posture', 'runtime', 'smart'));
 
 -- Phase 45: hourly tally for uptime probes (SLO error-budget tracking).
 -- PK is (check_id, hour) so a single upsert increments atomically.
