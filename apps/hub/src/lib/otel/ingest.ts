@@ -343,13 +343,51 @@ export async function getDropTotals30d(
   return res.rows.map((r) => ({ reason: r.reason, dropped: Number(r.dropped) }));
 }
 
-async function maybePurgeOtelMetrics(orgId: string): Promise<void> {
-  await purgeOtelMetrics(orgId);
+const PURGE_COOLDOWN_MS = 60 * 60 * 1000;
+/** Legacy rows deleted per statement, and statements per run. */
+const PURGE_BATCH_SIZE = 10_000;
+const PURGE_MAX_BATCHES = 500;
+
+const lastOtelPurgeByOrg = new Map<string, number>();
+const runningOtelPurges = new Map<string, Promise<void>>();
+
+export function resetOtelPurgeCooldowns(): void {
+  lastOtelPurgeByOrg.clear();
 }
 
-export async function purgeOtelMetrics(
+/** Ingest hook: at most one purge per org per hour, whatever the batch rate. */
+async function maybePurgeOtelMetrics(orgId: string, now = Date.now()): Promise<void> {
+  const prev = lastOtelPurgeByOrg.get(orgId);
+  if (prev != null && now - prev < PURGE_COOLDOWN_MS) return;
+  // Stamp before running, so a failing purge is not retried by every batch.
+  lastOtelPurgeByOrg.set(orgId, now);
+  try {
+    await purgeOtelMetrics(orgId, now);
+  } catch (err) {
+    console.error("[otel] retention purge failed", err);
+  }
+}
+
+type PurgeLimits = { batchSize?: number; maxBatches?: number };
+
+/** One purge per org at a time: ingest and the scheduled sweep share the running one. */
+export function purgeOtelMetrics(
   orgId: string,
   now = Date.now(),
+  limits: PurgeLimits = {},
+): Promise<void> {
+  let running = runningOtelPurges.get(orgId);
+  if (!running) {
+    running = runOtelPurge(orgId, now, limits).finally(() => runningOtelPurges.delete(orgId));
+    runningOtelPurges.set(orgId, running);
+  }
+  return running;
+}
+
+async function runOtelPurge(
+  orgId: string,
+  now: number,
+  { batchSize = PURGE_BATCH_SIZE, maxBatches = PURGE_MAX_BATCHES }: PurgeLimits,
 ): Promise<void> {
   // Reuse metrics retention days; delete old OTEL rows.
   const { getMetricsRetentionDays } = await import("@/lib/metrics/retention");
@@ -361,10 +399,20 @@ export async function purgeOtelMetrics(
   const db = await getDb();
   // Legacy table (drains by itself) and the narrow points; both use the same guarded cutoff.
   // Whole old day partitions are dropped separately by dropExpiredOtelPartitions.
-  await db.query(
-    `DELETE FROM otel_metric_samples WHERE org_id = $1 AND collected_at < $2`,
-    [orgId, cutoff],
-  );
+  // The legacy table can hold tens of millions of rows: delete it in index-driven batches so
+  // no statement holds a connection for long. A backlog carries over to the next run.
+  for (let i = 0; i < maxBatches; i++) {
+    const res = await db.query<{ n: number }>(
+      `WITH d AS (
+         DELETE FROM otel_metric_samples WHERE id = ANY(ARRAY(
+           SELECT id FROM otel_metric_samples
+            WHERE org_id = $1 AND collected_at < $2 ORDER BY collected_at LIMIT $3))
+         RETURNING 1)
+       SELECT count(*)::int AS n FROM d`,
+      [orgId, cutoff, batchSize],
+    );
+    if (Number(res.rows[0]?.n ?? 0) < batchSize) break;
+  }
   await purgeOtelPointsForOrg(orgId, cutoff);
   await db.query(
     `DELETE FROM otel_ingest_drops WHERE org_id = $1 AND day < CURRENT_DATE - 400`,

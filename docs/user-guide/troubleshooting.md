@@ -124,6 +124,16 @@ Work through this list:
 ### Saving a webhook, IdP or GitLab URL fails with `blocked_host`
 The URL resolves to a private, loopback or link-local address. Allow the narrowest entry in `HEIMDALL_ALLOW_PRIVATE_HOSTS`.
 
+### "Agent offline" while the agents are running
+The agent log shows `metrics ingest failed: … context deadline exceeded`, which means the hub is too slow to accept reports. Check for long-running queries:
+
+```sql
+SELECT pid, now() - query_start AS age, left(query, 80) FROM pg_stat_activity
+WHERE state = 'active' ORDER BY age DESC LIMIT 10;
+```
+
+Several copies of `DELETE FROM otel_metric_samples` is the bug fixed in Phase 75: every OpenTelemetry metrics batch started its own retention delete. [Upgrade the hub](upgrading.md), then clear any delete still running from the old hub with `pg_cancel_backend(pid)`. A cancelled delete rolls back and loses nothing.
+
 ### Too many sudo alerts
 Successful sudo commands are audit-only and do not alert. Alerts come only from failures or "not in sudoers" denials. If routine automation fails sudo regularly, fix that automation.
 

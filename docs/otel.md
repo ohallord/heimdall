@@ -173,6 +173,7 @@ Storage: one row per span in `otel_spans`, unique on `(org, trace_id, span_id)`,
 - Max **1000** spans per request; extras are dropped and reported as `partialSuccess.rejectedSpans`
 - Traces retention: **Settings → Metric history retention → Trace days** (default 7d, clamp 1–60d)
 - Metrics retention follows org metrics retention (default 60d since Phase 25; clamp 30–365d)
+- Expired metric rows are purged at most once an hour per org (and by the 6-hourly sweep), one purge at a time. Legacy `otel_metric_samples` rows go in batches of 10,000, up to 5 million per run; a larger backlog carries over to the next run
 - Protobuf Content-Type → **415**; use `encoding: json`
 - Agent file-tail (`HEIMDALL_LOG_PATHS` → `/api/v1/agents/logs`) remains available alongside OTEL logs
 
